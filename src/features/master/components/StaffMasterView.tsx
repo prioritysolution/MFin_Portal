@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
+import { DatePicker } from "@/components/ui/DatePicker";
 import type { DataTableColumn } from "@/components/shared/DataTable";
 
 type StaffRow = {
@@ -545,11 +546,10 @@ function StaffModal({
               />
             </Field>
             <Field label="Join Date">
-              <input autoComplete="off"
-                type="date"
+              <DatePicker
                 value={form.joinDate}
-                onChange={(event) => onChange("joinDate", event.target.value)}
-                className={inputClass}
+                onChange={(value) => onChange("joinDate", value)}
+                aria-label="Join Date"
               />
             </Field>
             <Field label="Aadhaar (Masked)">

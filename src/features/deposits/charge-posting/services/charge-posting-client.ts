@@ -7,9 +7,9 @@ import type {
   ChargePostResult,
 } from "../types/charge-posting.types";
 
-type Envelope<T> = { success?: boolean; message?: string; data?: T };
+type Envelope<T> = { success?: boolean; message?: string; data?: T; errors?: unknown };
 
-export type ChargeClientError = { status: number; message: string };
+export type ChargeClientError = { status: number; message: string; errors?: unknown };
 
 export function isChargeClientError(value: unknown): value is ChargeClientError {
   return typeof value === "object" && value !== null && "status" in value && "message" in value;
@@ -18,7 +18,7 @@ export function isChargeClientError(value: unknown): value is ChargeClientError 
 async function parse<T>(response: Response, fallback: string): Promise<T> {
   const payload = (await response.json().catch(() => ({}))) as Envelope<T>;
   if (!response.ok || payload.success === false || payload.data == null) {
-    throw { status: response.status || 500, message: payload.message || fallback } satisfies ChargeClientError;
+    throw { status: response.status || 500, message: payload.message || fallback, errors: payload.errors } satisfies ChargeClientError;
   }
   return payload.data;
 }

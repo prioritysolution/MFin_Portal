@@ -204,6 +204,7 @@ export async function calculateSettlement(input: unknown, scope: Scope): Promise
     const parsed = settlementQuoteDtoSchema.safeParse(data);
     const quote = parsed.success ? mapSettlementQuoteDto(parsed.data) : null;
     if (!quote) throw unexpected("Calculation response was unexpected");
+    if (validated.data.settlementType === "premature" && quote.quoteId.startsWith("Q2-") && (!quote.chargeContext?.slabId || !quote.chargeContext.bandId || !quote.chargeContext.revision)) throw unexpected("Settlement charge context was incomplete");
     return quote;
   });
 }

@@ -62,11 +62,13 @@ export function toChargePostRows(rows: ChargeRow[], amounts: ChargeAmountMap): C
   for (const row of rows) {
     const amount = parseAmount(amounts[row.rowKey]);
     if (amount == null || amount <= 0) return null;
+    if (row.quoteToken && Math.abs(amount - row.calculatedAmount) >= 0.005) return null;
     result.push({
       accountId: row.accountId,
       chargeId: row.chargeId,
       calculatedAmount: row.calculatedAmount,
       chargeAmount: amount,
+      ...(row.quoteToken ? { quoteToken: row.quoteToken } : {}),
     });
   }
   return result;

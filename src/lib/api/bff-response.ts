@@ -29,6 +29,7 @@ function sanitizeFieldErrors(
     const cleaned = messages
       .filter((item): item is string => typeof item === "string")
       .map((item) => item.slice(0, 200))
+      .filter(isUserFacingMessage)
       .slice(0, 10);
     if (cleaned.length > 0) out[key] = cleaned;
   }
@@ -36,8 +37,7 @@ function sanitizeFieldErrors(
 }
 
 /**
- * Only Zod-style flatten shapes are safe for clients.
- * Raw Laravel payloads / unexpected details are dropped.
+ * Preserve only sanitized field messages from Zod or Laravel validation errors.
  */
 export function sanitizeClientErrors(details: unknown): unknown {
   if (details == null) return null;
@@ -45,7 +45,8 @@ export function sanitizeClientErrors(details: unknown): unknown {
 
   const record = details as Record<string, unknown>;
   if (!("fieldErrors" in record) && !("formErrors" in record)) {
-    return null;
+    const fieldErrors = sanitizeFieldErrors(record);
+    return fieldErrors ? { formErrors: [], fieldErrors } : null;
   }
 
   const formErrors = Array.isArray(record.formErrors)
@@ -146,7 +147,7 @@ export function toBffErrorResponse(error: unknown): NextResponse {
         message: clientMessageFor(error),
         code: error.code,
         errors:
-          error.code === "VALIDATION"
+          error.code === "VALIDATION" || error.status === 409
             ? sanitizeClientErrors(error.details)
             : null,
         data: null,

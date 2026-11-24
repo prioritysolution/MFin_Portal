@@ -123,6 +123,8 @@ export function DepositsSavingsView({
     url.searchParams.delete("created");
     url.searchParams.delete("createdTone");
     url.searchParams.delete("updated");
+    url.searchParams.delete("opening");
+    url.searchParams.delete("voucherNote");
     window.history.replaceState(null, "", url.toString());
   }, [initialNotice, setActionError, setSuccessMessage]);
 

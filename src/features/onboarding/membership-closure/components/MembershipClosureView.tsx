@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -61,20 +62,6 @@ type ClosedRow = {
 const CLOSURE_LABELS: Record<ClosureType, string> = {
   [MEMBER_CLOSED]: "Closed",
   [MEMBER_DEATH]: "Death",
-};
-
-const CHECK_LABELS: Record<CheckId, string> = {
-  group: "Group membership",
-  loans: "Loans",
-  deposits: "Deposit accounts",
-  shares: "Share capital",
-};
-
-const STATE_LABELS: Record<StaticState, string> = {
-  pass: "Clear",
-  block: "Must fix",
-  warn: "Review",
-  unknown: "Not checked",
 };
 
 const stateIcon: Record<StaticState, LucideIcon> = {
@@ -219,12 +206,30 @@ const CLOSED_ROWS: ClosedRow[] = [
   },
 ];
 
-const closureOptions = ([MEMBER_CLOSED, MEMBER_DEATH] as const).map((code) => ({
-  value: String(code),
-  label: CLOSURE_LABELS[code],
-}));
-
 export function MembershipClosureView() {
+  const t = useTranslations("onboarding.membershipClosure");
+  const tMember = useTranslations("onboarding.memberRegistration");
+  const closureOptions = ([MEMBER_CLOSED, MEMBER_DEATH] as const).map((code) => ({
+    value: String(code),
+    label: t(code === MEMBER_CLOSED ? "types.4" : "types.5"),
+  }));
+  const statusLabel = (status: number, fallback: string) =>
+    status === MEMBER_CLOSED ? t("types.4") : status === MEMBER_DEATH ? t("types.5") : status === 1 ? tMember("active") : fallback;
+  function checkDetail(id: CheckId, check: StaticCheck) {
+    if (check.detail === "Not in any active group") return t("checks.group.pass");
+    if (check.detail === "No active loans") return t("checks.loans.pass");
+    if (check.detail === "No open deposit accounts") return t("checks.deposits.pass");
+    if (check.detail === "No shares held") return t("checks.shares.pass");
+    const group = /^Active in (.+) as (.+)\. Remove the member from the group first\.$/.exec(check.detail);
+    if (id === "group" && group) return t("checks.group.active", { group: group[1] ?? "", role: group[2] ?? "" });
+    const loans = /^(\d+) active loan/.exec(check.detail);
+    if (id === "loans" && loans) return t("checks.loans.active", { count: Number(loans[1]) });
+    const deposits = /^(\d+) open deposit account/.exec(check.detail);
+    if (id === "deposits" && deposits) return t("checks.deposits.active", { count: Number(deposits[1]) });
+    const shares = /^Holds (\d+) shares \(paid (.+?)\)\./.exec(check.detail);
+    if (id === "shares" && shares) return t("checks.shares.active", { shares: Number(shares[1]), amount: shares[2] ?? "" });
+    return check.detail;
+  }
   const [notice, setNotice] = useToastText();
   const [keyword, setKeyword] = useState("");
   const [memberId, setMemberId] = useState(String(MEMBERS[0].memberId));
@@ -271,7 +276,7 @@ export function MembershipClosureView() {
     })
     .map((item) => ({
       value: String(item.memberId),
-      label: `${item.code} · ${item.name} · ${item.mobile} · ${item.status}`,
+      label: `${item.code} · ${item.name} · ${item.mobile} · ${statusLabel(item.statusCd, item.status)}`,
     }));
 
   const filteredRows = closedRows.filter((row) => {
@@ -306,7 +311,7 @@ export function MembershipClosureView() {
       },
       ...current,
     ]);
-    setNotice(`${member.name} is now marked ${CLOSURE_LABELS[statusCd]}`);
+    setNotice(t("closed", { name: member.name, status: statusLabel(statusCd, "") }));
     setRegStatus(closureType);
     setRegApplied({ status: closureType, keyword: "" });
     setPage(1);
@@ -316,10 +321,10 @@ export function MembershipClosureView() {
 
   const columns = useMemo<DataTableColumn<ClosedRow>[]>(
     () => [
-      { id: "code", header: "Member code", cell: (row) => row.code },
+      { id: "code", header: t("register.code"), cell: (row) => row.code },
       {
         id: "member",
-        header: "Member",
+        header: t("register.member"),
         cell: (row) => (
           <span className="block min-w-0">
             <span className="block truncate font-medium text-slate-900">{row.name}</span>
@@ -329,7 +334,7 @@ export function MembershipClosureView() {
       },
       {
         id: "branch",
-        header: "Branch / Center",
+        header: t("register.branch"),
         cell: (row) => (
           <span className="block min-w-0">
             <span className="block truncate">{row.branch}</span>
@@ -337,49 +342,49 @@ export function MembershipClosureView() {
           </span>
         ),
       },
-      { id: "joined", header: "Joined on", cell: (row) => row.joined },
+      { id: "joined", header: t("register.joined"), cell: (row) => row.joined },
       {
         id: "status",
-        header: "Status",
+        header: t("register.status"),
         cell: (row) => (
           <Badge tone={row.statusCd === MEMBER_DEATH ? "neutral" : "danger"} caps={false}>
-            {CLOSURE_LABELS[row.statusCd]}
+            {t(row.statusCd === MEMBER_CLOSED ? "types.4" : "types.5")}
           </Badge>
         ),
       },
-      { id: "updated", header: "Last updated", cell: (row) => row.updated },
+      { id: "updated", header: t("register.updated"), cell: (row) => row.updated },
     ],
-    [],
+    [t],
   );
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title="Membership Closure"
-        description="Check a member's open items and close the membership or record a death"
+        title={t("title")}
+        description={t("description")}
       />
       <PageToast message={notice} />
 
       <section className="rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
-        <h2 className="mb-4 text-base font-semibold text-slate-900">Find member</h2>
+        <h2 className="mb-4 text-base font-semibold text-slate-900">{t("search.title")}</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 [&>*]:min-w-0">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <div className="min-w-0 flex-1">
               <TextField
-                label="Search member"
+                label={t("search.label")}
                 value={keyword}
                 onChange={setKeyword}
-                placeholder="Member code, name or mobile"
+                placeholder={t("search.placeholder")}
               />
             </div>
             <Button type="button" variant="secondary" icon={Search} className="w-full sm:w-auto">
-              Search
+              {t("search.button")}
             </Button>
           </div>
           <SelectField
-            label="Member"
+            label={t("search.member")}
             value={memberId}
-            placeholder="Search, then select a member"
+            placeholder={t("search.memberEmpty")}
             options={searchOptions}
             onChange={(value) => {
               setMemberId(value);
@@ -392,14 +397,14 @@ export function MembershipClosureView() {
         {member ? (
           <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-border bg-background p-3 text-sm sm:grid-cols-4">
             {[
-              ["Member code", member.code],
-              ["Name", member.name],
-              ["Mobile", member.mobile],
-              ["Status", member.status],
-              ["Branch", member.branch],
-              ["Center", member.center],
-              ["Joined on", member.joined],
-              ["KYC", member.kyc],
+              [t("profile.code"), member.code],
+              [t("profile.name"), member.name],
+              [t("profile.mobile"), member.mobile],
+              [t("profile.status"), statusLabel(member.statusCd, member.status)],
+              [t("profile.branch"), member.branch],
+              [t("profile.center"), member.center],
+              [t("profile.joined"), member.joined],
+              [t("profile.kyc"), (() => { const match = /^(\d+) of (\d+) verified$/.exec(member.kyc); return match ? t("profile.kycValue", { verified: Number(match[1]), total: Number(match[2]) }) : member.kyc; })()],
             ].map(([label, value]) => (
               <p key={label}>
                 <span className="block text-muted">{label}</span>
@@ -412,16 +417,16 @@ export function MembershipClosureView() {
 
       {member && alreadyClosed ? (
         <Alert tone="info">
-          This member is already {member.status}. There is nothing to close.
+          {t("alreadyClosed", { status: statusLabel(member.statusCd, member.status) })}
         </Alert>
       ) : null}
 
       {member && !alreadyClosed && checks ? (
         <section className="rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-slate-900">Pre-closure checks</h2>
+            <h2 className="text-base font-semibold text-slate-900">{t("checks.title")}</h2>
             <Button type="button" size="sm" variant="secondary">
-              Check again
+              {t("checks.refresh")}
             </Button>
           </div>
 
@@ -437,17 +442,18 @@ export function MembershipClosureView() {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-slate-900">{CHECK_LABELS[id]}</span>
+                      <span className="font-medium text-slate-900">{t(`checks.${id}.label`)}</span>
                       <Badge tone={stateTone[view.state]} caps={false}>
-                        {STATE_LABELS[view.state]}
+                        {t(`states.${view.state}`)}
                       </Badge>
                     </div>
-                    <p className="mt-1 text-sm text-slate-700">{view.detail}</p>
+                    <p className="mt-1 text-sm text-slate-700">{checkDetail(id, view)}</p>
                     {view.lines && view.lines.length > 0 ? (
                       <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted">
-                        {view.lines.map((line) => (
-                          <li key={line}>{line}</li>
-                        ))}
+                        {view.lines.map((line) => {
+                          const unpaid = /^(.+) still unpaid$/.exec(line);
+                          return <li key={line}>{unpaid ? t("checks.shares.unpaid", { amount: unpaid[1] ?? "" }) : line}</li>;
+                        })}
                       </ul>
                     ) : null}
                   </div>
@@ -459,7 +465,7 @@ export function MembershipClosureView() {
                       icon={UserMinus}
                       className="shrink-0"
                     >
-                      Remove from group
+                      {t("checks.group.action")}
                     </Button>
                   ) : null}
                 </li>
@@ -469,14 +475,13 @@ export function MembershipClosureView() {
 
           {isDeath ? (
             <p className="mt-3 text-sm text-amber-800">
-              For a death closure, open items do not stop the closure. Settle them with the
-              nominee afterwards.
+              {t("checks.deathNote")}
             </p>
           ) : null}
 
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 [&>*]:min-w-0">
             <SelectField
-              label="Closure type"
+              label={t("form.type")}
               value={closureType}
               required
               options={closureOptions}
@@ -493,8 +498,8 @@ export function MembershipClosureView() {
               variant="row"
               label={
                 isDeath
-                  ? "I have reviewed the items above; dues will be settled with the nominee"
-                  : "I have reviewed the items above and settled all dues with the member"
+                  ? t("form.ackDeath")
+                  : t("form.ack")
               }
               checked={acknowledged}
               onChange={setAcknowledged}
@@ -503,7 +508,7 @@ export function MembershipClosureView() {
 
           {blocked ? (
             <Alert tone="error" className="mt-4">
-              Fix the items marked “Must fix” before closing this membership.
+              {t("form.blocked")}
             </Alert>
           ) : null}
 
@@ -515,14 +520,14 @@ export function MembershipClosureView() {
               disabled={!canClose}
               onClick={() => setConfirmOpen(true)}
             >
-              {isDeath ? "Record death" : "Close membership"}
+              {t(isDeath ? "form.submitDeath" : "form.submit")}
             </Button>
           </div>
         </section>
       ) : null}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold text-slate-900">Closed members</h2>
+        <h2 className="text-base font-semibold text-slate-900">{t("register.title")}</h2>
         <FilterPanel
           onReset={() => {
             setRegStatus(String(MEMBER_CLOSED));
@@ -532,16 +537,16 @@ export function MembershipClosureView() {
           }}
         >
           <SelectField
-            label="Status"
+            label={t("register.statusFilter")}
             value={regStatus}
             options={closureOptions}
             onChange={setRegStatus}
           />
           <TextField
-            label="Search"
+            label={t("register.search")}
             value={regKeyword}
             onChange={setRegKeyword}
-            placeholder="Member code, name or mobile"
+            placeholder={t("register.searchPlaceholder")}
           />
           <Button
             type="button"
@@ -551,14 +556,14 @@ export function MembershipClosureView() {
               setPage(1);
             }}
           >
-            Apply
+            {t("register.apply")}
           </Button>
         </FilterPanel>
         <DataTable
           data={pageRows}
           columns={columns}
           getRowKey={(row) => String(row.memberId)}
-          emptyTitle="No closed members found"
+          emptyTitle={t("register.empty")}
           minWidth="860px"
           pagination={{
             page,
@@ -580,14 +585,12 @@ export function MembershipClosureView() {
         actionType="custom"
         variant="danger"
         icon={UserMinus}
-        title={isDeath ? "Record member death?" : "Close membership?"}
-        description={`The member will be marked ${
-          CLOSURE_LABELS[Number(closureType) as ClosureType]
-        } and can no longer open accounts or take loans.`}
+        title={t(isDeath ? "confirm.titleDeath" : "confirm.title")}
+        description={t("confirm.description", { status: statusLabel(Number(closureType), "") })}
         itemName={member ? `${member.name} (${member.code})` : undefined}
-        itemType="Member"
-        confirmLabel={isDeath ? "Record death" : "Close membership"}
-        cancelLabel="Cancel"
+        itemType={t("confirm.itemType")}
+        confirmLabel={t(isDeath ? "form.submitDeath" : "form.submit")}
+        cancelLabel={t("confirm.cancel")}
         disableBackdropClick
       />
     </div>

@@ -282,7 +282,7 @@ export function RaiseTicketForm({
           />
           <p className="text-xs text-muted">{t("hints.screenshots")}</p>
           {fieldErrors.screenshots ? (
-            <p className="mt-1 text-xs text-rose-600" role="alert">
+            <p className="mt-1 text-xs text-rose-600" role="alert" data-form-error="true" tabIndex={-1}>
               {fieldErrors.screenshots}
             </p>
           ) : null}

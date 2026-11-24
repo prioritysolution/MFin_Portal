@@ -847,17 +847,20 @@ html.dark .toast-card--info {
   min-width: 640px;
 }
 
-.scrollbar-thin {
+.scrollbar-thin,
+:where([aria-modal="true"], [aria-modal="true"] *):not(.no-scrollbar) {
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
 }
 
-.scrollbar-thin::-webkit-scrollbar {
+.scrollbar-thin::-webkit-scrollbar,
+:where([aria-modal="true"], [aria-modal="true"] *):not(.no-scrollbar)::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
-.scrollbar-thin::-webkit-scrollbar-thumb {
+.scrollbar-thin::-webkit-scrollbar-thumb,
+:where([aria-modal="true"], [aria-modal="true"] *):not(.no-scrollbar)::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 999px;
 }
@@ -1277,11 +1280,13 @@ html.dark .btn-amber {
   border-color: #92400e;
 }
 
-html.dark .scrollbar-thin {
+html.dark .scrollbar-thin,
+html.dark :where([aria-modal="true"], [aria-modal="true"] *):not(.no-scrollbar) {
   scrollbar-color: #3b4d66 transparent;
 }
 
-html.dark .scrollbar-thin::-webkit-scrollbar-thumb {
+html.dark .scrollbar-thin::-webkit-scrollbar-thumb,
+html.dark :where([aria-modal="true"], [aria-modal="true"] *):not(.no-scrollbar)::-webkit-scrollbar-thumb {
   background: #3b4d66;
 }
 

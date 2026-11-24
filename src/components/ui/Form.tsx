@@ -40,7 +40,7 @@ export function FormField({
   meta,
 }: FormFieldProps) {
   return (
-    <div className={`block ${className}`}>
+    <div className={`block ${className}`} data-field-error={error ? "true" : undefined}>
       <span className={hideLabel ? "sr-only" : "mb-1.5 block text-xs font-semibold text-slate-600"}>
         {label}
         {required ? <span className="text-rose-500"> *</span> : null}

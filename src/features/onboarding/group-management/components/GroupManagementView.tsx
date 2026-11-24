@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
+import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 import { ModulePageShell } from "@/components/shared/ModulePageShell";
 import { Button } from "@/components/ui/Button";
@@ -27,7 +28,7 @@ import { fetchBranchList } from "@/features/master/branch/services/branch-client
 import { fetchCenterList } from "@/features/master/center/services/center-client";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import { fetchStates } from "@/features/master/organization/services/organization-client";
-import { fetchApplOptions } from "@/features/master/appl-options/services/appl-options-client";
+import { fetchApplOptionsBatch } from "@/features/master/appl-options/services/appl-options-client";
 import type { Branch } from "@/features/master/branch/types/branch.types";
 import type { Center } from "@/features/master/center/types/center.types";
 import type { State } from "@/features/master/organization/types/organization.types";
@@ -137,6 +138,7 @@ function mapServerErrorsToFields(
 }
 
 export function GroupManagementView() {
+  const t = useTranslations("onboarding.groupManagement");
   const router = useRouter();
   const pageMeta = useMemo(() => onboardingModulePages.groupManagement.toJSON(), []);
   const [user, setUser] = useState<ReturnType<typeof getStoredAuthUser>>(null);
@@ -232,21 +234,18 @@ export function GroupManagementView() {
     let cancelled = false;
     async function loadAux() {
       try {
-        const [branchRes, stateRes, types, genders, freqs, days] = await Promise.all([
+        const [branchRes, stateRes, options] = await Promise.all([
           fetchBranchList({ page: 1, perPage: 200, isActive: 1 }),
           fetchStates({ perPage: 200 }),
-          fetchApplOptions(24),
-          fetchApplOptions(25),
-          fetchApplOptions(26),
-          fetchApplOptions(2),
+          fetchApplOptionsBatch([24, 25, 26, 2]),
         ]);
         if (!cancelled) {
           setBranches(branchRes.items);
           setStates(stateRes.items);
-          setGroupTypes(types);
-          setGenderOptions(genders);
-          setFrequencyOptions(freqs);
-          setDayOptions(days);
+          setGroupTypes(options[24] ?? []);
+          setGenderOptions(options[25] ?? []);
+          setFrequencyOptions(options[26] ?? []);
+          setDayOptions(options[2] ?? []);
         }
       } catch (err) {
         if (!cancelled) {
@@ -502,24 +501,24 @@ export function GroupManagementView() {
       <PageToast message={successMessage} />
 
       {/* Stat Summary Cards (Exact Branch Directory pattern) */}
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard
-          label="TOTAL GROUPS"
-          value={String(total)}
+          label={t("totalGroups")}
+          value={loading && !meta ? "…" : String(total)}
           tone="bg-blue-50 text-blue-700"
         />
         <StatCard
-          label="ACTIVE"
+          label={t("active")}
           value={loading ? "…" : activeCount == null ? "—" : String(activeCount)}
           tone="bg-emerald-50 text-emerald-700"
         />
         <StatCard
-          label="INACTIVE"
+          label={t("inactive")}
           value={loading ? "…" : inactiveCount == null ? "—" : String(inactiveCount)}
           tone="bg-slate-100 text-slate-700"
         />
         <StatCard
-          label="SUSPENDED / CLOSED"
+          label={t("suspendedClosed")}
           value={loading ? "…" : suspendedClosedCount == null ? "—" : String(suspendedClosedCount)}
           tone="bg-amber-50 text-amber-700"
         />
@@ -551,7 +550,7 @@ export function GroupManagementView() {
             className="cursor-pointer font-bold underline"
             onClick={() => setReloadKey((k) => k + 1)}
           >
-            Retry
+            {t("retry")}
           </button>
         </div>
       ) : null}
@@ -584,7 +583,7 @@ export function GroupManagementView() {
             icon={Plus}
             onClick={handleOpenCreate}
           >
-            New Group
+            {t("createGroup")}
           </Button>
         }
       />
@@ -611,8 +610,6 @@ export function GroupManagementView() {
           editing={editingGroup}
           saving={saving}
           branches={branches}
-          centers={centers}
-          staff={staff}
           states={states}
           typeOptions={groupTypes}
           genderOptions={genderOptions}
@@ -628,16 +625,6 @@ export function GroupManagementView() {
             setServerFieldErrors({});
           }}
           onSubmit={handleFormSubmit}
-          onBranchChange={(branchId) => {
-            if (branchId) {
-              fetchCenterList({ page: 1, perPage: 200, branchId, isActive: 1 }).then((res) =>
-                setCenters(res.items),
-              );
-              fetchStaffList({ page: 1, perPage: 200, branchId, status: 1 }).then((res) =>
-                setStaff(res.items),
-              );
-            }
-          }}
         />
       ) : null}
 

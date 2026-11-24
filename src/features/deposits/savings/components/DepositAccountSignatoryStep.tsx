@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus, PenLine, Plus, UserCheck, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
@@ -9,7 +9,6 @@ import { FormField, SelectField } from "@/components/ui/Form";
 import { DepositAccountCustomerPicker } from "./DepositAccountCustomerPicker";
 import { fetchGroupSignatoryMembers } from "../services/deposit-account-client";
 import {
-  MAX_SIGNATORIES,
   emptySignatory,
   type SignatoryDraft,
 } from "../signatory-draft";
@@ -24,6 +23,8 @@ type DepositAccountSignatoryStepProps = {
   groupId: number | null;
   branchId: number | null;
   authorisedEmpty: boolean;
+  maxSignatories: number;
+  isSingle: boolean;
   errors: Record<string, string>;
   onChange: (drafts: SignatoryDraft[]) => void;
   onDeactivate: (signatoryId: number) => void;
@@ -36,6 +37,8 @@ export function DepositAccountSignatoryStep({
   groupId,
   branchId,
   authorisedEmpty,
+  maxSignatories,
+  isSingle,
   errors,
   onChange,
   onDeactivate,
@@ -44,6 +47,12 @@ export function DepositAccountSignatoryStep({
   const tUi = useTranslations("ui");
   const [groupMembers, setGroupMembers] = useState<SignatoryCandidate[]>([]);
   const [groupError, setGroupError] = useState(false);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const invalid = drafts.find((draft) => Object.keys(errors).some((key) => key.startsWith(`${draft.key}.`)));
+    if (invalid) setEditingKey(invalid.key);
+  }, [errors, drafts]);
 
   useEffect(() => {
     if (mode !== "group" || groupId == null) {
@@ -76,7 +85,7 @@ export function DepositAccountSignatoryStep({
     );
   }
 
-  const room = Math.max(0, MAX_SIGNATORIES - drafts.length);
+  const room = Math.max(0, maxSignatories - drafts.length);
 
   return (
     <div className="flex flex-col gap-4">
@@ -96,6 +105,7 @@ export function DepositAccountSignatoryStep({
         <Alert tone="warning">{t("form.signatories.authorisedEmpty")}</Alert>
       ) : null}
       {errors.signatories ? <Alert tone="error">{errors.signatories}</Alert> : null}
+      {isSingle ? <p className="text-sm text-muted">{t("form.signatories.singleLimit")}</p> : mode === "holders" ? <p className="text-sm text-muted">{t("form.signatories.holderLimit", { count: maxSignatories })}</p> : null}
       {groupError ? <Alert tone="error">{t("form.signatories.loadMembersError")}</Alert> : null}
       {drafts.length === 0 ? (
         <p className="flex items-start gap-2 text-sm text-muted">
@@ -103,9 +113,10 @@ export function DepositAccountSignatoryStep({
           <span>{t("form.signatories.empty")}</span>
         </p>
       ) : null}
+      {drafts.length > 0 && <div className="overflow-x-auto rounded-xl border border-border"><table className="w-full min-w-[32rem] text-left text-sm"><thead className="bg-surface-muted text-xs text-muted"><tr><th scope="col" className="px-4 py-2.5">{t("form.signatories.member")}</th><th scope="col" className="px-3 py-2.5">{t("form.signatories.signature")}</th><th scope="col" className="px-3 py-2.5">{t("form.signatories.photo")}</th><th scope="col" className="px-4 py-2.5 text-right">{t("form.entryActions")}</th></tr></thead><tbody>{drafts.map((draft, index) => <tr key={draft.key} className={`border-t border-border ${editingKey === draft.key ? "bg-brand-soft/40" : "bg-surface"}`}><td className="px-4 py-2.5"><span className="block font-medium text-slate-900">{draft.member?.name || t("form.signatories.block", { number: index + 1 })}</span>{draft.member?.refCode && <span className="block text-xs text-muted">{draft.member.refCode}</span>}</td><td className="max-w-40 truncate px-3 py-2.5 text-muted" title={draft.signFileNm}>{draft.signFileNm || t("dash")}</td><td className="max-w-40 truncate px-3 py-2.5 text-muted" title={draft.photoFileNm}>{draft.photoFileNm || t("dash")}</td><td className="px-4 py-2.5 text-right"><Button size="sm" variant={editingKey === draft.key ? "primary" : "secondary"} aria-expanded={editingKey === draft.key} onClick={() => setEditingKey(editingKey === draft.key ? null : draft.key)}>{t(editingKey === draft.key ? "form.hideEntry" : "form.editEntry")}</Button></td></tr>)}</tbody></table></div>}
       {drafts.map((draft, index) => (
+        <div key={draft.key} hidden={editingKey !== draft.key}>
         <SignatoryBlock
-          key={draft.key}
           index={index}
           draft={draft}
           mode={mode}
@@ -120,9 +131,10 @@ export function DepositAccountSignatoryStep({
           searchPlaceholder={tUi("selectSearch")}
           emptyMessage={tUi("selectEmpty")}
           onChange={(partial) => update(draft.key, partial)}
-          onRemove={() => onChange(drafts.filter((item) => item.key !== draft.key))}
-          onDeactivate={onDeactivate}
+          onRemove={() => { onChange(drafts.filter((item) => item.key !== draft.key)); setEditingKey(null); }}
+          onDeactivate={(id) => { onDeactivate(id); setEditingKey(null); }}
         />
+        </div>
       ))}
       <div className="flex justify-end">
         <Button
@@ -130,7 +142,7 @@ export function DepositAccountSignatoryStep({
           variant="secondary"
           icon={Plus}
           disabled={room < 1}
-          onClick={() => onChange([...drafts, emptySignatory()])}
+          onClick={() => { if (drafts.length < maxSignatories) { const draft = emptySignatory(); onChange([...drafts, draft]); setEditingKey(draft.key); } }}
         >
           {drafts.length === 0
             ? t("form.signatories.add")
@@ -144,36 +156,44 @@ export function DepositAccountSignatoryStep({
 function ImageNameField({
   label,
   fileName,
+  file,
   error,
-  hint,
   inputId,
   onChange,
 }: {
   label: string;
   fileName: string;
+  file?: File;
   error?: string;
-  hint: string;
   inputId: string;
-  onChange: (fileName: string) => void;
+  onChange: (fileName: string, file?: File) => void;
 }) {
   const t = useTranslations("deposits.savings");
+  const tSpecimen = useTranslations("deposits.specimenUpdate");
+  const inputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [typeError, setTypeError] = useState("");
 
   function pick(file: File | undefined) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setTypeError(t("form.signatories.imageOnly"));
+    if (!["image/jpeg", "image/png"].includes(file.type)) {
+      setTypeError(tSpecimen("imageType"));
+      return;
+    }
+    if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+      setTypeError(t("form.signatories.imageSize"));
       return;
     }
     setTypeError("");
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPreview(typeof reader.result === "string" ? reader.result : null);
-    };
-    reader.readAsDataURL(file);
-    onChange(file.name);
+    onChange(file.name, file);
   }
+
+  useEffect(() => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
   function clear() {
     setPreview(null);
@@ -182,55 +202,63 @@ function ImageNameField({
   }
 
   const shownError =
-    error || typeError || (fileName.length > 75 ? t("form.errors.signatoryFile") : "");
+    error || typeError || (!file && fileName.length > 75 ? t("form.errors.signatoryFile") : "");
 
   return (
-    <FormField label={label} error={shownError} hint={fileName ? undefined : hint}>
-      <div className="flex min-h-44 w-full min-w-0 flex-col gap-3 overflow-hidden rounded-[var(--radius-card)] border border-dashed border-border bg-surface p-3 transition hover:border-brand focus-within:border-brand focus-within:shadow-[var(--focus-ring)] sm:p-4">
+    <FormField label={label} error={shownError} hint={fileName ? undefined : t("form.signatories.imageHint")}>
+      <div className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-dashed border-border bg-surface p-3 transition hover:border-brand focus-within:border-brand focus-within:shadow-[var(--focus-ring)]">
         {preview ? (
           <div
             role="img"
             aria-label={label}
-            className="h-32 w-full shrink-0 rounded-[var(--radius-control)] border border-border bg-white bg-contain bg-center bg-no-repeat sm:h-36"
+            className="h-14 w-16 shrink-0 rounded-lg border border-border bg-white bg-contain bg-center bg-no-repeat"
             style={{ backgroundImage: `url("${preview.replace(/"/g, "%22")}")` }}
           />
         ) : (
-          <div className="flex h-32 w-full shrink-0 flex-col items-center justify-center gap-2 rounded-[var(--radius-control)] bg-surface-muted text-muted sm:h-36">
-            <ImagePlus className="h-6 w-6" aria-hidden="true" />
+          <div className="flex h-14 w-16 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-muted">
+            <ImagePlus className="h-5 w-5" aria-hidden="true" />
           </div>
         )}
+        <div className="min-w-0 flex-1 space-y-2">
         {fileName ? (
-          <p className="w-full truncate text-center text-xs text-muted" title={fileName}>
+          <p className="truncate text-xs text-muted" title={fileName}>
             {fileName}
           </p>
         ) : null}
-        <div className="flex w-full flex-col gap-2 min-[480px]:flex-row min-[480px]:flex-wrap min-[480px]:justify-center">
-          <label
-            htmlFor={inputId}
-            className="btn btn-secondary btn-sm w-full cursor-pointer justify-center min-[480px]:w-auto"
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => inputRef.current?.click()}
           >
             {fileName ? t("form.signatories.changeImage") : t("form.signatories.chooseImage")}
-          </label>
+          </Button>
           {fileName ? (
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              className="w-full justify-center min-[480px]:w-auto"
+              className="justify-center"
               onClick={clear}
             >
               {t("form.signatories.removeImage")}
             </Button>
           ) : null}
         </div>
-        <input autoComplete="off"
+        </div>
+        <input
+          ref={inputRef}
           id={inputId}
           type="file"
-          accept="image/*"
-          className="hidden"
+          accept="image/jpeg,image/png"
+          aria-label={label}
+          hidden
           onChange={(event) => {
-            pick(event.target.files?.[0]);
-            event.currentTarget.value = "";
+            const input = event.currentTarget;
+            const selected = input.files?.[0];
+            input.value = "";
+            pick(selected);
           }}
         />
       </div>
@@ -300,8 +328,8 @@ function SignatoryBlock({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border p-3">
-      <div className="flex items-center justify-between gap-2">
+    <div className="flex flex-col gap-4 rounded-xl border border-brand/30 bg-brand-soft/20 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
         <p className="text-sm font-semibold text-slate-800">
           {t("form.signatories.block", { number: index + 1 })}
         </p>
@@ -323,7 +351,7 @@ function SignatoryBlock({
       {saved && draft.role ? (
         <p className="text-xs text-muted">{draft.role}</p>
       ) : null}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="max-w-2xl">
         {mode === "members" && !saved ? (
           <div className="sm:col-span-2">
             <DepositAccountCustomerPicker
@@ -362,18 +390,18 @@ function SignatoryBlock({
         <ImageNameField
           label={t("form.signatories.signature")}
           fileName={draft.signFileNm}
+          file={draft.signatureFile}
           error={errors[`${draft.key}.signFileNm`]}
-          hint={t("form.signatories.fileHint")}
           inputId={`${draft.key}-signature`}
-          onChange={(signFileNm) => onChange({ signFileNm })}
+          onChange={(signFileNm, signatureFile) => onChange({ signFileNm, signatureFile })}
         />
         <ImageNameField
           label={t("form.signatories.photo")}
           fileName={draft.photoFileNm}
+          file={draft.photoFile}
           error={errors[`${draft.key}.photoFileNm`]}
-          hint={t("form.signatories.fileHint")}
           inputId={`${draft.key}-photo`}
-          onChange={(photoFileNm) => onChange({ photoFileNm })}
+          onChange={(photoFileNm, photoFile) => onChange({ photoFileNm, photoFile })}
         />
       </div>
     </div>

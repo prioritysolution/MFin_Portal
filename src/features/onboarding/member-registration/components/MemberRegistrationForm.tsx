@@ -76,6 +76,7 @@ export type MemberFormState = {
   bankAccountNo: string;
   ifscCode: string;
   admFees: string;
+  admFeePayModeCd: string;
 
   // 6. Nominee & Remarks
   nomineeName: string;
@@ -130,6 +131,7 @@ const EMPTY_FORM: MemberFormState = {
   bankAccountNo: "",
   ifscCode: "",
   admFees: "",
+  admFeePayModeCd: "",
 
   nomineeName: "",
   nomineeRelation: "",
@@ -179,6 +181,7 @@ export type MemberRegistrationFormProps = {
   religionOptions: ApplOption[];
   casteOptions: ApplOption[];
   relationOptions: ApplOption[];
+  paymentOptions: ApplOption[];
   isBranchBound?: boolean;
   userBranchId?: number;
   serverFieldErrors?: Partial<Record<keyof MemberFormState, string>>;
@@ -196,6 +199,7 @@ export function MemberRegistrationForm({
   religionOptions,
   casteOptions,
   relationOptions,
+  paymentOptions,
   isBranchBound = false,
   userBranchId,
   serverFieldErrors = {},
@@ -209,6 +213,7 @@ export function MemberRegistrationForm({
   const [nomineeErrors, setNomineeErrors] = useState<Record<number, NomineeRowErrors>>({});
   const [nomineeListError, setNomineeListError] = useState<string | null>(null);
   const nomineeKey = useRef(0);
+  const t = useTranslations("onboarding.memberRegistration");
   const tNominee = useTranslations("onboarding.memberNominees");
   const today = useMemo(() => new Date().toISOString().split("T")[0], []);
 
@@ -261,6 +266,7 @@ export function MemberRegistrationForm({
         bankAccountNo: editing.bankAccountNo || "",
         ifscCode: editing.ifscCode || "",
         admFees: editing.admFees != null ? String(editing.admFees) : "",
+        admFeePayModeCd: editing.admFeePayModeCd != null ? String(editing.admFeePayModeCd) : "",
 
         nomineeName: first?.name ?? editing.nomineeName ?? "",
         nomineeRelation:
@@ -485,45 +491,45 @@ export function MemberRegistrationForm({
       genderOptions.map((opt) => ({
         id: String(opt.optionId),
         value: String(opt.optCode),
-        label: opt.optDescription,
+        label: opt.optDescription.toLowerCase() === "male" ? t("male") : opt.optDescription.toLowerCase() === "female" ? t("female") : opt.optDescription.toLowerCase() === "other" ? t("other") : opt.optDescription,
       })),
-    [genderOptions],
+    [genderOptions, t],
   );
 
   const maritalSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "Select Marital Status" },
+      { value: "", label: t("selectMarital") },
       ...maritalOptions.map((opt) => ({
         id: String(opt.optionId),
         value: String(opt.optCode),
         label: opt.optDescription,
       })),
     ],
-    [maritalOptions],
+    [maritalOptions, t],
   );
 
   const religionSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "Select Religion" },
+      { value: "", label: t("selectReligion") },
       ...religionOptions.map((opt) => ({
         id: String(opt.optionId),
         value: String(opt.optCode),
         label: opt.optDescription,
       })),
     ],
-    [religionOptions],
+    [religionOptions, t],
   );
 
   const casteSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "Select Caste" },
+      { value: "", label: t("selectCaste") },
       ...casteOptions.map((opt) => ({
         id: String(opt.optionId),
         value: String(opt.optCode),
         label: opt.optDescription,
       })),
     ],
-    [casteOptions],
+    [casteOptions, t],
   );
 
   const relationSelectOptions: SelectOption[] = useMemo(
@@ -720,7 +726,7 @@ export function MemberRegistrationForm({
       dateOfBirth: form.dateOfBirth,
       mobileNo: form.mobileNo.trim(),
       branchId: Number(form.branchId),
-      refCode: form.refCode.trim().toUpperCase() || null,
+      refCode: form.refCode.trim() || null,
       fatherName: form.fatherName.trim() || null,
       motherName: form.motherName.trim() || null,
       spouseName: form.spouseName.trim() || null,
@@ -748,6 +754,7 @@ export function MemberRegistrationForm({
       photoPath: editing?.photoPath ?? null,
       signaturePath: editing?.signaturePath ?? null,
       admFees: form.admFees.trim() ? Number(form.admFees) : null,
+      ...(form.admFeePayModeCd && (!editing || Number(form.admFeePayModeCd) !== editing.admFeePayModeCd) ? { admFeePayModeCd: Number(form.admFeePayModeCd) } : {}),
       remarks: form.remarks.trim() || null,
       ...(!editing ? { statusCd: form.statusCd === "2" ? 2 : 1 } : {}),
     };
@@ -761,17 +768,17 @@ export function MemberRegistrationForm({
         open={open}
         onClose={onClose}
         confirmOnSave={false}
-        title={editing ? `Edit Member: ${editing.memberName}` : "Register New Member"}
+        title={editing ? t("editNamed", { name: editing.memberName }) : t("register")}
         subtitle={
           editing
-            ? `Update member record (Ref: ${editing.refCode || editing.memberCode})`
-            : "Fill in the required information to onboard a new member"
+            ? t("editSubtitle", { ref: editing.refCode || editing.memberCode })
+            : t("registerSubtitle")
         }
         size="xl"
         footer={
           <div className="flex w-full items-center justify-between">
             <span className="text-xs text-muted">
-              <span className="text-rose-500">*</span> Required fields
+              <span className="text-rose-500">*</span> {t("required")}
             </span>
             <div className="flex items-center gap-2">
               <Button
@@ -779,32 +786,33 @@ export function MemberRegistrationForm({
                 onClick={onClose}
                 disabled={submitting}
               >
-                Cancel
+                {t("cancel")}
               </Button>
               <Button
                 variant="primary"
                 icon={editing ? Save : UserPlus}
-                onClick={handleSubmit}
+                type="submit"
+                form="member-registration-form"
                 loading={submitting}
               >
-                {editing ? "Save Changes" : "Create Member"}
+                {editing ? t("saveChanges") : t("createMember")}
               </Button>
             </div>
           </div>
         }
       >
-        <form autoComplete="off" onSubmit={handleSubmit} className="space-y-6">
+        <form id="member-registration-form" autoComplete="off" onSubmit={handleSubmit} className="space-y-6">
           {/* Section 1: Basic & Demographic Details */}
           <section className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-4">
             <div className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wider text-slate-800 uppercase">
               <User className="h-4 w-4 text-brand" />
-              1. Basic & Identity Details
+              1. {t("basicDetails")}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {/* Member Name */}
               <div className="lg:col-span-2">
                 <TextField
-                  label="Member Full Name"
+                  label={t("fullName")}
                   required
                   value={form.memberName}
                   onChange={(val) => updateField("memberName", val)}
@@ -816,33 +824,33 @@ export function MemberRegistrationForm({
               {/* Ref Code (Display ID) */}
               <div>
                 <TextField
-                  label="Display Ref Code"
+                  label={t("refCode")}
                   value={form.refCode}
                   maxLength={REF_CODE_MAX_LENGTH}
-                  onChange={(val) => updateField("refCode", val.toUpperCase().replace(/\s+/g, ""))}
+                  onChange={(val) => updateField("refCode", val)}
                   error={fieldErrors.refCode}
-                  placeholder="e.g. CUST-2026-0004"
-                  hint="Optional. Letters, digits, - / _ (must be unique)"
+                  placeholder="123456"
+                  hint="Optional. Must be unique."
                 />
               </div>
 
               {/* Gender */}
               <div>
                 <SelectField
-                  label="Gender"
+                  label={t("gender")}
                   required
                   value={form.genderCd}
                   onChange={(val) => updateField("genderCd", val)}
                   error={fieldErrors.genderCd}
                   options={genderSelectOptions}
-                  placeholder="Select Gender"
+                  placeholder={t("selectGender")}
                 />
               </div>
 
               {/* Date of Birth */}
               <div>
                 <DateField
-                  label="Date of Birth"
+                  label={t("dob")}
                   required
                   value={form.dateOfBirth}
                   max={today}
@@ -860,13 +868,13 @@ export function MemberRegistrationForm({
               {!editing ? (
                 <div>
                   <SelectField
-                    label="Initial Status"
+                    label={t("initialStatus")}
                     value={form.statusCd}
                     searchable={false}
                     onChange={(val) => updateField("statusCd", val as "1" | "2")}
                     options={[
-                      { value: "1", label: "Active" },
-                      { value: "2", label: "Inactive" },
+                      { value: "1", label: t("active") },
+                      { value: "2", label: t("inactive") },
                     ]}
                   />
                 </div>
@@ -887,12 +895,12 @@ export function MemberRegistrationForm({
           <section className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-4">
             <div className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wider text-slate-800 uppercase">
               <Users className="h-4 w-4 text-brand" />
-              2. Family & Social Information
+              2. {t("familyDetails")}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {/* Father Name */}
               <TextField
-                label="Father's Name"
+                label={t("fatherName")}
                 value={form.fatherName}
                 onChange={(val) => updateField("fatherName", val)}
                 error={fieldErrors.fatherName}
@@ -901,7 +909,7 @@ export function MemberRegistrationForm({
 
               {/* Mother Name */}
               <TextField
-                label="Mother's Name"
+                label={t("motherName")}
                 value={form.motherName}
                 onChange={(val) => updateField("motherName", val)}
                 error={fieldErrors.motherName}
@@ -910,7 +918,7 @@ export function MemberRegistrationForm({
 
               {/* Spouse Name */}
               <TextField
-                label="Spouse Name"
+                label={t("spouseName")}
                 value={form.spouseName}
                 onChange={(val) => updateField("spouseName", val)}
                 error={fieldErrors.spouseName}
@@ -919,29 +927,29 @@ export function MemberRegistrationForm({
 
               {/* Marital Status */}
               <SelectField
-                label="Marital Status"
+                label={t("maritalStatus")}
                 value={form.maritalStatusCd}
                 onChange={(val) => updateField("maritalStatusCd", val)}
                 options={maritalSelectOptions}
-                placeholder="Select marital status"
+                placeholder={t("selectMarital")}
               />
 
               {/* Religion */}
               <SelectField
-                label="Religion"
+                label={t("religion")}
                 value={form.religionCd}
                 onChange={(val) => updateField("religionCd", val)}
                 options={religionSelectOptions}
-                placeholder="Select religion"
+                placeholder={t("selectReligion")}
               />
 
               {/* Caste */}
               <SelectField
-                label="Caste / Social Category"
+                label={t("caste")}
                 value={form.casteCd}
                 onChange={(val) => updateField("casteCd", val)}
                 options={casteSelectOptions}
-                placeholder="Select caste"
+                placeholder={t("selectCaste")}
               />
             </div>
           </section>
@@ -950,13 +958,13 @@ export function MemberRegistrationForm({
           <section className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-4">
             <div className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wider text-slate-800 uppercase">
               <Phone className="h-4 w-4 text-brand" />
-              3. Contact & Identification
+              3. {t("contactDetails")}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {/* Mobile Number */}
               <div>
                 <TextField
-                  label="Primary Mobile No."
+                  label={t("primaryMobile")}
                   required
                   value={form.mobileNo}
                   onChange={(val) => updateField("mobileNo", val.replace(/\D/g, "").slice(0, 10))}
@@ -969,7 +977,7 @@ export function MemberRegistrationForm({
               {/* Alternate Mobile */}
               <div>
                 <TextField
-                  label="Alternate Mobile No."
+                  label={t("alternateMobile")}
                   value={form.alternateMobileNo}
                   onChange={(val) => updateField("alternateMobileNo", val.replace(/\D/g, "").slice(0, 10))}
                   error={fieldErrors.alternateMobileNo}
@@ -980,7 +988,7 @@ export function MemberRegistrationForm({
               {/* PAN Number */}
               <div>
                 <TextField
-                  label="PAN Number"
+                  label={t("pan")}
                   value={form.panNo}
                   onChange={(val) => updateField("panNo", val.toUpperCase().trim())}
                   error={fieldErrors.panNo}
@@ -992,7 +1000,7 @@ export function MemberRegistrationForm({
               {/* Email ID */}
               <div>
                 <TextField
-                  label="Email Address"
+                  label={t("email")}
                   value={form.emailId}
                   onChange={(val) => updateField("emailId", val.toLowerCase().trim())}
                   error={fieldErrors.emailId}
@@ -1006,58 +1014,58 @@ export function MemberRegistrationForm({
           <section className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-4">
             <div className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wider text-slate-800 uppercase">
               <Building2 className="h-4 w-4 text-brand" />
-              4. Branch & Location Assignment
+              4. {t("branchAssignment")}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {/* Branch */}
               <div>
                 <SelectField
-                  label="Branch"
+                  label={t("branch")}
                   required
                   value={form.branchId}
                   disabled={isBranchBound}
                   onChange={(val) => updateField("branchId", val)}
                   error={fieldErrors.branchId}
                   options={branchOptions}
-                  placeholder="Select Branch"
+                  placeholder={t("selectBranch")}
                 />
               </div>
 
               {/* Center */}
               <div>
                 <SelectField
-                  label="Center / Kendra"
+                  label={t("center")}
                   value={form.centerId}
                   disabled={!form.branchId}
                   onChange={(val) => updateField("centerId", val)}
                   error={fieldErrors.centerId}
                   options={centerOptions}
-                  placeholder="Select center"
+                  placeholder={t("selectCenter")}
                 />
               </div>
 
               {/* Field Officer */}
               <div>
                 <SelectField
-                  label="Field Officer (Staff)"
+                  label={t("fieldOfficer")}
                   value={form.foId}
                   disabled={!form.branchId}
                   onChange={(val) => updateField("foId", val)}
                   error={fieldErrors.foId}
                   options={staffOptions}
-                  placeholder="Select field officer"
+                  placeholder={t("selectOfficer")}
                 />
               </div>
 
               {/* Joining Date */}
               <div>
                 <DateField
-                  label="Joining Date"
+                  label={t("joiningDate")}
                   value={form.joiningDate}
                   max={today}
                   onChange={(val) => updateField("joiningDate", val)}
                   error={fieldErrors.joiningDate}
-                  placeholder="Select joining date"
+                  placeholder={t("selectDate")}
                   hint="Cannot be in the future"
                 />
               </div>
@@ -1068,13 +1076,13 @@ export function MemberRegistrationForm({
           <section className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-4">
             <div className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wider text-slate-800 uppercase">
               <Briefcase className="h-4 w-4 text-brand" />
-              5. Financial & Banking Information
+              5. {t("financialDetails")}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {/* Occupation */}
               <div className="lg:col-span-2">
                 <TextField
-                  label="Occupation Details"
+                  label={t("occupation")}
                   value={form.occupationDetails}
                   onChange={(val) => updateField("occupationDetails", val)}
                   error={fieldErrors.occupationDetails}
@@ -1085,7 +1093,7 @@ export function MemberRegistrationForm({
               {/* Monthly Income */}
               <div>
                 <TextField
-                  label="Monthly Income (₹)"
+                  label={t("income")}
                   type="number"
                   value={form.monthlyIncome}
                   onChange={(val) => updateField("monthlyIncome", val)}
@@ -1097,7 +1105,7 @@ export function MemberRegistrationForm({
               {/* Monthly Expense */}
               <div>
                 <TextField
-                  label="Monthly Expense (₹)"
+                  label={t("expense")}
                   type="number"
                   value={form.monthlyExpense}
                   onChange={(val) => updateField("monthlyExpense", val)}
@@ -1109,7 +1117,7 @@ export function MemberRegistrationForm({
               {/* Bank Name */}
               <div>
                 <TextField
-                  label="Bank Name"
+                  label={t("bankName")}
                   value={form.bankName}
                   onChange={(val) => updateField("bankName", val)}
                   placeholder="e.g. State Bank of India"
@@ -1119,7 +1127,7 @@ export function MemberRegistrationForm({
               {/* Bank Branch */}
               <div>
                 <TextField
-                  label="Bank Branch"
+                  label={t("bankBranch")}
                   value={form.bankBranch}
                   onChange={(val) => updateField("bankBranch", val)}
                   placeholder="e.g. Salt Lake Branch"
@@ -1129,7 +1137,7 @@ export function MemberRegistrationForm({
               {/* Bank Account No */}
               <div>
                 <TextField
-                  label="Account Number"
+                  label={t("accountNumber")}
                   value={form.bankAccountNo}
                   onChange={(val) => updateField("bankAccountNo", val.replace(/\D/g, "").slice(0, 20))}
                   error={fieldErrors.bankAccountNo}
@@ -1141,7 +1149,7 @@ export function MemberRegistrationForm({
               {/* IFSC Code */}
               <div>
                 <TextField
-                  label="IFSC Code"
+                  label={t("ifsc")}
                   value={form.ifscCode}
                   onChange={(val) => updateField("ifscCode", val.toUpperCase().trim())}
                   error={fieldErrors.ifscCode}
@@ -1153,7 +1161,7 @@ export function MemberRegistrationForm({
               {/* Admission Fees */}
               <div>
                 <TextField
-                  label="Admission Fees (₹)"
+                  label={t("admissionFees")}
                   type="number"
                   value={form.admFees}
                   onChange={(val) => updateField("admFees", val)}
@@ -1161,6 +1169,17 @@ export function MemberRegistrationForm({
                   placeholder="0.00"
                 />
               </div>
+              <SelectField
+                label={t("paymentMode")}
+                value={form.admFeePayModeCd}
+                onChange={(value) => updateField("admFeePayModeCd", value)}
+                options={[
+                  ...(!paymentOptions.some((option) => String(option.optCode) === form.admFeePayModeCd) && form.admFeePayModeCd ? [{ value: form.admFeePayModeCd, label: form.admFeePayModeCd, disabled: true }] : []),
+                  ...paymentOptions.map((option) => ({ value: String(option.optCode), label: option.optDescription })),
+                ]}
+                placeholder={editing ? "Keep current payment mode" : "Cash (default)"}
+                disabled={paymentOptions.length === 0}
+              />
             </div>
           </section>
 
@@ -1341,6 +1360,8 @@ export function MemberRegistrationForm({
               <p
                 className={`mt-3 text-xs ${nomineeListError ? "font-medium text-rose-600" : "text-slate-500"}`}
                 role={nomineeListError ? "alert" : undefined}
+                data-form-error={nomineeListError ? "true" : undefined}
+                tabIndex={nomineeListError ? -1 : undefined}
               >
                 {nomineeListError ?? tNominee("shareHint", { total: nomineeShareTotal })}
               </p>
@@ -1351,7 +1372,7 @@ export function MemberRegistrationForm({
               {/* Remarks */}
               <div className="sm:col-span-2 lg:col-span-4">
                 <TextAreaField
-                  label="Remarks / Notes"
+                  label={t("remarks")}
                   value={form.remarks}
                   onChange={(val) => updateField("remarks", val)}
                   placeholder="Any additional notes or observations..."

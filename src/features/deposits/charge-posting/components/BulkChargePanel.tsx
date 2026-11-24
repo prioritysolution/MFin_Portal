@@ -99,6 +99,8 @@ export function BulkChargePanel({ chargeDate, canPickBranch }: BulkChargePanelPr
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setRows([]);
+    setSelected([]);
     fetchChargeCalculation(
       {
         mode: "bulk",

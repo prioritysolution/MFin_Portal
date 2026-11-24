@@ -15,6 +15,15 @@ export function openingDateBeforeFinancialYear(startDate?: string): string {
   return date.toISOString().slice(0, 10);
 }
 
+export function dayAfterOpeningDate(value: string): string {
+  const normalized = openingDateToInput(value);
+  if (!normalized) return "";
+  const date = new Date(`${normalized}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== normalized) return "";
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
 export function termMaturityDate(startDate: string, tenure: string, termCodeOrLabel: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d+$/.test(tenure)) return "";
   const count = Number(tenure);

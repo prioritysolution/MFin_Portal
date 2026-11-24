@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useTranslations } from "next-intl";
 import { Search } from "lucide-react";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { Input } from "@/components/ui/Input";
@@ -33,59 +34,60 @@ export function GroupManagementFilters({
   onChange,
   onReset,
 }: GroupManagementFiltersProps) {
+  const t = useTranslations("onboarding.groupManagement");
   const branchSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "All" },
+      { value: "", label: t("all") },
       ...branches.map((b) => ({
         value: String(b.branchId),
         label: `${b.branchName} (${b.branchCode})`,
       })),
     ],
-    [branches],
+    [branches, t],
   );
 
   const centerSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "All" },
+      { value: "", label: t("all") },
       ...centers.map((c) => ({
         value: String(c.centerId),
         label: c.centerName,
       })),
     ],
-    [centers],
+    [centers, t],
   );
 
   const typeSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "All" },
+      { value: "", label: t("all") },
       ...groupTypeOptions.map((opt) => ({
         value: String(opt.optCode),
         label: opt.optDescription,
       })),
     ],
-    [groupTypeOptions],
+    [groupTypeOptions, t],
   );
 
   const foSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "All" },
-      ...staff.filter((s) => s.designationName?.trim().toLowerCase() === "field officer").map((s) => ({
+      { value: "", label: t("all") },
+      ...staff.map((s) => ({
         value: String(s.staffId),
         label: `${s.fullName} (${s.employeeCode})`,
       })),
     ],
-    [staff],
+    [staff, t],
   );
 
   const statusOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "All" },
-      { value: "1", label: "Active" },
-      { value: "2", label: "Inactive" },
-      { value: "3", label: "Suspended" },
-      { value: "4", label: "Closed" },
+      { value: "", label: t("all") },
+      { value: "1", label: t("active") },
+      { value: "2", label: t("inactive") },
+      { value: "3", label: t("suspended") },
+      { value: "4", label: t("closed") },
     ],
-    [],
+    [t],
   );
 
   return (
@@ -93,14 +95,14 @@ export function GroupManagementFilters({
       {/* Search Input */}
       <label className="relative block min-w-[14rem] flex-1 sm:max-w-md">
         <span className="mb-1.5 block text-xs font-semibold text-slate-600">
-          Search
+          {t("search")}
         </span>
         <span className="relative block">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-soft" />
           <Input
             value={values.keyword}
             onChange={(e) => onChange({ ...values, keyword: e.target.value })}
-            placeholder="Search by name, code, reg. no, or village..."
+            placeholder={t("searchPlaceholder")}
             className="pl-9"
           />
         </span>
@@ -109,10 +111,10 @@ export function GroupManagementFilters({
       {/* Status */}
       <div className="min-w-[8.5rem] sm:max-w-[11rem]">
         <SelectField
-          label="Status"
+          label={t("status")}
           value={values.statusCd}
           searchable={false}
-          placeholder="All"
+          placeholder={t("all")}
           onChange={(statusCd) => onChange({ ...values, statusCd })}
           options={statusOptions}
         />
@@ -121,9 +123,9 @@ export function GroupManagementFilters({
       {/* Branch */}
       <div className="min-w-[11rem] sm:max-w-[14rem]">
         <SelectField
-          label="Branch"
+          label={t("branch")}
           value={values.branchId}
-          placeholder="All"
+          placeholder={t("all")}
           disabled={isBranchBound}
           onChange={(branchId) =>
             onChange({
@@ -140,9 +142,9 @@ export function GroupManagementFilters({
       {/* Center */}
       <div className="min-w-[10rem] sm:max-w-[13rem]">
         <SelectField
-          label="Center"
+          label={t("center")}
           value={values.centerId}
-          placeholder="All"
+          placeholder={t("all")}
           disabled={!values.branchId}
           onChange={(centerId) => onChange({ ...values, centerId })}
           options={centerSelectOptions}
@@ -152,10 +154,10 @@ export function GroupManagementFilters({
       {/* Group Type */}
       <div className="min-w-[8.5rem] sm:max-w-[11rem]">
         <SelectField
-          label="Group Type"
+          label={t("groupType")}
           value={values.groupTypeCd}
           searchable={false}
-          placeholder="All"
+          placeholder={t("all")}
           onChange={(groupTypeCd) => onChange({ ...values, groupTypeCd })}
           options={typeSelectOptions}
         />
@@ -164,9 +166,9 @@ export function GroupManagementFilters({
       {/* Field Officer */}
       <div className="min-w-[10rem] sm:max-w-[13rem]">
         <SelectField
-          label="Field Officer"
+          label={t("fieldOfficer")}
           value={values.foId}
-          placeholder="All"
+          placeholder={t("all")}
           disabled={!values.branchId}
           onChange={(foId) => onChange({ ...values, foId })}
           options={foSelectOptions}

@@ -46,6 +46,8 @@ export function SingleChargePanel({ chargeDate }: SingleChargePanelProps) {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setRows([]);
+    setSelected([]);
     fetchChargeCalculation({ mode: "single", accountId: account.accountId, chargeDate }, reloadKey)
       .then((result) => {
         if (cancelled) return;

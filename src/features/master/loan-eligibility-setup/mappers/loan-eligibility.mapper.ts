@@ -3,6 +3,7 @@ import type {
   LoanEligibilitySaveInput,
   PaginationMeta,
 } from "../types/loan-eligibility.types";
+import { isoDateToApi } from "@/lib/date-format";
 
 function asNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -80,7 +81,7 @@ export function mapLoanEligibilitySaveToDto(
   }
 
   if (kind === "TEXT" || kind === "DATE") {
-    body.parameter_value = input.parameterValue?.trim() ?? "";
+    body.parameter_value = kind === "DATE" ? (isoDateToApi(input.parameterValue?.trim()) ?? "") : (input.parameterValue?.trim() ?? "");
   }
 
   if (input.isMandatory !== undefined) {

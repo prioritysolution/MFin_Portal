@@ -4,9 +4,11 @@ import { api } from "@/lib/api/client";
 import { endpoints } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
 import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
+import { apiDateToIso, isoDateToApi } from "@/lib/date-format";
 import type { LaravelResponse } from "@/types/api";
 import type {
   Member,
+  MemberAddress,
   MemberListQuery,
   MemberListResult,
   MemberNominee,
@@ -67,7 +69,7 @@ function mapNominees(raw: RawMember): MemberNominee[] {
         name,
         relationCd: numberValue(n, "nominee_rel_cd", "relation_cd", "nominee_relation", "Nominee_Rel_Cd"),
         relationDesc: text(n, "relation_desc", "nominee_rel_desc", "Relation_Desc"),
-        dob: text(n, "nominee_dob", "dob", "Nominee_DOB"),
+        dob: apiDateToIso(text(n, "nominee_dob", "dob", "Nominee_DOB")),
         mobile: text(n, "nominee_mobile", "mobile", "Nominee_Mobile"),
         sharePercent: numberValue(n, "share_percent", "sharePercent", "Share_Percent"),
       }];
@@ -80,10 +82,29 @@ function mapNominees(raw: RawMember): MemberNominee[] {
     name,
     relationCd: numberValue(raw, "nominee_rel_cd", "nominee_relation", "Nominee_Rel_Cd"),
     relationDesc: text(raw, "nominee_relation_desc", "Nominee_Relation_Desc"),
-    dob: text(raw, "nominee_dob", "nomineeDob", "Nominee_Dob"),
+    dob: apiDateToIso(text(raw, "nominee_dob", "nomineeDob", "Nominee_Dob")),
     mobile: text(raw, "nominee_mobile", "nomineeMobile", "Nominee_Mobile"),
     sharePercent: null,
   }];
+}
+
+function mapAddresses(raw: RawMember): MemberAddress[] | null {
+  if (!Array.isArray(raw.addresses)) return null;
+  if (raw.addresses.some((item) => !item || typeof item !== "object" || Array.isArray(item) || (numberValue(item as RawMember, "member_loc_id") ?? 0) <= 0)) return null;
+  return raw.addresses.flatMap((item): MemberAddress[] => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const row = item as RawMember;
+    const memberLocId = numberValue(row, "member_loc_id");
+    if (memberLocId == null || memberLocId <= 0) return [];
+    return [{
+      memberLocId, addTypeCd: numberValue(row, "add_type_cd"), addTypeDesc: text(row, "add_type_desc"),
+      addressLine1: text(row, "address_line1"), addressLine2: text(row, "address_line2"), village: text(row, "village"),
+      gramPanchayat: text(row, "gram_panchayat"), blockName: text(row, "block_name"), districtName: text(row, "district_name"),
+      stateCd: numberValue(row, "state_cd"), stateName: text(row, "state_name"), pinCode: text(row, "pin_code"),
+      latitude: numberValue(row, "latitude"), longitude: numberValue(row, "longitude"), geoVerified: bool(row, "geo_verified"),
+      geoVerifiedDate: apiDateToIso(text(row, "geo_verified_date")), photoPath: text(row, "photo_path"), fullAddress: text(row, "full_address"),
+    }];
+  });
 }
 
 function mapMember(row: unknown): Member | null {
@@ -104,7 +125,7 @@ function mapMember(row: unknown): Member | null {
     spouseName: text(raw, "spouse_name", "spouseName", "Spouse_Name"),
     genderCd: numberValue(raw, "gender_cd", "genderCd", "Gender_Cd") ?? 1,
     genderDesc: text(raw, "gender_desc", "genderDesc", "Gender_Desc"),
-    dateOfBirth: text(raw, "date_of_birth", "dateOfBirth", "Date_Of_Birth") ?? "",
+    dateOfBirth: apiDateToIso(text(raw, "date_of_birth", "dateOfBirth", "Date_Of_Birth")) ?? "",
     age: numberValue(raw, "age", "Age") ?? 0,
     maritalStatusCd: numberValue(raw, "marital_status_cd", "maritalStatusCd", "Marital_Status_Cd"),
     maritalStatusDesc: text(raw, "marital_status_desc", "maritalStatusDesc", "Marital_Status_Desc"),
@@ -125,7 +146,8 @@ function mapMember(row: unknown): Member | null {
     groupCode: (getField(raw, "group_code", "groupCode", "Group_Code") as number | string | null) ?? null,
     groupName: text(raw, "group_name", "groupName", "Group_Name"),
     memberRole: text(raw, "member_role", "memberRole", "Member_Role"),
-    joiningDate: text(raw, "joining_date", "joiningDate", "Joining_Date"),
+    addresses: mapAddresses(raw),
+    joiningDate: apiDateToIso(text(raw, "joining_date", "joiningDate", "Joining_Date")),
     occupationDetails: text(raw, "occupation_details", "occupationDetails", "Occupation_Details"),
     monthlyIncome: numberValue(raw, "monthly_income", "monthlyIncome", "Monthly_Income"),
     monthlyExpense: numberValue(raw, "monthly_expense", "monthlyExpense", "Monthly_Expense"),
@@ -134,8 +156,8 @@ function mapMember(row: unknown): Member | null {
     bankAccountNo: text(raw, "bank_account_no", "bankAccountNo", "Bank_Account_No"),
     ifscCode: text(raw, "ifsc_code", "ifscCode", "Ifsc_Code"),
     nomineeName: text(raw, "nominee_name", "nomineeName", "Nominee_Name"),
-    nomineeRelation: text(raw, "nominee_relation", "nomineeRelation", "Nominee_Relation"),
-    nomineeDob: text(raw, "nominee_dob", "nomineeDob", "Nominee_Dob"),
+    nomineeRelation: text(raw, "nominee_rel_cd", "nominee_relation", "nomineeRelation", "Nominee_Relation"),
+    nomineeDob: apiDateToIso(text(raw, "nominee_dob", "nomineeDob", "Nominee_Dob")),
     nomineeMobile: text(raw, "nominee_mobile", "nomineeMobile", "Nominee_Mobile"),
     nominees: mapNominees(raw),
     photoPath: text(raw, "photo_path", "photoPath", "Photo_Path"),
@@ -144,6 +166,7 @@ function mapMember(row: unknown): Member | null {
     foCode: text(raw, "fo_code", "foCode", "Fo_Code"),
     foName: text(raw, "fo_name", "foName", "Fo_Name"),
     admFees: numberValue(raw, "adm_fees", "admFees", "Adm_Fees"),
+    admFeePayModeCd: numberValue(raw, "adm_fee_pay_mode_cd", "admFeePayModeCd", "Adm_Fee_Pay_Mode_Cd"),
     admFeeVoucherNo: text(raw, "adm_fee_voucher_no", "admFeeVoucherNo", "Adm_Fee_Voucher_No"),
     remarks: text(raw, "remarks", "Remarks"),
     kycCount: numberValue(raw, "kyc_count", "kycCount", "Kyc_Count") ?? 0,
@@ -152,9 +175,9 @@ function mapMember(row: unknown): Member | null {
     statusDesc: text(raw, "status_desc", "statusDesc", "Status_Desc") ?? "Active",
     isActive: bool(raw, "is_active", "isActive", "Is_Active"),
     createdBy: (getField(raw, "created_by", "createdBy", "Created_By") as number | string | null) ?? null,
-    createdAt: text(raw, "created_at", "createdAt", "Created_At"),
+    createdAt: apiDateToIso(text(raw, "created_at", "createdAt", "Created_At")),
     updatedBy: (getField(raw, "updated_by", "updatedBy", "Updated_By") as number | string | null) ?? null,
-    updatedAt: text(raw, "updated_at", "updatedAt", "Updated_At"),
+    updatedAt: apiDateToIso(text(raw, "updated_at", "updatedAt", "Updated_At")),
   };
 }
 
@@ -236,7 +259,7 @@ export async function saveMember(input: MemberSaveInput): Promise<Member | null>
       email_id: body.emailId ? body.emailId.toLowerCase().trim() : null,
       pan_no: body.panNo ? body.panNo.toUpperCase().trim() : null,
       center_id: body.centerId ?? null,
-      joining_date: body.joiningDate ?? null,
+      joining_date: isoDateToApi(body.joiningDate),
       occupation_details: body.occupationDetails ?? null,
       monthly_income: body.monthlyIncome ?? null,
       monthly_expense: body.monthlyExpense ?? null,
@@ -246,7 +269,7 @@ export async function saveMember(input: MemberSaveInput): Promise<Member | null>
       ifsc_code: body.ifscCode ? body.ifscCode.toUpperCase().trim() : null,
       nominee_name: body.nomineeName ?? null,
       nominee_relation: body.nomineeRelation ?? null,
-      nominee_dob: body.nomineeDob ?? null,
+      nominee_dob: isoDateToApi(body.nomineeDob),
       nominee_mobile: body.nomineeMobile ?? null,
       photo_path: body.photoPath ?? null,
       signature_path: body.signaturePath ?? null,
@@ -258,12 +281,13 @@ export async function saveMember(input: MemberSaveInput): Promise<Member | null>
     const requestBody: Record<string, unknown> = {
       member_name: body.memberName,
       gender_cd: body.genderCd,
-      date_of_birth: body.dateOfBirth,
+      date_of_birth: isoDateToApi(body.dateOfBirth),
       mobile_no: body.mobileNo,
       branch_id: body.branchId,
     };
 
-    if (body.refCode) requestBody.ref_code = body.refCode;
+    if (body.refCode !== undefined) requestBody.ref_code = body.refCode;
+    if (body.admFeePayModeCd !== undefined) requestBody.adm_fee_pay_mode_cd = body.admFeePayModeCd;
 
     if (isEdit) {
       requestBody.member_id = memberId;
@@ -279,7 +303,7 @@ export async function saveMember(input: MemberSaveInput): Promise<Member | null>
       requestBody.nominees = body.nominees.map((n) => ({
         nominee_name: n.name,
         nominee_rel_cd: n.relationCd,
-        nominee_dob: n.dob,
+        nominee_dob: isoDateToApi(n.dob),
         nominee_mobile: n.mobile,
         share_percent: n.sharePercent,
       }));
@@ -335,7 +359,7 @@ export async function listMemberNominees(
           nomineeName: name,
           nomineeRelCd: numberValue(row, "nominee_rel_cd", "Nominee_Rel_Cd") ?? 0,
           relationDesc: text(row, "relation_desc", "nominee_rel_desc", "Relation_Desc") ?? "",
-          nomineeDob: text(row, "nominee_dob", "Nominee_DOB"),
+          nomineeDob: apiDateToIso(text(row, "nominee_dob", "Nominee_DOB")),
           nomineeAge: age,
           isMinor: bool(row, "is_minor", "Is_Minor") || (age != null && age < 18),
           nomineeMobile: text(row, "nominee_mobile", "Nominee_Mobile"),

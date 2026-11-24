@@ -19,6 +19,9 @@ export type TermDraft = {
   matuInsCd: string;
   sbCreditAcId: string;
   tdsDeduct: boolean;
+  collectDeposit: boolean;
+  paymentModeCd: string;
+  remarks: string;
 };
 
 export type TermField =
@@ -54,6 +57,9 @@ export function emptyTermDraft(): TermDraft {
     matuInsCd: "",
     sbCreditAcId: "",
     tdsDeduct: false,
+    collectDeposit: false,
+    paymentModeCd: "1",
+    remarks: "",
   };
 }
 
@@ -145,5 +151,8 @@ export function toTermInput(
     matuInsCd: draft.matuInsCd ? Number(draft.matuInsCd) : null,
     sbCreditAcId: sbCredit,
     tdsDeduct: draft.tdsDeduct,
+    collectDeposit: draft.collectDeposit,
+    paymentModeCd: draft.collectDeposit && draft.paymentModeCd ? Number(draft.paymentModeCd) : null,
+    remarks: draft.collectDeposit ? draft.remarks.trim() || null : null,
   };
 }

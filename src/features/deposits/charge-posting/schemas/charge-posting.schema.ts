@@ -47,6 +47,9 @@ export const chargeRowDtoSchema = z
     last_charged_date: text,
     charged_this_period: flag,
     calculated_amount: num,
+    band_id: id.nullish(),
+    band_revision: id.nullish(),
+    quote_token: z.string().regex(/^[a-fA-F0-9]{64}$/).nullish(),
   })
   .passthrough();
 
@@ -93,6 +96,7 @@ export const chargePostInputSchema = z
           chargeId: z.number().int().positive(),
           calculatedAmount: money,
           chargeAmount: money.refine((value) => value > 0, "Charge amount must be more than 0"),
+          quoteToken: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
         }),
       )
       .min(1, "Select at least one charge")
@@ -114,6 +118,10 @@ export const chargePostInputSchema = z
       ctx.addIssue({ code: "custom", message: "Bulk posting takes one charge", path: ["rows"] });
     }
     const edited = input.rows.some((row) => Math.abs(row.chargeAmount - row.calculatedAmount) >= 0.005);
+    input.rows.forEach((row, index) => {
+      if (row.quoteToken && (row.chargeAmount !== row.calculatedAmount || Math.abs(row.calculatedAmount * 100 - Math.round(row.calculatedAmount * 100)) > 0.000001)) ctx.addIssue({ code: "custom", message: "Quoted charges cannot be changed", path: ["rows", index, "chargeAmount"] });
+    });
+    if (input.rows.some((row) => row.quoteToken) && input.rows.some((row) => !row.quoteToken)) ctx.addIssue({ code: "custom", message: "Recalculate all charges", path: ["rows"] });
     if (edited && !input.remarks) {
       ctx.addIssue({ code: "custom", message: "Add a reason for the changed charge", path: ["remarks"] });
     }

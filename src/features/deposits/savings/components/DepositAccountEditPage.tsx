@@ -18,6 +18,7 @@ import {
   editDepositSignatory,
   fetchDepositAccountView,
   isDepositAccountClientError,
+  resolveSignatoryFiles,
   updateDepositAccount,
 } from "../services/deposit-account-client";
 import type {
@@ -122,16 +123,17 @@ export function DepositAccountEditPage({
           nominees: nominees.add,
         });
       }
-      for (const item of signatories.deactivate) {
+      const resolvedSignatories = await resolveSignatoryFiles(saved.account.accountId, signatories);
+      for (const item of resolvedSignatories.deactivate) {
         await changeDepositSignatoryStatus(item);
       }
-      for (const item of signatories.edit) {
+      for (const item of resolvedSignatories.edit) {
         await editDepositSignatory(item);
       }
-      if (signatories.add.length > 0) {
+      if (resolvedSignatories.add.length > 0) {
         await addDepositSignatories({
           accountId: saved.account.accountId,
-          signatories: signatories.add,
+          signatories: resolvedSignatories.add,
         });
       }
       router.push(accountDetailHref(saved, "updated"));

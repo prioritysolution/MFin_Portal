@@ -5,6 +5,8 @@
 import { endpoints } from "@/lib/api/endpoints";
 import { dedupeRequest } from "@/lib/client/request-dedupe";
 import { SAVINGS_DEPOSIT_TYPE } from "../deposit-account.constants";
+import { compressSignatoryImage } from "./compress-signatory-image";
+import type { TermQuote, TermQuoteRequest } from "../term-quote";
 import type {
   DepositAccount,
   DepositAccountCloseInput,
@@ -28,6 +30,7 @@ import type {
   DepositSignatoryAddInput,
   DepositSignatoryEditInput,
   DepositSignatoryStatusInput,
+  DepositSignatorySave,
   SignatoryCandidate,
   DepositProductSchemeGroup,
 } from "../types/deposit-account.types";
@@ -45,6 +48,14 @@ type Envelope<T> = {
   data?: T;
   errors?: unknown;
 };
+
+export async function calculateTermDeposit(input: TermQuoteRequest, signal?: AbortSignal): Promise<TermQuote> {
+  const response = await fetch(endpoints.bff.termDepositCalculate, {
+    method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+    credentials: "same-origin", body: JSON.stringify(input), signal,
+  });
+  return parseEnvelope<TermQuote>(response);
+}
 
 async function parseEnvelope<T>(response: Response): Promise<T> {
   let payload: Envelope<T> = {};
@@ -72,6 +83,41 @@ async function parseEnvelope<T>(response: Response): Promise<T> {
   }
 
   return payload.data as T;
+}
+
+/** Upload selected files only after the account has an ID, then save their paths. */
+export async function resolveSignatoryFiles(accountId: number, save: DepositSignatorySave) {
+  async function upload(file: File): Promise<string> {
+    let compressed: File;
+    try {
+      compressed = await compressSignatoryImage(file);
+    } catch {
+      throw { status: 422, message: "Could not process the signatory image. Please choose a valid JPG or PNG image." };
+    }
+    const body = new FormData();
+    body.set("account_id", String(accountId));
+    body.set("file", compressed);
+    const response = await fetch(endpoints.bff.depositSignatoryFile, {
+      method: "POST", body, credentials: "same-origin",
+    });
+    const data = await parseEnvelope<{ path?: string }>(response);
+    if (!data?.path) throw { status: 500, message: "Image upload did not return a file path." };
+    return data.path;
+  }
+
+  async function resolve<T extends { signFileNm?: string | null; photoFileNm?: string | null; signatureFile?: File; photoFile?: File }>(item: T) {
+    const { signatureFile, photoFile, ...rest } = item;
+    return {
+      ...rest,
+      ...(signatureFile ? { signFileNm: await upload(signatureFile) } : {}),
+      ...(photoFile ? { photoFileNm: await upload(photoFile) } : {}),
+    };
+  }
+  const add = [];
+  const edit = [];
+  for (const item of save.add) add.push(await resolve(item));
+  for (const item of save.edit) edit.push(await resolve(item));
+  return { add, edit, deactivate: save.deactivate };
 }
 
 export function isDepositAccountClientError(
@@ -160,12 +206,13 @@ export async function updateDepositAccount(
   return postAccount<DepositAccountSaveResult>({ action: "update", ...input });
 }
 
-async function getJson<T>(url: string): Promise<T> {
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, {
     method: "GET",
     headers: { Accept: "application/json" },
     credentials: "same-origin",
     cache: "no-store",
+    signal,
   });
   return parseEnvelope<T>(response);
 }
@@ -180,7 +227,7 @@ export async function fetchDepositProducts(
   const qs = params.toString();
   return dedupeRequest(
     `deposits:products:${qs}`,
-    () => getJson<DepositProductType[]>(`${endpoints.bff.depositAccountProducts}?${qs}`),
+    () => getJson<DepositProductType[]>(`${endpoints.bff.depositAccountProducts}?${qs}`, AbortSignal.timeout(20000)),
     0,
   );
 }

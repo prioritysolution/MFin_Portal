@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import {
   Eye,
   EyeOff,
@@ -72,6 +73,7 @@ export function GroupManagementDrawer({
   onEdit,
   onRequestStatusChange,
 }: GroupManagementDrawerProps) {
+  const t = useTranslations("onboarding.groupManagement");
   const [revealAccount, setRevealAccount] = useState(false);
 
   // Close on Escape key
@@ -99,14 +101,14 @@ export function GroupManagementDrawer({
   ].filter(Boolean);
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-xs animate-in fade-in" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div
-        className="fixed inset-y-0 right-0 flex max-w-full pl-10"
+        className="fixed inset-y-0 right-0 flex w-full max-w-lg sm:pl-10"
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
       >
-        <aside className="w-screen max-w-md bg-surface shadow-2xl transition-all sm:max-w-lg lg:max-w-[480px]">
+        <aside className="w-full max-w-md bg-surface shadow-2xl transition-all sm:max-w-lg lg:max-w-[480px]">
           <div className="flex h-full flex-col divide-y divide-border bg-surface">
             {/* Drawer Header */}
             <div className="bg-surface-muted/30 px-5 py-4 sm:px-6">
@@ -138,7 +140,7 @@ export function GroupManagementDrawer({
                                 : "bg-rose-500"
                         }`}
                       />
-                      {group.statusDesc}
+                      {group.statusCd === 1 ? t("active") : group.statusCd === 2 ? t("inactive") : group.statusCd === 3 ? t("suspended") : group.statusCd === 4 ? t("closed") : group.statusDesc}
                     </span>
                   </div>
                   <h2 className="mt-2 truncate text-lg font-bold text-slate-900 sm:text-xl">
@@ -165,7 +167,7 @@ export function GroupManagementDrawer({
                     size="sm"
                     variant="ghost"
                     icon={X}
-                    aria-label="Close drawer"
+                    aria-label={t("close")}
                     onClick={onClose}
                   />
                 </div>
@@ -178,47 +180,47 @@ export function GroupManagementDrawer({
               <section className="space-y-3">
                 <div className="flex items-center gap-2 border-b border-border/70 pb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                   <Building2 className="h-3.5 w-3.5 text-brand" />
-                  Basic Details
+                  {t("basicDetails")}
                 </div>
                 <dl className="grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <dt className="text-muted">Branch</dt>
+                    <dt className="text-muted">{t("branch")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.branchName}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Center / Kendra</dt>
+                    <dt className="text-muted">{t("center")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.centerName ?? "—"}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Formation Date</dt>
+                    <dt className="text-muted">{t("formationDate")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {formatDate(group.formationDate)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Registration No.</dt>
+                    <dt className="text-muted">{t("registrationNo")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.registrationNo ?? "—"}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Registration Date</dt>
+                    <dt className="text-muted">{t("registrationDate")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {formatDate(group.registrationDate)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Group Gender</dt>
+                    <dt className="text-muted">{t("gender")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.groupGenderDesc ?? "—"}
                     </dd>
                   </div>
                   <div className="col-span-2">
-                    <dt className="text-muted">Field Officer</dt>
+                    <dt className="text-muted">{t("fieldOfficer")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.foName ? (
                         <span>
@@ -238,19 +240,19 @@ export function GroupManagementDrawer({
                 <div className="flex items-center justify-between border-b border-border/70 pb-2">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                     <Users className="h-3.5 w-3.5 text-brand" />
-                    Members & Leadership
+                    {t("membersLeadership")}
                   </div>
                   <Link
                     href={`/onboarding/group-member-mapping?groupId=${group.groupId}`}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
                   >
-                    Manage members <ExternalLink className="h-3 w-3" />
+                    {t("manageMembers")} <ExternalLink className="h-3 w-3" />
                   </Link>
                 </div>
                 <dl className="grid grid-cols-2 gap-3 text-xs">
                   <div className="col-span-2 rounded-xl border border-border/70 bg-surface-muted/40 p-3">
                     <div className="flex items-center justify-between">
-                      <dt className="text-muted">Member Count</dt>
+                      <dt className="text-muted">{t("memberCount")}</dt>
                       <dd className="font-semibold text-slate-800">
                         {group.activeMembers} / {group.memberNo ?? "—"}
                       </dd>
@@ -277,7 +279,7 @@ export function GroupManagementDrawer({
                     </div>
                   </div>
                   <div>
-                    <dt className="text-muted">President</dt>
+                    <dt className="text-muted">{t("president")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.presidentName
                         ? `${group.presidentName}${group.presidentMemberId ? ` (ID: ${group.presidentMemberId})` : ""}`
@@ -287,7 +289,7 @@ export function GroupManagementDrawer({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Secretary</dt>
+                    <dt className="text-muted">{t("secretary")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.secretaryName
                         ? `${group.secretaryName}${group.secretaryMemberId ? ` (ID: ${group.secretaryMemberId})` : ""}`
@@ -297,7 +299,7 @@ export function GroupManagementDrawer({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Treasurer</dt>
+                    <dt className="text-muted">{t("treasurer")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.treasurerName
                         ? `${group.treasurerName}${group.treasurerMemberId ? ` (ID: ${group.treasurerMemberId})` : ""}`
@@ -313,23 +315,23 @@ export function GroupManagementDrawer({
               <section className="space-y-3">
                 <div className="flex items-center gap-2 border-b border-border/70 pb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                   <Clock className="h-3.5 w-3.5 text-brand" />
-                  Meeting Details
+                  {t("meetingDetails")}
                 </div>
                 <dl className="grid grid-cols-3 gap-3 text-xs">
                   <div>
-                    <dt className="text-muted">Frequency</dt>
+                    <dt className="text-muted">{t("frequency")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.meetingFrequencyDesc ?? "—"}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Meeting Day</dt>
+                    <dt className="text-muted">{t("meetingDay")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.meetingDayDesc ?? "—"}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Meeting Time</dt>
+                    <dt className="text-muted">{t("meetingTime")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {formatTime(group.meetingTime)}
                     </dd>
@@ -341,7 +343,7 @@ export function GroupManagementDrawer({
               <section className="space-y-3">
                 <div className="flex items-center gap-2 border-b border-border/70 pb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                   <MapPin className="h-3.5 w-3.5 text-brand" />
-                  Address
+                  {t("address")}
                 </div>
                 <p className="rounded-xl border border-border/70 bg-surface-muted/30 p-3 text-xs leading-relaxed text-slate-800">
                   {addressParts.length > 0
@@ -354,24 +356,24 @@ export function GroupManagementDrawer({
               <section className="space-y-3">
                 <div className="flex items-center gap-2 border-b border-border/70 pb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                   <CreditCard className="h-3.5 w-3.5 text-brand" />
-                  Bank Details
+                  {t("bankDetails")}
                 </div>
                 <dl className="grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <dt className="text-muted">Bank Name</dt>
+                    <dt className="text-muted">{t("bankName")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.bankName ?? "—"}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Bank Branch</dt>
+                    <dt className="text-muted">{t("bankBranch")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.bankBranch ?? "—"}
                     </dd>
                   </div>
                   <div>
                     <dt className="flex items-center justify-between text-muted">
-                      <span>Account Number</span>
+                      <span>{t("accountNumber")}</span>
                       {group.bankAccountNo ? (
                         <button
                           type="button"
@@ -394,7 +396,7 @@ export function GroupManagementDrawer({
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">IFSC Code</dt>
+                    <dt className="text-muted">{t("ifsc")}</dt>
                     <dd className="mt-0.5 font-mono font-medium text-slate-800">
                       {group.ifscCode ?? "—"}
                     </dd>
@@ -406,41 +408,41 @@ export function GroupManagementDrawer({
               <section className="space-y-3">
                 <div className="flex items-center gap-2 border-b border-border/70 pb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
                   <FileText className="h-3.5 w-3.5 text-brand" />
-                  Financial & Operations
+                  {t("financialOperations")}
                 </div>
                 <dl className="grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <dt className="text-muted">Savings Amount</dt>
+                    <dt className="text-muted">{t("savingsAmount")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {formatCurrency(group.savingsAmount)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Internal Lending</dt>
+                    <dt className="text-muted">{t("internalLending")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.internalLending ? "Yes" : "No"}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Grade</dt>
+                    <dt className="text-muted">{t("grade")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.grade ? `${group.grade}` : "—"}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Grade Date</dt>
+                    <dt className="text-muted">{t("gradeDate")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {formatDate(group.gradeDate)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-muted">Admission Fees</dt>
+                    <dt className="text-muted">{t("admissionFees")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {formatCurrency(group.admFees)}
                     </dd>
                   </div>
                   <div className="col-span-2">
-                    <dt className="text-muted">Remarks</dt>
+                    <dt className="text-muted">{t("remarks")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">
                       {group.remarks || "—"}
                     </dd>
@@ -482,7 +484,7 @@ export function GroupManagementDrawer({
                     variant="warning"
                     onClick={() => onRequestStatusChange(group, 2)}
                   >
-                    Deactivate
+                    {t("deactivate")}
                   </Button>
                 ) : null}
 
@@ -493,7 +495,7 @@ export function GroupManagementDrawer({
                     className="border-amber-300 text-amber-700 hover:bg-amber-50"
                     onClick={() => onRequestStatusChange(group, 3)}
                   >
-                    Suspend
+                    {t("suspend")}
                   </Button>
                 ) : null}
 
@@ -523,7 +525,7 @@ export function GroupManagementDrawer({
                   icon={Pencil}
                   onClick={() => onEdit(group)}
                 >
-                  Edit Group
+                  {t("editGroup")}
                 </Button>
               ) : null}
             </div>

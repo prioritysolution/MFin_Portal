@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { FileDown, Pencil, Trash2 } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -9,18 +9,35 @@ import { Card } from "@/components/ui/Card";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
 import { Select } from "@/components/ui/Select";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
-import { fetchApplOptions, type ApplOption } from "@/features/master/appl-options";
+import { fetchApplOptionsBatch, type ApplOption } from "@/features/master/appl-options";
 import { fetchLoanSchemeSetups, type LoanSchemeSetup } from "@/features/master/loan-schemes";
 import { OpeningCustomerField } from "./OpeningCustomerField";
+import { OpeningCustomerType } from "./OpeningCustomerType";
 import { BatchFormActions } from "./BatchFormActions";
 import { deleteLoanDrafts, downloadLoanDrafts, fetchLoans, saveLoanDraft } from "./services/opening-loan-client";
 import { loanInputSchema, type LoanDraft } from "./services/opening-loan.schemas";
-import { openingDateToInput } from "./services/opening-date";
+import { dayAfterOpeningDate, openingDateBeforeFinancialYear, openingDateToInput } from "./services/opening-date";
+import type { FinYear } from "@/features/master/fin-year";
+import { formatDateDMY } from "@/lib/date-format";
 import { DEFAULT_OPENING_REMARK } from "./opening.constants";
 import { CUST_TYPE_GROUP, CUST_TYPE_INDIVIDUAL, OPT_CUST_TYPE } from "@/features/deposits/savings/deposit-account.constants";
+import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
 
 type Form = { id: string; customerType: 1 | 2 | null; customerId: number | null; member: string; name: string; schemeId: string; account: string; applicationNo: string; sanction: string; disbursement: string; rate: string; repayType: string; schedule: string; tenure: string; unit: string; emi: string; disbDate: string; principal: string; interest: string; paidUpTo: string; remarks: string };
 const empty: Form = { id: "", customerType: CUST_TYPE_INDIVIDUAL, customerId: null, member: "", name: "", schemeId: "", account: "", applicationNo: "", sanction: "", disbursement: "", rate: "", repayType: "", schedule: "", tenure: "", unit: "", emi: "", disbDate: "", principal: "", interest: "", paidUpTo: "", remarks: DEFAULT_OPENING_REMARK };
+type LoanDefaults = Pick<Form, "schemeId" | "repayType" | "tenure" | "unit" | "remarks" | "rate" | "schedule">;
+function loanDefaultsStorageKey() {
+  const user = getStoredAuthUser();
+  return user ? `mfin.opening.loan.defaults.v1.${user.orgId}.${user.userId}` : null;
+}
+function saveLoanDefaults(defaults: LoanDefaults | null) {
+  try {
+    const key = loanDefaultsStorageKey();
+    if (!key) return;
+    if (defaults) window.sessionStorage.setItem(key, JSON.stringify(defaults));
+    else window.sessionStorage.removeItem(key);
+  } catch { /* The form remains usable when browser storage is unavailable. */ }
+}
 function Group({ title, children }: { title: string; children: ReactNode }) { return <section className="space-y-4 rounded-xl border border-border p-4"><h3 className="text-sm font-semibold text-foreground">{title}</h3>{children}</section>; }
 const optional = (s: string) => s.trim() || null;
 const code = (s: string) => s ? Number(s) : null;
@@ -33,8 +50,10 @@ const periodForOption = (label: string): "day" | "week" | "month" | "year" | nul
   return null;
 };
 
-export function LoanAccountOpening({ visible }: { visible: boolean }) {
+export function LoanAccountOpening({ visible, selectedFinYear }: { visible: boolean; selectedFinYear?: FinYear }) {
   const [form, setForm] = useState<Form>(empty);
+  const paidUpToMin = dayAfterOpeningDate(form.disbDate);
+  const paidUpToMax = openingDateBeforeFinancialYear(selectedFinYear?.startDate);
   const [schemes, setSchemes] = useState<LoanSchemeSetup[]>([]);
   const [types, setTypes] = useState<ApplOption[]>([]);
   const [schedules, setSchedules] = useState<ApplOption[]>([]);
@@ -54,12 +73,14 @@ export function LoanAccountOpening({ visible }: { visible: boolean }) {
   const [pending, setPending] = useState<number[] | null>(null);
   const [error, setError] = useToastText();
   const [notice, setNotice] = useToastText();
+  const restoredDefaults = useRef(false);
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
     async function load() {
       try {
-        const [repay, schedule, term, customerOptions] = await Promise.all([fetchApplOptions(18), fetchApplOptions(22), fetchApplOptions(7), fetchApplOptions(OPT_CUST_TYPE)]);
+        const options = await fetchApplOptionsBatch([18, 22, 7, OPT_CUST_TYPE]);
+        const repay = options[18] ?? [], schedule = options[22] ?? [], term = options[7] ?? [], customerOptions = options[OPT_CUST_TYPE] ?? [];
         const all: LoanSchemeSetup[] = []; let current = 1;
         while (true) {
           const result = await fetchLoanSchemeSetups({ page: current, perPage: 200, isActive: 1 });
@@ -74,26 +95,92 @@ export function LoanAccountOpening({ visible }: { visible: boolean }) {
     void load(); return () => { cancelled = true; };
   }, [visible, optionReload]);
   useEffect(() => {
+    if (!visible || optionStatus !== "ready" || restoredDefaults.current) return;
+    restoredDefaults.current = true;
+    try {
+      const key = loanDefaultsStorageKey();
+      if (!key) return;
+      const saved: unknown = JSON.parse(window.sessionStorage.getItem(key) ?? "null");
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+      const values = saved as Record<string, unknown>;
+      const stringValue = (name: string, max: number) =>
+        typeof values[name] === "string" && values[name].length <= max ? values[name] : "";
+      const schemeId = stringValue("schemeId", 20);
+      if (!schemes.some((scheme) => String(scheme.id) === schemeId)) return;
+      const repayType = stringValue("repayType", 20);
+      const schedule = stringValue("schedule", 20);
+      const unit = stringValue("unit", 20);
+      const tenure = stringValue("tenure", 5);
+      const rate = stringValue("rate", 6);
+      const remarks = stringValue("remarks", 100);
+      setForm((current) => current.id || current.customerId || current.member || current.schemeId ? current : ({
+        ...current,
+        schemeId,
+        repayType: types.some((option) => String(option.optCode) === repayType) ? repayType : "",
+        schedule: schedules.some((option) => String(option.optCode) === schedule) ? schedule : "",
+        unit: units.some((option) => String(option.optCode) === unit) ? unit : "",
+        tenure: /^\d{0,5}$/.test(tenure) ? tenure : "",
+        rate: /^\d{1,3}(?:\.\d{1,2})?$/.test(rate) && Number(rate) <= 100 ? rate : "",
+        remarks,
+      }));
+    } catch { /* Ignore unavailable or invalid session data. */ }
+  }, [visible, optionStatus, schemes, types, schedules, units]);
+  useEffect(() => {
     if (!visible) return;
     let cancelled = false; setLoading(true); setListError("");
     fetchLoans(page, pageSize).then((result) => { if (!cancelled) { setRows(result.data); setMeta(result.meta); } }).catch((err: unknown) => { if (!cancelled) { setRows([]); setMeta(null); setListError(err instanceof Error ? err.message : "Could not load loan drafts."); } }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [visible, page, pageSize, reload]);
   const set = (key: keyof Form, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  function setSchedule(value: string) {
+  function unitForSchedule(value: string, currentUnit: string) {
     const schedule = schedules.find((option) => String(option.optCode) === value);
     const period = schedule ? periodForOption(schedule.optDescription) : null;
     const matchingUnits = period ? units.filter((option) => periodForOption(option.optDescription) === period) : [];
-    setForm((current) => ({ ...current, schedule: value, unit: period ? (matchingUnits.length === 1 ? String(matchingUnits[0].optCode) : "") : current.unit }));
+    return period ? (matchingUnits.length === 1 ? String(matchingUnits[0].optCode) : "") : currentUnit;
+  }
+  function setSchedule(value: string) {
+    setForm((current) => ({ ...current, schedule: value, unit: unitForSchedule(value, current.unit) }));
+  }
+  function setScheme(value: string) {
+    const scheme = schemes.find((item) => String(item.id) === value);
+    if (!scheme) {
+      setForm((current) => ({ ...current, schemeId: value }));
+      return;
+    }
+    const schedule = schedules.some((option) => option.optCode === scheme.repayScheduleCd)
+      ? String(scheme.repayScheduleCd)
+      : "";
+    setForm((current) => ({
+      ...current,
+      schemeId: value,
+      rate: Number.isFinite(scheme.roiPercent) ? String(scheme.roiPercent) : "",
+      schedule,
+      unit: unitForSchedule(schedule, current.unit),
+    }));
   }
   async function save(event: FormEvent) {
     event.preventDefault(); setError("");
+    if (form.disbDate && (!paidUpToMax || form.disbDate > paidUpToMax)) {
+      setError("Disbursement date must be before the active financial year.");
+      return;
+    }
+    if (form.paidUpTo && (!paidUpToMin || !paidUpToMax || form.paidUpTo < paidUpToMin || form.paidUpTo > paidUpToMax)) {
+      setError("Interest paid up to must be after the disbursement date and no later than the day before the active financial year.");
+      return;
+    }
     if (form.customerType == null || !customerTypes.some((v) => v.optCode === form.customerType)) { setError("Select an available customer type and customer."); return; }
     if (optionStatus !== "ready" || !schemes.some((v) => String(v.id) === form.schemeId) || !types.some((v) => String(v.optCode) === form.repayType) || (form.schedule && !schedules.some((v) => String(v.optCode) === form.schedule)) || (form.unit && !units.some((v) => String(v.optCode) === form.unit))) { setError("Select an active loan scheme and valid loan options."); return; }
     const input = loanInputSchema.safeParse({ ...(form.id ? { opening_id: Number(form.id) } : {}), scheme_id: Number(form.schemeId), cust_type_cd: form.customerType, customer_id: form.customerId, application_no: optional(form.applicationNo), ref_ac_no: form.account.trim() || null, sanc_amount: form.sanction, disb_date: optional(form.disbDate), loan_amount: form.disbursement, intt_rate: form.rate, repay_type_cd: Number(form.repayType), repay_schedule_cd: code(form.schedule), loan_duration: code(form.tenure), duration_cd: code(form.unit), emi_amount: optional(form.emi), opening_balance_prn: optional(form.principal), opening_balance_intt: optional(form.interest), intt_paid_upto: optional(form.paidUpTo), remarks: optional(form.remarks) });
     if (!input.success) { setError(input.error.issues[0]?.message || "Complete the loan details."); return; }
     setBusy(true);
-    try { await saveLoanDraft(input.data); setNotice(form.id ? "Loan draft updated." : "Loan draft added."); setForm(empty); setSelected([]); setPage(1); setReload((v) => v + 1); }
+    try {
+      await saveLoanDraft(input.data);
+      setNotice(form.id ? "Loan draft updated." : "Loan draft added.");
+      const defaults: LoanDefaults = { schemeId: form.schemeId, repayType: form.repayType, tenure: form.tenure, unit: form.unit, remarks: form.remarks, rate: form.rate, schedule: form.schedule };
+      saveLoanDefaults(defaults);
+      setForm({ ...empty, ...defaults });
+      setSelected([]); setPage(1); setReload((v) => v + 1);
+    }
     catch (err) { setError(err instanceof Error ? err.message : "Could not save loan draft."); }
     finally { setBusy(false); }
   }
@@ -118,16 +205,12 @@ export function LoanAccountOpening({ visible }: { visible: boolean }) {
   return <div hidden={!visible} className="space-y-5">
     <Card title="Account Opening Details (Loan Account)"><form onSubmit={(event) => void save(event)} className="space-y-5"><div className="grid gap-4 xl:grid-cols-3">
       <Group title="Basic Details">
-        <fieldset><legend className="mb-1.5 text-xs font-semibold text-slate-600">Customer type</legend><div className="inline-flex flex-wrap rounded-xl border border-border bg-surface p-1">
-          {customerTypes.map((option) => <label key={option.optCode} className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition focus-within:ring-2 focus-within:ring-brand ${form.customerType === option.optCode ? "bg-cyan-700 text-white shadow-xs" : "text-slate-800 hover:bg-surface-muted"}`}><input className="sr-only" type="radio" name="loan-opening-customer-type" checked={form.customerType === option.optCode} onChange={() => { const customerType = option.optCode === CUST_TYPE_GROUP ? CUST_TYPE_GROUP : CUST_TYPE_INDIVIDUAL; setForm((current) => ({ ...current, customerType, customerId: null, member: "", name: "", account: "" })); setError(""); }} />{option.optDescription}</label>)}
-          {optionStatus === "loading" && <span className="px-3 py-2 text-sm text-muted">Loading customer types...</span>}
-          {optionStatus === "ready" && customerTypes.length === 0 && <span className="px-3 py-2 text-sm text-muted">No customer types available.</span>}
-        </div></fieldset>
-        {form.customerType == null ? <p role="status" className="text-sm text-amber-700">Select the customer type and reselect the customer for this draft.</p> : <OpeningCustomerField label={form.customerType === CUST_TYPE_GROUP ? "Group no." : "Customer no."} type={form.customerType} value={form.member} onSelect={(v) => setForm((current) => ({ ...current, customerId: v.customer_id, member: v.customer_code || `#${v.customer_id}`, name: v.customer_name }))} />}<TextField label={form.customerType === CUST_TYPE_GROUP ? "Group name" : "Customer name"} value={form.name} readOnly /><TextField label="Account reference number" value={form.account} onChange={(v) => set("account", v)} maxLength={25} /><TextField label="Application number" value={form.applicationNo} onChange={(v) => set("applicationNo", v)} maxLength={255} /><SelectField label="Loan scheme" value={form.schemeId} onChange={(v) => set("schemeId", v)} options={schemes.map((v) => ({ value: String(v.id), label: v.schemeCode ? `${v.schemeCode} · ${v.schemeName}` : v.schemeName }))} placeholder="Select loan scheme" disabled={optionStatus !== "ready"} required /><DateField label="Disbursement date" value={form.disbDate} onChange={(v) => set("disbDate", v)} />
+        <OpeningCustomerType name="loan-opening-customer-type" value={form.customerType == null ? "" : String(form.customerType)} options={customerTypes} status={optionStatus} onChange={(value) => { const customerType = value === CUST_TYPE_GROUP ? CUST_TYPE_GROUP : CUST_TYPE_INDIVIDUAL; setForm((current) => ({ ...current, customerType, customerId: null, member: "", name: "", account: "" })); setError(""); }} />
+        {form.customerType == null ? <p role="status" className="text-sm text-amber-700">Select the customer type and reselect the customer for this draft.</p> : <OpeningCustomerField label={form.customerType === CUST_TYPE_GROUP ? "Group no." : "Customer no."} type={form.customerType} value={form.member} onInputChange={(member) => setForm((current) => ({ ...current, member, customerId: null, name: "" }))} onSelect={(v) => setForm((current) => ({ ...current, customerId: v.customer_id, member: v.ref_code?.trim() || v.customer_code || `#${v.customer_id}`, name: v.customer_name }))} />}<TextField label={form.customerType === CUST_TYPE_GROUP ? "Group name" : "Customer name"} value={form.name} readOnly /><TextField label="Account reference number" value={form.account} onChange={(v) => set("account", v)} maxLength={25} /><TextField label="Application number" value={form.applicationNo} onChange={(v) => set("applicationNo", v)} maxLength={255} /><SelectField label="Loan scheme" value={form.schemeId} onChange={setScheme} options={schemes.map((v) => ({ value: String(v.id), label: v.schemeCode ? `${v.schemeCode} · ${v.schemeName}` : v.schemeName }))} placeholder="Select loan scheme" disabled={optionStatus !== "ready"} required /><DateField label="Disbursement date" value={form.disbDate} onChange={(v) => set("disbDate", v)} max={paidUpToMax || undefined} disabled={!paidUpToMax} hint={paidUpToMax ? `On or before ${formatDateDMY(paidUpToMax)}.` : "Select an active financial year."} />
       </Group>
       <Group title="Loan Details"><TextField label="Sanction amount" value={form.sanction} onChange={(v) => set("sanction", v)} inputMode="decimal" required /><TextField label="Disbursement amount" value={form.disbursement} onChange={(v) => set("disbursement", v)} inputMode="decimal" required /><TextField label="Rate of interest (ROI) %" value={form.rate} onChange={(v) => set("rate", v)} inputMode="decimal" required /><SelectField label="Repayment type" value={form.repayType} onChange={(v) => set("repayType", v)} options={types.map((v) => ({ value: String(v.optCode), label: v.optDescription }))} placeholder="Select repayment type" disabled={optionStatus !== "ready"} required /><SelectField label="Repayment schedule" value={form.schedule} onChange={setSchedule} options={schedules.map((v) => ({ value: String(v.optCode), label: v.optDescription }))} placeholder="Select repayment schedule" disabled={optionStatus !== "ready"} /><TextField label="Tenure" value={form.tenure} onChange={(v) => set("tenure", v)} inputMode="numeric" inputClassName="pe-32" trailing={<Select aria-label="Tenure unit" value={form.unit} onChange={(v) => set("unit", v)} options={units.map((v) => ({ value: String(v.optCode), label: v.optDescription }))} placeholder="Unit" disabled={optionStatus !== "ready"} searchable={false} clearable={false} size="sm" className="w-28 border-s border-border ps-1 [&_button[aria-haspopup=listbox]]:border-0 [&_button[aria-haspopup=listbox]]:shadow-none" />} /><TextField label="EMI amount" value={form.emi} onChange={(v) => set("emi", v)} inputMode="decimal" /></Group>
-      <Group title="Outstanding at Opening"><TextField label="Principal" value={form.principal} onChange={(v) => set("principal", v)} inputMode="decimal" /><TextField label="Interest" value={form.interest} onChange={(v) => set("interest", v)} inputMode="decimal" /><DateField label="Interest paid up to" value={form.paidUpTo} onChange={(v) => set("paidUpTo", v)} /><TextField label="Remarks" value={form.remarks} onChange={(v) => set("remarks", v)} maxLength={100} /></Group>
-    </div>{optionStatus === "error" && <p role="alert" className="text-sm text-rose-600">Could not load loan schemes and options. <button type="button" className="underline" onClick={() => { setOptionStatus("loading"); setOptionReload((v) => v + 1); }}>Try again</button></p>}<PageToast message={error} tone="error" /><PageToast message={notice} /><BatchFormActions editing={Boolean(form.id)} clear={() => { setForm(empty); setError(""); }} busy={busy} /></form></Card>
+      <Group title="Outstanding at Opening"><TextField label="Principal" value={form.principal} onChange={(v) => set("principal", v)} inputMode="decimal" /><TextField label="Interest" value={form.interest} onChange={(v) => set("interest", v)} inputMode="decimal" /><DateField label="Interest paid up to" value={form.paidUpTo} onChange={(v) => set("paidUpTo", v)} min={paidUpToMin || undefined} max={paidUpToMax || undefined} disabled={!paidUpToMin || !paidUpToMax} hint={paidUpToMax ? `After the disbursement date and on or before ${formatDateDMY(paidUpToMax)}.` : "Select an active financial year and disbursement date."} /><TextField label="Remarks" value={form.remarks} onChange={(v) => set("remarks", v)} maxLength={100} /></Group>
+    </div>{optionStatus === "error" && <p role="alert" className="text-sm text-rose-600">Could not load loan schemes and options. <button type="button" className="underline" onClick={() => { setOptionStatus("loading"); setOptionReload((v) => v + 1); }}>Try again</button></p>}<PageToast message={error} tone="error" /><PageToast message={notice} /><BatchFormActions editing={Boolean(form.id)} clear={() => { saveLoanDefaults(null); setForm(empty); setError(""); }} busy={busy} /></form></Card>
     <DataTable title="Saved loan drafts" description={`Total: ${meta?.total ?? 0} | Total outstanding: ? ${meta?.total_outstanding ?? "0.00"}`} data={rows} columns={columns} getRowKey={(r) => String(r.opening_id)} loading={loading} error={Boolean(listError)} errorMessage={listError} onRetry={() => setReload((v) => v + 1)} emptyTitle="No loan drafts" emptyMessage="Add a loan draft to begin." minHeight="0" minWidth="850px" selection={{ getRowKey: (r) => String(r.opening_id), selectedKeys: selected, onSelectionChange: setSelected }} rowActions={{ render: (r) => <div className="flex gap-1"><Button size="sm" variant="secondary" icon={Pencil} aria-label={`Edit ${r.ref_ac_no || r.opening_id}`} onClick={() => edit(r)} /><Button size="sm" variant="danger" icon={Trash2} aria-label={`Delete ${r.ref_ac_no || r.opening_id}`} onClick={() => setPending([r.opening_id])} /></div> }} pagination={{ page, pageSize, total: meta?.total ?? 0, totalPages: meta?.last_page, pageSizeOptions: [20, 50, 100, 200], onPageChange: (v) => { setPage(v); setSelected([]); }, onPageSizeChange: (v) => { setPageSize(v); setPage(1); setSelected([]); } }} />
     <div className="flex flex-wrap items-center justify-between gap-2"><Button variant="danger" icon={Trash2} disabled={!selected.length || selected.length > 200 || busy} onClick={() => setPending(selected.map(Number))}>Delete selected ({selected.length})</Button><Button variant="secondary" icon={FileDown} disabled={busy} onClick={() => { setError(""); void downloadLoanDrafts(selected.map(Number)).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not export loan drafts.")); }}>{selected.length ? "Export selected Excel" : "Export Excel"}</Button></div>
     <p className="text-sm text-muted">Finalization is not yet available for loan drafts.</p>

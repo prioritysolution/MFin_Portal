@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle2, Ban, ShieldAlert, XCircle } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { ConfirmDialog, type ConfirmVariant } from "@/components/shared/ConfirmDialog";
 import type { Group, GroupStatus } from "../types/group.types";
 
@@ -17,40 +18,38 @@ export function GroupStatusConfirmDialog({
   onClose,
   onConfirm,
 }: GroupStatusConfirmDialogProps) {
+  const t = useTranslations("onboarding.groupManagement");
   if (!group || targetStatus == null) return null;
 
-  let title = "Change Group Status";
-  let description = `Are you sure you want to change the status of "${group.groupName}"?`;
+  let title = t("changeStatus");
+  let description = t("confirmStatus", { name: group.groupName });
   let variant: ConfirmVariant = "warning";
-  let confirmLabel = "Confirm";
+  let confirmLabel = t("confirm");
   let icon = Ban;
 
   if (targetStatus === 1) {
-    const isReopen = group.statusCd === 4;
-    title = isReopen ? "Re-open Group" : "Activate Group";
-    description = isReopen
-      ? `Re-open "${group.groupName}"? It will become active and available for customer onboarding.`
-      : `Activate "${group.groupName}"? It will be available for meetings and new member onboarding.`;
+    title = t("activate");
+    description = t("confirmActivate", { name: group.groupName });
     variant = "success";
-    confirmLabel = isReopen ? "Re-open Group" : "Activate Group";
+    confirmLabel = t("activate");
     icon = CheckCircle2;
   } else if (targetStatus === 2) {
-    title = "Deactivate Group";
-    description = `Deactivate "${group.groupName}"? It will be hidden from new onboarding and loan applications.`;
+    title = t("deactivate");
+    description = t("confirmDeactivate", { name: group.groupName });
     variant = "warning";
-    confirmLabel = "Deactivate";
+    confirmLabel = t("deactivate");
     icon = Ban;
   } else if (targetStatus === 3) {
-    title = "Suspend Group";
-    description = `Suspend "${group.groupName}"? Use this for temporary holds (e.g. defaults, disputes).`;
+    title = t("suspend");
+    description = t("confirmSuspend", { name: group.groupName });
     variant = "warning";
-    confirmLabel = "Suspend";
+    confirmLabel = t("suspend");
     icon = ShieldAlert;
   } else if (targetStatus === 4) {
-    title = "Close Group";
-    description = `Close "${group.groupName}"? A closed group cannot be edited.`;
+    title = t("close");
+    description = t("confirmClose", { name: group.groupName });
     variant = "danger";
-    confirmLabel = "Close Group";
+    confirmLabel = t("close");
     icon = XCircle;
   }
 

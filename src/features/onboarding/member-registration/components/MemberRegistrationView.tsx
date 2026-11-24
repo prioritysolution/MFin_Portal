@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { Plus } from "lucide-react";
 import { ModulePageShell } from "@/components/shared/ModulePageShell";
@@ -11,6 +13,7 @@ import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
 import { onboardingModulePages } from "@/lib/modules/module.types";
 import {
   fetchMembers,
+  fetchMemberById,
   isMemberClientError,
   saveMember,
   updateMemberStatus,
@@ -26,7 +29,7 @@ import { fetchBranchList } from "@/features/master/branch/services/branch-client
 import { fetchCenterList } from "@/features/master/center/services/center-client";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import { fetchGroups } from "@/features/onboarding/group-management/services/group-client";
-import { fetchApplOptions } from "@/features/master/appl-options/services/appl-options-client";
+import { fetchApplOptionsBatch } from "@/features/master/appl-options/services/appl-options-client";
 import type { Branch } from "@/features/master/branch/types/branch.types";
 import type { Center } from "@/features/master/center/types/center.types";
 import type { Staff } from "@/features/master/staff/types/staff.types";
@@ -110,6 +113,7 @@ function mapServerErrorsToFields(
     nominee_name: "nomineeName",
     nomineeName: "nomineeName",
     nominee_relation: "nomineeRelation",
+    nominee_rel_cd: "nomineeRelation",
     nomineeRelation: "nomineeRelation",
     nominee_dob: "nomineeDob",
     nomineeDob: "nomineeDob",
@@ -117,6 +121,10 @@ function mapServerErrorsToFields(
     nomineeMobile: "nomineeMobile",
     fo_id: "foId",
     foId: "foId",
+    adm_fees: "admFees",
+    adm_fee_pay_mode_cd: "admFeePayModeCd",
+    monthly_income: "monthlyIncome",
+    monthly_expense: "monthlyExpense",
   };
 
   if (details && typeof details === "object") {
@@ -155,48 +163,49 @@ function mapServerErrorsToFields(
 }
 
 export function MemberRegistrationView() {
+  const t = useTranslations("onboarding.memberRegistration");
   const router = useRouter();
   const pageMeta = useMemo(() => onboardingModulePages.memberRegistration.toJSON(), []);
-  const [user] = useState(() => getStoredAuthUser());
+  const [user, setUser] = useState<ReturnType<typeof getStoredAuthUser>>(null);
+  const [initialized, setInitialized] = useState(false);
   const isBranchBound = Boolean(user && !user.isHead && !user.isAdmin && user.branchId);
 
-  // Read initial query params from window on mount
-  const initialParams = useMemo(() => {
-    if (typeof window === "undefined") return new URLSearchParams();
-    return new URLSearchParams(window.location.search);
+  const [filters, setFilters] = useState<MemberFilterValues>(DEFAULT_FILTERS);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [debouncedKeyword, setDebouncedKeyword] = useState("");
+
+  useEffect(() => {
+    const storedUser = getStoredAuthUser();
+    const params = new URLSearchParams(window.location.search);
+    const branchBound = Boolean(storedUser && !storedUser.isHead && !storedUser.isAdmin && storedUser.branchId);
+    const keyword = params.get("keyword") || "";
+    const initialPage = Number(params.get("page"));
+    const initialPageSize = Number(params.get("per_page"));
+    setUser(storedUser);
+    setFilters({
+      keyword,
+      branchId: branchBound && storedUser?.branchId ? String(storedUser.branchId) : params.get("branch_id") || "",
+      centerId: params.get("center_id") || "",
+      groupId: params.get("group_id") || "",
+      foId: params.get("fo_id") || "",
+      genderCd: params.get("gender_cd") || "",
+      statusCd: params.get("status_cd") || "",
+    });
+    setDebouncedKeyword(keyword);
+    setPage(Number.isFinite(initialPage) && initialPage > 0 ? initialPage : 1);
+    setPageSize(Number.isFinite(initialPageSize) && initialPageSize > 0 ? initialPageSize : 50);
+    setInitialized(true);
   }, []);
 
-  const [filters, setFilters] = useState<MemberFilterValues>(() => ({
-    keyword: initialParams.get("keyword") || "",
-    branchId:
-      isBranchBound && user?.branchId
-        ? String(user.branchId)
-        : initialParams.get("branch_id") || "",
-    centerId: initialParams.get("center_id") || "",
-    groupId: initialParams.get("group_id") || "",
-    foId: initialParams.get("fo_id") || "",
-    genderCd: initialParams.get("gender_cd") || "",
-    statusCd: initialParams.get("status_cd") || "",
-  }));
-
-  const [page, setPage] = useState<number>(() => {
-    const p = Number(initialParams.get("page"));
-    return Number.isFinite(p) && p > 0 ? p : 1;
-  });
-
-  const [pageSize, setPageSize] = useState<number>(() => {
-    const ps = Number(initialParams.get("per_page"));
-    return Number.isFinite(ps) && ps > 0 ? ps : 50;
-  });
-
   // Debounced search query
-  const [debouncedKeyword, setDebouncedKeyword] = useState(filters.keyword);
   useEffect(() => {
+    if (!initialized) return;
     const handler = setTimeout(() => {
       setDebouncedKeyword(filters.keyword);
     }, 300);
     return () => clearTimeout(handler);
-  }, [filters.keyword]);
+  }, [filters.keyword, initialized]);
 
   // Master lookup data
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -208,6 +217,7 @@ export function MemberRegistrationView() {
   const [religionOptions, setReligionOptions] = useState<ApplOption[]>([]);
   const [casteOptions, setCasteOptions] = useState<ApplOption[]>([]);
   const [relationOptions, setRelationOptions] = useState<ApplOption[]>([]);
+  const [paymentOptions, setPaymentOptions] = useState<ApplOption[]>([]);
 
   // Main table data state
   const [items, setItems] = useState<Member[]>([]);
@@ -236,25 +246,22 @@ export function MemberRegistrationView() {
 
     async function loadLookups() {
       try {
-        const [bRes, gOpt, mOpt, rOpt, cOpt, relOpt] = await Promise.all([
+        const [bRes, options] = await Promise.all([
           fetchBranchList({ page: 1, perPage: 200, isActive: 1 }),
-          fetchApplOptions(28).catch(() => []),
-          fetchApplOptions(29).catch(() => []),
-          fetchApplOptions(30).catch(() => []),
-          fetchApplOptions(32).catch(() => []),
-          fetchApplOptions(35).catch(() => []),
+          fetchApplOptionsBatch([28, 29, 30, 32, 35, 41]),
         ]);
         if (!active) return;
         setBranches(bRes.items);
-        setGenderOptions(gOpt);
-        setMaritalOptions(mOpt);
-        setReligionOptions(rOpt);
-        setCasteOptions(cOpt);
-        setRelationOptions(relOpt);
+        setGenderOptions(options[28] ?? []);
+        setMaritalOptions(options[29] ?? []);
+        setReligionOptions(options[30] ?? []);
+        setCasteOptions(options[32] ?? []);
+        setRelationOptions(options[35] ?? []);
+        setPaymentOptions((options[41] ?? []).filter((option) => option.isActive && [1, 2, 3].includes(option.optCode)));
       } catch (err) {
         if (isMemberClientError(err) && err.status === 401) {
           router.replace("/login");
-        }
+        } else if (active) showToast("Failed to load reference lookups", "error");
       }
     }
 
@@ -299,6 +306,7 @@ export function MemberRegistrationView() {
 
   // One list request per settled filter. Search waits for the debounce.
   useEffect(() => {
+    if (!initialized) return;
     let active = true;
 
     async function loadData() {
@@ -368,6 +376,7 @@ export function MemberRegistrationView() {
     filters.statusCd,
     reloadKey,
     router,
+    initialized,
   ]);
 
   // Handlers
@@ -395,6 +404,9 @@ export function MemberRegistrationView() {
 
   const handleView = useCallback((member: Member) => {
     setViewingMember(member);
+    void fetchMemberById(member.memberId).then((fresh) => {
+      if (fresh) setViewingMember((current) => current?.memberId === member.memberId ? fresh : current);
+    }).catch(() => showToast("Could not refresh member details.", "error"));
   }, []);
 
   const handleRequestStatus = useCallback((member: Member, nextStatus: MemberStatus) => {
@@ -466,20 +478,10 @@ export function MemberRegistrationView() {
     filters.statusCd,
   );
 
-  const total = meta?.total ?? items.length;
 
   return (
     <ModulePageShell page={pageMeta}>
       <PageToast message={successMessage} />
-
-      {/* Stat Summary Cards (Exact Branch Directory & Group Management pattern) */}
-      <div className="grid gap-3 sm:grid-cols-4">
-        <StatCard
-          label="TOTAL MEMBERS"
-          value={loading ? "…" : String(total)}
-          tone="bg-blue-50 text-blue-700"
-        />
-      </div>
 
       {/* Error notification banner if any */}
       {errorMessage && items.length > 0 ? (
@@ -543,7 +545,7 @@ export function MemberRegistrationView() {
             icon={Plus}
             onClick={handleOpenCreate}
           >
-            New Member
+            {t("createMember")}
           </Button>
         }
       />
@@ -552,7 +554,14 @@ export function MemberRegistrationView() {
       <MemberLocationModal
         member={locationMember}
         open={locationMember != null}
-        onClose={() => setLocationMember(null)}
+        onClose={() => {
+          const memberId = locationMember?.memberId;
+          setLocationMember(null);
+          setReloadKey((key) => key + 1);
+          if (memberId) void fetchMemberById(memberId).then((fresh) => {
+            if (fresh) setViewingMember((current) => current?.memberId === memberId ? fresh : current);
+          }).catch(() => showToast("Could not refresh member details.", "error"));
+        }}
       />
 
       {/* View Drawer (Read-only Slide-over) */}
@@ -580,6 +589,7 @@ export function MemberRegistrationView() {
           religionOptions={religionOptions}
           casteOptions={casteOptions}
           relationOptions={relationOptions}
+          paymentOptions={paymentOptions}
           isBranchBound={isBranchBound}
           userBranchId={user?.branchId ?? undefined}
           serverFieldErrors={serverFieldErrors}
@@ -609,25 +619,3 @@ export function MemberRegistrationView() {
   );
 }
 
-function StatCard({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
-      <p className="text-xs font-semibold tracking-wide text-muted uppercase">
-        {label}
-      </p>
-      <p
-        className={`mt-2 inline-flex rounded-xl px-2.5 py-1 text-lg font-semibold ${tone}`}
-      >
-        {value}
-      </p>
-    </div>
-  );
-}

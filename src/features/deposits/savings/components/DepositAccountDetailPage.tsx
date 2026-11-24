@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  ArrowLeft,
   ArrowLeftRight,
   Ban,
   Pencil,
@@ -29,6 +30,7 @@ import {
 } from "../services/deposit-account-client";
 import type { DepositAccountDetail } from "../types/deposit-account.types";
 import { DepositAccountDetailTabs } from "./DepositAccountDetailTabs";
+import { DepositAccountDetailSkeleton } from "./DepositAccountDetailSkeleton";
 import { useDepositAccountActions } from "./useDepositAccountActions";
 
 const TXN_LIMIT = 10;
@@ -47,7 +49,6 @@ type DepositAccountDetailPageProps = {
 
 export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDetailPageProps) {
   const t = useTranslations("deposits.savings");
-  const tUi = useTranslations("ui");
   const tErrors = useTranslations("errors");
   const format = useFormatter();
   const router = useRouter();
@@ -146,7 +147,17 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
       <PageToast message={successMessage} />
       <PageToast message={actionError} tone="error" />
 
+      <div className="flex min-w-0 items-start gap-3">
+      <Button
+        type="button"
+        variant="secondary"
+        icon={ArrowLeft}
+        tooltip={t("view.backToList")}
+        aria-label={t("view.backToList")}
+        onClick={() => router.push("/deposits/savings")}
+      />
       <PageHeader
+        className="min-w-0 flex-1 sm:flex-wrap [&>div]:max-w-full"
         title={account ? account.holderName || account.primaryName || t("view.title") : t("view.title")}
         description={account ? account.fullAccountNo || t("columns.notOpened") : undefined}
         breadcrumbs={
@@ -202,13 +213,14 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
           ) : undefined
         }
       />
+      </div>
 
       {openingPending ? <Alert tone="info">{t("view.openingPending")}</Alert> : null}
       {voucherNote ? (
         <Alert tone="warning">{t("view.voucherNote", { note: voucherNote })}</Alert>
       ) : null}
 
-      {loading && !account ? <p className="text-sm text-muted">{tUi("loading")}</p> : null}
+      {loading && !account ? <DepositAccountDetailSkeleton /> : null}
 
       {loadError ? (
         <div className="flex flex-col items-start gap-3">
@@ -228,16 +240,16 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
         <>
           <section
             aria-label={t("view.summary")}
-            className="grid gap-4 rounded-2xl border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4"
+            className="grid gap-4 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4 lg:gap-0"
           >
-            <div className="min-w-0">
+            <div className="min-w-0 lg:pr-4">
               <p className="text-xs font-semibold text-slate-600">{t("view.fullAccount")}</p>
               <p className="mt-0.5 break-words font-semibold text-slate-900">
                 {account.fullAccountNo || t("columns.notOpened")}
               </p>
               <p className="text-xs text-muted">{account.applNo || t("dash")}</p>
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 lg:border-s lg:border-border lg:px-4">
               <p className="text-xs font-semibold text-slate-600">{t("view.status")}</p>
               <div className="mt-1 flex flex-wrap gap-1.5">
                 <Badge tone={depositStatusTone(account.statusCd)} caps={false}>
@@ -250,13 +262,13 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
                 ) : null}
               </div>
             </div>
-            <div className="min-w-0 sm:text-end">
+            <div className="min-w-0 lg:border-s lg:border-border lg:px-4 lg:text-end">
               <p className="text-xs font-semibold text-slate-600">{t("view.balance")}</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">
                 {money(account.currentBalance)}
               </p>
             </div>
-            <div className="min-w-0 sm:text-end">
+            <div className="min-w-0 lg:border-s lg:border-border lg:ps-4 lg:text-end">
               <p className="text-xs font-semibold text-slate-600">{t("view.available")}</p>
               <p className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">
                 {money(account.availableBalance)}

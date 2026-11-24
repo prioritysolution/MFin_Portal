@@ -100,12 +100,12 @@ export async function listApplOptions(
 
     const options = payload.data.map((row, index) => {
       const parsed = applOptionDtoSchema.safeParse(row);
-      if (!parsed.success) {
+      if (!parsed.success || parsed.data.opt_grp_id !== query.optGrpId) {
         throw new ApiError({
           message: `Application option ${index + 1} has an invalid response shape`,
           status: 502,
           code: "SERVER",
-          details: parsed.error.issues,
+          details: parsed.success ? undefined : parsed.error.issues,
         });
       }
       return mapApplOptionDto(parsed.data);
@@ -122,5 +122,33 @@ export async function listApplOptions(
       });
     }
     return filteredOptions;
+  });
+}
+
+/** Laravel: GET /api/ApplOptionsBatch?opt_grp_ids[]=... */
+export async function listApplOptionsBatch(ids: number[], includeInactive = false): Promise<{ optGrpId: number; options: ApplOption[] }[]> {
+  if (ids.length < 1 || ids.length > 20 || new Set(ids).size !== ids.length || ids.some((id) => !Number.isInteger(id) || id < 1 || id > 32767)) {
+    throw new ApiError({ message: "Invalid option groups", status: 422, code: "VALIDATION" });
+  }
+  return withUnauthorizedClear(async () => {
+    const payload = await api.get<LaravelResponse<unknown[]>>(endpoints.applOptions.batch, {
+      accessToken: await requireAccessToken(), expectEnvelope: false,
+      searchParams: { "opt_grp_ids[]": ids, ...(includeInactive ? { include_inactive: true } : {}) },
+    });
+    if (!payload || payload.success !== true || !Array.isArray(payload.data) || payload.data.length !== ids.length) {
+      throw new ApiError({ message: "Invalid application options batch response", status: 502, code: "SERVER" });
+    }
+    return payload.data.map((value, index) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) throw new ApiError({ message: "Invalid option group response", status: 502, code: "SERVER" });
+      const group = value as Record<string, unknown>;
+      const id = ids[index];
+      if (group.opt_grp_id !== id || !Array.isArray(group.options)) throw new ApiError({ message: "Invalid option group response", status: 502, code: "SERVER" });
+      const options = group.options.map((row: unknown) => {
+        const parsed = applOptionDtoSchema.safeParse(row);
+        if (!parsed.success || parsed.data.opt_grp_id !== id) throw new ApiError({ message: "Invalid application option response", status: 502, code: "SERVER" });
+        return mapApplOptionDto(parsed.data);
+      });
+      return { optGrpId: id!, options: options.filter((option: ApplOption) => includeInactive || option.isActive).sort((a: ApplOption, b: ApplOption) => a.srlNo - b.srlNo || a.optCode - b.optCode) };
+    });
   });
 }

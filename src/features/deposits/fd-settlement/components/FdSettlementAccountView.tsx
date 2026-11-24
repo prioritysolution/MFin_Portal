@@ -116,7 +116,8 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
       await load();
       if (input.action === "post") setReceipt(result.item);
     } catch (error) {
-      setActionError(isFdSettlementClientError(error) ? error.message : t("notices.actionFailed"));
+      const fields = isFdSettlementClientError(error) ? (error.errors as { fieldErrors?: Record<string, string[]> } | null)?.fieldErrors ?? {} : {};
+      setActionError(input.action === "post" && fields.net_payable ? t("staleCheckerQuote") : isFdSettlementClientError(error) ? error.message : t("notices.actionFailed"));
     } finally {
       setBusy(false);
     }

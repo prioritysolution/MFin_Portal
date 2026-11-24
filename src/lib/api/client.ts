@@ -7,6 +7,7 @@ import {
   toTimeoutApiError,
 } from "@/lib/api/errors";
 import type { LaravelResponse } from "@/types/api";
+import { convertApiDates, convertApiFormDates } from "@/lib/api/api-dates";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -49,9 +50,9 @@ function buildUrl(
     for (const [key, value] of Object.entries(searchParams)) {
       if (value === undefined || value === null) continue;
       if (Array.isArray(value)) {
-        for (const item of value) url.searchParams.append(key, String(item));
+        for (const item of value) url.searchParams.append(key, String(convertApiDates(item, "out", key)));
       } else {
-        url.searchParams.set(key, String(value));
+        url.searchParams.set(key, String(convertApiDates(value, "out", key)));
       }
     }
   }
@@ -204,7 +205,7 @@ export async function apiClient<TResponse>(
     const response = await fetch(url, {
       method,
       headers: requestHeaders,
-      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+      body: body === undefined ? undefined : isFormData ? convertApiFormDates(body) : JSON.stringify(convertApiDates(body, "out")),
       signal: requestSignal,
       // Browser never holds the Laravel token; server/BFF calls use Bearer header.
       credentials: "omit",
@@ -217,7 +218,7 @@ export async function apiClient<TResponse>(
         contentDisposition: response.headers.get("content-disposition"),
       } as TResponse;
     }
-    const payload = await parseResponseBody(response);
+    const payload = convertApiDates(await parseResponseBody(response), "in");
 
     if (!response.ok) {
       const message = extractMessage(

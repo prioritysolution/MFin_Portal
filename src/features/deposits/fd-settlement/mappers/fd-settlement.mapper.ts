@@ -122,6 +122,13 @@ export function mapSettlementQuoteDto(dto: SettlementQuoteDto): SettlementQuote 
     tds: amount(dto.tds_amount),
     otherDeductions: amount(dto.other_deductions),
     netPayable: dto.net_payable,
+    chargeContext: dto.charge_context ? {
+      slabId: dto.charge_context.slab_id ?? null,
+      bandId: dto.charge_context.band_id ?? null,
+      revision: dto.charge_context.revision ?? null,
+      chargeId: dto.charge_context.charge_id ?? null,
+      penaltyRate: dto.charge_context.penalty_rate ?? null,
+    } : null,
   };
 }
 

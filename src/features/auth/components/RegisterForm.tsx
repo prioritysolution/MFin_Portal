@@ -59,7 +59,18 @@ export function RegisterForm() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   function update<K extends keyof RegisterDraft>(key: K, value: RegisterDraft[K]) {
-    setForm((prev) => ({ ...prev, [key]: value }));
+    const nextForm = { ...form, [key]: value };
+    setForm(nextForm);
+    const parsed = registerFormSchema.safeParse(nextForm);
+    setFieldErrors((current) => {
+      if (parsed.success) return {};
+      const issues = parsed.error.flatten().fieldErrors;
+      const next = { ...current };
+      for (const field of Object.keys(current)) {
+        if (!issues[field as keyof typeof issues]?.length) delete next[field];
+      }
+      return next;
+    });
   }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -207,7 +218,7 @@ export function RegisterForm() {
         />
       </div>
 
-      <div>
+      <div data-field-error={fieldErrors.accepted ? "true" : undefined}>
         <CheckboxField
           label={t("register.confirmStaff")}
           checked={form.accepted}

@@ -35,7 +35,18 @@ export function ChangePasswordForm() {
   const [notice, setNotice] = useState<string | null>(null);
 
   function update(key: FieldKey, value: string) {
-    setForm((prev) => ({ ...prev, [key]: value }));
+    const nextForm = { ...form, [key]: value };
+    setForm(nextForm);
+    const issues = validate(nextForm);
+    setFieldErrors((current) => {
+      const next = { ...current };
+      for (const field of ["current", "new", "confirm"] as const) {
+        if (!current[field]) continue;
+        if (issues[field]) next[field] = issues[field];
+        else delete next[field];
+      }
+      return next;
+    });
     setNotice(null);
   }
 

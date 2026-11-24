@@ -150,6 +150,7 @@ export function SettlementWorkspace({
     if (!draft.reason) next.push(t("validation.reason"));
     showErrors(next);
     if (next.length > 0 || !draft.settlementType) return;
+    setQuoteReady(false);
     setCalculating(true);
     try {
       const result = await calculateSettlement({
@@ -173,6 +174,10 @@ export function SettlementWorkspace({
       await onSave({ draft, quote: quoteReady ? quote : null, document: attachment, submit });
       setAttachment(null);
     } catch (error) {
+      if (isFdSettlementClientError(error)) {
+        const fields = (error.errors as { fieldErrors?: Record<string, string[]> } | null)?.fieldErrors ?? {};
+        if (fields.net_payable || fields.account_id || fields.quote_id) setQuoteReady(false);
+      }
       setApiError(isFdSettlementClientError(error) ? error.message : t("notices.saveFailed"));
     } finally {
       setSaving(null);

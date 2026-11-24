@@ -115,7 +115,7 @@ export function nomineeIssues(
       }
     }
 
-    const name = draft.nomName.trim();
+    const name = (draft.linkMember && draft.member ? draft.member.name : draft.nomName).trim();
     if (!draft.linkMember && !name) {
       issues.push({ key: draft.key, field: "nomName" });
     } else if (name.length > 120) {
@@ -280,7 +280,7 @@ export function toNomineeItems(drafts: NomineeDraft[]): DepositNomineeAddItem[] 
       relationCd: Number(draft.relationCd),
     };
     if (draft.linkMember && draft.member) item.nomCustId = draft.member.id;
-    const name = draft.nomName.trim();
+    const name = (draft.linkMember && draft.member ? draft.member.name : draft.nomName).trim();
     if (name) item.nomName = name;
     if (draft.contactNo) item.contactNo = draft.contactNo;
     if (!draft.useAgeOnly && draft.birthDate) item.birthDate = draft.birthDate;

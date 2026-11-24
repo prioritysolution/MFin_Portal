@@ -84,9 +84,12 @@ export async function calculateSavingsCharges(input: unknown): Promise<ChargeCal
       },
     });
     const result = ensureSuccess(payload, "Charges could not be calculated");
-    const items: ChargeRow[] = readRows(result.data).flatMap((entry) => {
+    const items: ChargeRow[] = readRows(result.data).map((entry) => {
       const row = chargeRowDtoSchema.safeParse(entry);
-      return row.success ? [mapChargeRow(row.data)] : [];
+      if (!row.success || ((row.data.band_id != null || row.data.band_revision != null || row.data.quote_token != null) && !(row.data.band_id && row.data.band_revision && row.data.quote_token && row.data.calculated_amount != null && row.data.calculated_amount >= 0 && Math.abs(row.data.calculated_amount * 100 - Math.round(row.data.calculated_amount * 100)) < 0.000001))) {
+        throw new ApiError({ message: "Charge calculation response was incomplete. Recalculate before posting.", status: 502, code: "SERVER" });
+      }
+      return mapChargeRow(row.data);
     });
     return { items, total: readTotal(result, items.length) };
   });
@@ -111,6 +114,7 @@ export async function postSavingsCharges(input: unknown, branchId: number | unde
           charge_id: row.chargeId,
           calculated_amount: row.calculatedAmount,
           charge_amount: row.chargeAmount,
+          ...(row.quoteToken ? { quote_token: row.quoteToken } : {}),
         })),
       },
       { accessToken: token, expectEnvelope: false },

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Trash2, UserPlus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
@@ -55,6 +55,7 @@ export function DepositAccountNomineeStep({
 }: DepositAccountNomineeStepProps) {
   const t = useTranslations("deposits.savings");
   const tUi = useTranslations("ui");
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const room = Math.max(0, MAX_ACTIVE_NOMINEES - reservedCount - drafts.length);
   const remaining = remainingShare(drafts, reservedShare);
   
@@ -67,8 +68,14 @@ export function DepositAccountNomineeStep({
 
   function addDraft() {
     if (room < 1 || remaining <= 0) return;
-    onChange([...drafts, emptyNominee(String(remaining))]);
+    const draft = emptyNominee(String(remaining));
+    onChange([...drafts, draft]); setEditingKey(draft.key);
   }
+
+  useEffect(() => {
+    const invalid = drafts.find((draft) => Object.keys(errors).some((key) => key.startsWith(`${draft.key}.`)));
+    if (invalid) setEditingKey(invalid.key);
+  }, [errors, drafts]);
 
   if (groupAccount) {
     return <Alert tone="warning">{t("form.nominees.groupNotice")}</Alert>;
@@ -83,9 +90,10 @@ export function DepositAccountNomineeStep({
           <span>{t("form.nominees.empty")}</span>
         </p>
       ) : null}
+      {drafts.length > 0 && <div className="overflow-x-auto rounded-xl border border-border"><table className="w-full min-w-[32rem] text-left text-sm"><thead className="bg-surface-muted text-xs text-muted"><tr><th className="p-3">{t("form.nominees.name")}</th><th className="p-3">{t("form.nominees.relation")}</th><th className="p-3">{t("form.nominees.share")}</th><th className="p-3">{t("form.entryActions")}</th></tr></thead><tbody>{drafts.map((draft) => <tr key={draft.key} className="border-t border-border"><td className="p-3">{draft.nomName || draft.member?.name || t("dash")}</td><td className="p-3">{relations.find((item) => String(item.optCode) === draft.relationCd)?.optDescription || t("dash")}</td><td className="p-3">{draft.sharePercent ? `${draft.sharePercent}%` : t("dash")}</td><td className="p-3"><Button size="sm" variant="secondary" onClick={() => setEditingKey(editingKey === draft.key ? null : draft.key)}>{t(editingKey === draft.key ? "form.hideEntry" : "form.editEntry")}</Button></td></tr>)}</tbody></table></div>}
       {drafts.map((draft, index) => (
+        <div key={draft.key} hidden={editingKey !== draft.key}>
         <NomineeBlock
-          key={draft.key}
           index={index}
           draft={draft}
           relations={relations}
@@ -103,9 +111,10 @@ export function DepositAccountNomineeStep({
           searchPlaceholder={tUi("selectSearch")}
           emptyMessage={tUi("selectEmpty")}
           onChange={(partial) => update(draft.key, partial)}
-          onRemove={() => onChange(drafts.filter((item) => item.key !== draft.key))}
-          onDeactivate={onDeactivate}
+          onRemove={() => { onChange(drafts.filter((item) => item.key !== draft.key)); setEditingKey(null); }}
+          onDeactivate={(id) => { onDeactivate(id); setEditingKey(null); }}
         />
+        </div>
       ))}
       {drafts.length > 0 && remaining > 0 ? (
         <Alert tone="warning">
@@ -248,7 +257,7 @@ function NomineeBlock({
   function selectMember(member: DepositCustomer | null) {
     onChange({
       member,
-      nomName: member?.name ?? draft.nomName,
+      nomName: member?.name ?? "",
       contactNo: member?.mobile ?? draft.contactNo,
       birthDate: member?.dateOfBirth ?? draft.birthDate,
       useAgeOnly: member?.dateOfBirth ? false : draft.useAgeOnly,
@@ -323,6 +332,7 @@ function NomineeBlock({
         label={t("form.nominees.name")}
         required={!draft.linkMember}
         value={draft.nomName}
+        readOnly={draft.linkMember}
         maxLength={120}
         error={error("nomName")}
         onChange={(nomName) => onChange({ nomName })}

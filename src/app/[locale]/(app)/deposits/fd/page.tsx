@@ -31,6 +31,8 @@ export default async function Page({ searchParams }: PageProps) {
     ? params.createdTone[0]
     : params.createdTone;
   const created = createdRaw?.trim() ?? "";
+  const opening = Array.isArray(params.opening) ? params.opening[0] : params.opening;
+  const voucherNote = Array.isArray(params.voucherNote) ? params.voucherNote[0] : params.voucherNote;
   const updatedRaw = Array.isArray(params.updated) ? params.updated[0] : params.updated;
   const updated = updatedRaw?.trim() ?? "";
 
@@ -50,7 +52,7 @@ export default async function Page({ searchParams }: PageProps) {
               message:
                 createdToneRaw === "error"
                   ? created
-                  : t("toast.created", { accountNo: created }),
+                  : [t("toast.created", { accountNo: created }), opening === "pending" ? t("view.openingPending") : "", voucherNote ? t("view.voucherNote", { note: voucherNote }) : ""].filter(Boolean).join(" "),
               tone: createdToneRaw === "error" ? "error" : "success",
             }
           : updated

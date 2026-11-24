@@ -44,7 +44,6 @@ const configurationFromRow = (row: Row): Configuration => ({
   ...emptyConfiguration(), id: Number(row.id), bankId: textValue(row.bank_id), bankLabel: textValue(row.bank_name), configName: textValue(row.config_name), purposeCd: textValue(row.purpose_cd), maxAmount: textValue(row.max_amount),
   originalText: Object.fromEntries(["branch_code", "ifsc_code", "account_no", "cif_no", "tender_id", "maker_id", "checker_id", "client_id", "upi_id"].map((key) => [key, row[key] as string | null])),
   branchCode: textValue(row.branch_code), ifscCode: textValue(row.ifsc_code), accountNo: textValue(row.account_no), cifNo: textValue(row.cif_no), tenderId: textValue(row.tender_id), makerId: textValue(row.maker_id), checkerId: textValue(row.checker_id), clientId: textValue(row.client_id), upiId: textValue(row.upi_id), isActive: boolValue(row.is_active), hasQrImage: boolValue(row.has_qr_image), hasHexKey: boolValue(row.has_hex_key), hasHexIvKey: boolValue(row.has_hex_iv_key), hasSecretId: boolValue(row.has_secret_id),
-  secretId: textValue(row.secret_id), hexKey: textValue(row.hex_key), hexIvKey: textValue(row.hex_iv_key),
 });
 
 export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
@@ -53,6 +52,7 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
   const [tab, setTab] = useState<Tab>("configurations");
   const [configsExpanded, setConfigsExpanded] = useState(true);
   const [visibleSecrets, setVisibleSecrets] = useState<Record<string, boolean>>({});
+  const [clearSecrets, setClearSecrets] = useState<Record<string, boolean>>({});
   const [configs, setConfigs] = useState<Configuration[]>([]);
   const [mappings, setMappings] = useState<Mapping[]>([]);
   const [config, setConfig] = useState<Configuration>(emptyConfiguration);
@@ -170,7 +170,7 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
 
   async function openEdit(id: number) {
     const requestId = ++editRequest.current;
-    setVisibleSecrets({}); setConfigsExpanded(false);
+    setVisibleSecrets({}); setClearSecrets({}); setConfigsExpanded(false);
     setConfig(emptyConfiguration()); setOriginalConfig(null); setEditingId(id);
     setError(""); setQrError(""); setRemoveQr(false);
     try {
@@ -187,11 +187,7 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
 
   async function saveConfig(event: FormEvent) {
     event.preventDefault();
-    if (!canEdit || saving || loading || editingId !== null || loadError || qrError) return;
-    if (!config.bankId || !config.configName.trim() || !config.purposeCd) { setError(t("basicRequired")); return; }
-    if (!banks.some((bank) => bank.value === config.bankId)) { setError(t("bankRequired")); return; }
-    if (config.maxAmount && !/^\d{1,16}(?:\.\d{1,2})?$/.test(config.maxAmount)) { setError(t("amountInvalid")); return; }
-    if ([config.hexKey, config.hexIvKey].some((value) => value && !/^(?:[0-9a-fA-F]{2})+$/.test(value))) { setError(t("hexInvalid")); return; }
+    if (!canEdit || saving || loading || editingId !== null || loadError) return;
     const original = originalConfig;
     if (config.id && !original) { setError(t("loadFailure")); return; }
     const nullable = (value: string) => value.trim() || null;
@@ -204,18 +200,14 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
     if (!original || config.purposeCd !== original.purposeCd) body.purpose_cd = config.purposeCd === "" ? null : Number(config.purposeCd);
     if (!original || config.maxAmount !== original.maxAmount) { if (config.maxAmount) body.max_amount = config.maxAmount; else if (original) body.max_amount = null; }
     for (const [formKey, apiKey] of [["hexKey", "hex_key"], ["hexIvKey", "hex_iv_key"], ["secretId", "secret_id"]] as const) {
-      if (!original || config[formKey] !== original[formKey]) {
-        if (config[formKey]) body[apiKey] = config[formKey];
-        else if (original && original[formKey]) body[apiKey] = null;
-      }
+      if (original && clearSecrets[formKey]) body[apiKey] = null;
+      else if (config[formKey]) body[apiKey] = config[formKey];
     }
     if (removeQr) body.remove_qr = true;
-    if (config.qrImageFile && [body.branch_code, body.ifsc_code, body.account_no, body.cif_no, body.tender_id, body.maker_id, body.checker_id, body.client_id, body.upi_id].some((value) => value === null || value === "")) { setError(t("qrNullableConflict")); return; }
-    if (config.qrImageFile && [body.hex_key, body.hex_iv_key, body.secret_id, body.max_amount, body.config_name, body.purpose_cd].some((value) => value === null)) { setError(t("saveSeparately")); return; }
     setSaving(true); setError("");
     try {
       await saveConfiguration(body, config.qrImageFile);
-      setConfig(emptyConfiguration()); setOriginalConfig(null); setVisibleSecrets({}); setRemoveQr(false); setQrError("");
+      setConfig(emptyConfiguration()); setOriginalConfig(null); setVisibleSecrets({}); setClearSecrets({}); setRemoveQr(false); setQrError("");
       setReload((value) => value + 1); showToast(t("saveSuccess"), "success");
     } catch (err) { showToast(err instanceof Error ? err.message : t("loadFailure"), "error"); }
     finally { setSaving(false); }
@@ -223,11 +215,6 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
   async function saveMapping(event: FormEvent) {
     event.preventDefault();
     if (!mapping) return;
-    if (!mapping.virtualId || !mapping.orgBranchId) { setError(t("mappingRequired")); return; }
-    const existing = mappings.find((row) => row.id === mapping.id);
-    const allowExistingInactive = !mapping.isActive && existing?.orgBranchId === mapping.orgBranchId;
-    if (branchState !== "ready" || (!allowExistingInactive && !branches.some((branch) => String(branch.branchId) === mapping.orgBranchId))) { setError(t("branchInvalid")); return; }
-    if (mappings.some((row) => row.id !== mapping.id && row.virtualId === mapping.virtualId && row.orgBranchId === mapping.orgBranchId)) { setError(t("duplicateMapping")); return; }
     if (!canEdit || saving || loading || loadError) return;
     setSaving(true);
     try {
@@ -241,7 +228,7 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
     <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
       {!canEdit && <Alert>{t("readOnlyNotice")}</Alert>}
       {loadError && <div className="flex items-center gap-2"><Alert tone="error">{loadError}</Alert><Button variant="secondary" size="sm" onClick={() => setReload((value) => value + 1)}>{common("retry")}</Button></div>}
-      <SectionTabs<Tab> label={t("title")} activeId={tab} onChange={(next) => { editRequest.current++; setEditingId(null); setOriginalConfig(null); setVisibleSecrets({}); setConfig(emptyConfiguration()); setTab(next); setError(""); }} tabs={[
+      <SectionTabs<Tab> label={t("title")} activeId={tab} onChange={(next) => { editRequest.current++; setEditingId(null); setOriginalConfig(null); setVisibleSecrets({}); setClearSecrets({}); setConfig(emptyConfiguration()); setTab(next); setError(""); }} tabs={[
         { id: "configurations", title: t("configurations"), description: t("configurationsHint"), icon: Building2 },
         { id: "mapping", title: t("mapping"), description: t("mappingHint"), icon: Link2 },
       ]} />
@@ -252,39 +239,40 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
             <div className="mt-3 flex gap-2 border-t border-border pt-3"><Button variant="ghost" size="sm" icon={Eye} onClick={() => setViewConfig(row)}>{t("view")}</Button>{canEdit && <Button variant="ghost" size="sm" icon={Pencil} disabled={saving || editingId !== null} onClick={() => void openEdit(row.id)}>{t("edit")}</Button>}</div>
           </article>)}</div>
         </Card>}
-        {viewConfig && <VirtualAccountDetails record={viewConfig} bankName={bankName(viewConfig.bankId)} purposeName={purposes.find((item) => item.value === viewConfig.purposeCd)?.label ?? viewConfig.purposeCd} onClose={() => setViewConfig(null)} />}
+        {viewConfig && <VirtualAccountDetails record={viewConfig} canReveal={canEdit} bankName={bankName(viewConfig.bankId)} purposeName={purposes.find((item) => item.value === viewConfig.purposeCd)?.label ?? viewConfig.purposeCd} onClose={() => setViewConfig(null)} />}
         {editingId !== null && <PageFormSkeleton fields={10} showChecks={false} />}
         {canEdit && editingId === null && <Card title={t(config.id ? "editConfiguration" : "addConfiguration")} description={t("configurationsHint")}>
-        <form id="virtual-config-form" onSubmit={saveConfig} autoComplete="off" className="space-y-4">
+        <form id="virtual-config-form" onSubmit={saveConfig} autoComplete="off" noValidate className="space-y-4">
             {error && <Alert tone="error">{error}</Alert>}
-            <fieldset disabled={saving} className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-stretch">
-            <Card className="overflow-hidden p-0 shadow-none sm:p-0">
+            <fieldset disabled={saving} className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2 xl:items-stretch">
+            <Card className="min-w-0 overflow-hidden p-0 shadow-none sm:p-0">
             <h3 className="flex items-center gap-2 border-b border-border bg-brand-soft px-4 py-3 text-sm font-semibold text-brand"><Building2 className="h-4 w-4" />{t("basicInformation")}</h3>
             <div className="p-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <TextField label={t("configName")} value={config.configName} onChange={(value) => setConfig({ ...config, configName: value })} maxLength={50} required />
+              <TextField label={t("configName")} value={config.configName} onChange={(value) => setConfig({ ...config, configName: value })} />
               <SelectField label={t("bank")} value={config.bankId} onChange={(value) => setConfig({ ...config, bankId: value })} options={[...(!banks.some((bank) => bank.value === config.bankId) && config.bankId ? [{ value: config.bankId, label: `${config.bankId} (${t("inactive")})`, disabled: true }] : []), ...banks]} required />
-              <SelectField label={t("purpose")} value={config.purposeCd} onChange={(value) => setConfig({ ...config, purposeCd: value })} options={purposes} required />
-              <TextField label={t("maxAmount")} value={config.maxAmount} onChange={(value) => setConfig({ ...config, maxAmount: value })} inputMode="decimal" />
-              <TextField label={t("upiId")} value={config.upiId} onChange={(value) => setConfig({ ...config, upiId: value })} maxLength={50} className="sm:col-span-2" />
+              <SelectField label={t("purpose")} value={config.purposeCd} onChange={(value) => setConfig({ ...config, purposeCd: value })} options={purposes} />
+              <TextField label={t("maxAmount")} value={config.maxAmount} inputMode="decimal" onChange={(value) => setConfig({ ...config, maxAmount: value.replace(/-/g, "") })} />
+              <div className="min-w-0 space-y-2 sm:col-span-2">
+                <div className="flex min-w-0 items-end gap-2">
+                  <TextField label={t("upiId")} value={config.upiId} onChange={(value) => setConfig({ ...config, upiId: value })} className="min-w-0 flex-1" />
+                  <Button variant="secondary" onClick={() => showToast(t("upiSubscriptionRequired"), "info")}>{t("upiVerify")}</Button>
+                </div>
+              </div>
             </div>
             <div className="mt-4 space-y-4">
             <FormField label={t("qrUpload")} hint={t("qrHint")} error={qrError}>
-              <div className="grid gap-4 rounded-xl border border-dashed border-border-strong bg-surface-muted/40 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(160px,220px)] sm:items-center">
-              <div className="min-w-0 space-y-3 text-center sm:text-start">
+              <div className="flex min-w-0 flex-wrap items-center gap-4 rounded-xl border border-dashed border-border-strong bg-surface-muted/40 p-3 sm:p-4">
+              <div className="min-w-0 flex-[1_1_12rem] space-y-3">
               <p className="break-all text-sm font-medium text-slate-700">{config.qrImageFile?.name ?? (config.hasQrImage && !removeQr ? t("qrExisting") : t("noQr"))}</p>
-              <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-semibold text-brand transition-colors hover:border-brand hover:bg-brand-soft/40 focus-within:ring-2 focus-within:ring-brand/40">
+              <div className="flex flex-wrap gap-2">
+              <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-semibold text-brand transition-colors hover:border-brand hover:bg-brand-soft/40 focus-within:ring-2 focus-within:ring-brand/40">
               <UploadCloud className="h-4 w-4" aria-hidden="true" />
               <span>{config.qrImageFile || (config.hasQrImage && !removeQr) ? t("qrReplace") : t("qrChoose")}</span>
-              <input key={config.qrImageFile?.name ?? "empty"} type="file" accept="image/png,image/jpeg,image/webp" aria-label={t("qrUpload")} aria-invalid={Boolean(qrError)} className="sr-only" onChange={(event) => {
+              <input type="file" accept="image/png,image/jpeg,image/webp" aria-label={t("qrUpload")} aria-invalid={Boolean(qrError)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (!file) return;
-                if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-                  setQrError(t("qrInvalid"));
-                  event.target.value = "";
-                  return;
-                }
+                event.currentTarget.value = "";
                 setQrError("");
                 setRemoveQr(false); setConfig({ ...config, qrImageFile: file, qrImagePath: "" });
               }} />
@@ -293,7 +281,7 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
               {removeQr && <Button size="sm" variant="secondary" onClick={() => setRemoveQr(false)}>{t("qrKeep")}</Button>}
               </div>
               </div>
-              <div className="mx-auto flex aspect-square w-full max-w-[220px] items-center justify-center overflow-hidden rounded-lg border border-border bg-white">
+              <div className="flex aspect-square w-32 max-w-full shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-white sm:w-36">
                 {qrLoading ? <Skeleton className="h-full w-full" rounded="md" /> : qrPreview || savedQrPreview ? <img src={qrPreview || savedQrPreview || ""} alt={t("qrPreview")} className="h-full w-full object-contain p-2" /> : <UploadCloud className="h-10 w-10 text-muted" aria-hidden="true" />}
               </div>
               </div>
@@ -302,26 +290,27 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
             </div>
             </div>
             </Card>
-            <Card className="overflow-hidden p-0 shadow-none sm:p-0">
+            <Card className="min-w-0 overflow-hidden p-0 shadow-none sm:p-0">
               <h3 className="flex items-center gap-2 border-b border-border bg-brand-soft px-4 py-3 text-sm font-semibold text-brand"><Settings className="h-4 w-4" />{t("integrationDetails")}</h3>
               <div className="space-y-4 p-4">
-                <div className="grid items-start gap-3 rounded-xl border border-border bg-surface-muted/40 p-3 sm:grid-cols-2 sm:gap-4">
-                  <TextField label={t("ifsCode")} value={config.ifscCode} onChange={(value) => setConfig({ ...config, ifscCode: value.toUpperCase() })} maxLength={11} autoComplete="off" />
+                <div className="grid min-w-0 items-start gap-3 rounded-xl border border-border bg-surface-muted/40 p-3 sm:grid-cols-2 sm:gap-4">
+                  <TextField label={t("ifsCode")} value={config.ifscCode} onChange={(value) => setConfig({ ...config, ifscCode: value.toUpperCase() })} autoComplete="off" />
                   <div className="min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-xs leading-5" aria-live="polite">
                     {ifscResult?.code === config.ifscCode && ifscResult.status === "loading" ? <div role="status" aria-label={t("ifscLoading")} className="space-y-2 py-1"><Skeleton className="h-3 w-3/4" /><Skeleton className="h-3 w-full" /></div> : ifscResult?.code === config.ifscCode && ifscResult.status === "found" && ifscResult.data ? <dl><div className="flex gap-1"><dt className="shrink-0 font-semibold text-slate-700">{t("ifscBranch")}:</dt><dd className="min-w-0 break-words text-slate-800">{ifscResult.data.branch}</dd></div><div className="flex gap-1"><dt className="shrink-0 font-semibold text-slate-700">{t("ifscAddress")}:</dt><dd className="min-w-0 truncate text-muted" title={ifscResult.data.address}>{ifscResult.data.address}</dd></div></dl> : <p className="text-muted">{ifscResult?.code === config.ifscCode && ifscResult.status === "notFound" ? t("ifscNotFound") : ifscResult?.code === config.ifscCode && ifscResult.status === "error" ? t("ifscError") : t("ifscHint")}</p>}
                     {ifscResult?.code === config.ifscCode && ifscResult.status === "error" && <Button size="sm" variant="secondary" className="mt-2" onClick={() => setIfscRetry((value) => value + 1)}>{common("retry")}</Button>}
                   </div>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
-                {fields.map((field) => <div key={field.key} className={field.wide ? "sm:col-span-2" : undefined}>
-                  <TextField label={t(field.label)} value={config[field.key]} onChange={(value) => setConfig({ ...config, [field.key]: value })} maxLength={field.max} type={field.secret && !visibleSecrets[field.key] ? "password" : "text"} autoComplete={field.secret ? "new-password" : "off"} trailing={field.secret ? <Button variant="ghost" size="sm" icon={visibleSecrets[field.key] ? EyeOff : Eye} aria-label={t(visibleSecrets[field.key] ? "hideValue" : "showValue", { field: t(field.label) })} aria-pressed={Boolean(visibleSecrets[field.key])} onClick={() => setVisibleSecrets((current) => ({ ...current, [field.key]: !current[field.key] }))} /> : undefined} />
+                {fields.map((field) => <div key={field.key} className={field.wide ? "min-w-0 sm:col-span-2" : "min-w-0"}>
+                  <TextField label={t(field.label)} value={config[field.key]} onChange={(value) => setConfig({ ...config, [field.key]: value })} maxLength={field.max} disabled={Boolean(clearSecrets[field.key])} hint={field.secret && config.id ? t("secretKeepHint") : undefined} type={field.secret && !visibleSecrets[field.key] ? "password" : "text"} autoComplete={field.secret ? "new-password" : "off"} trailing={field.secret ? <Button variant="ghost" size="sm" icon={visibleSecrets[field.key] ? EyeOff : Eye} aria-label={t(visibleSecrets[field.key] ? "hideValue" : "showValue", { field: t(field.label) })} aria-pressed={Boolean(visibleSecrets[field.key])} onClick={() => setVisibleSecrets((current) => ({ ...current, [field.key]: !current[field.key] }))} /> : undefined} />
+                  {field.secret && config.id > 0 && (field.key === "secretId" ? config.hasSecretId : field.key === "hexKey" ? config.hasHexKey : config.hasHexIvKey) && <div className="mt-2"><CheckboxField label={t("secretClear")} checked={Boolean(clearSecrets[field.key])} onChange={(value) => { setClearSecrets((current) => ({ ...current, [field.key]: value })); if (value) setConfig((current) => ({ ...current, [field.key]: "" })); }} /></div>}
                 </div>)}
                 </div>
               </div>
             </Card>
             </fieldset>
             <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-              {config.id !== 0 && <Button variant="secondary" disabled={saving} onClick={() => { setConfig(emptyConfiguration()); setOriginalConfig(null); setVisibleSecrets({}); setError(""); setQrError(""); setRemoveQr(false); }}>{common("cancel")}</Button>}
+              {config.id !== 0 && <Button variant="secondary" disabled={saving} onClick={() => { setConfig(emptyConfiguration()); setOriginalConfig(null); setVisibleSecrets({}); setClearSecrets({}); setError(""); setQrError(""); setRemoveQr(false); }}>{common("cancel")}</Button>}
               <Button type="submit" icon={Save} loading={saving} disabled={loading || Boolean(loadError)}>{t("save")}</Button>
             </div>
           </form>
@@ -329,7 +318,7 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
       </> : <>
         <DataTable data={mappings} columns={mappingColumns} loading={loading} getRowKey={(row) => String(row.id)} title={t("mapping")} description={t("mappingHint")} emptyTitle={t("noMappings")} emptyMessage={t("noMappingsHint")} actions={canEdit ? <Button icon={Plus} disabled={loading || Boolean(loadError)} onClick={() => { setMapping(emptyMapping()); setError(""); }}>{t("addMapping")}</Button> : undefined} rowActions={canEdit ? { render: (row) => <Button variant="ghost" size="sm" icon={Pencil} disabled={Boolean(loadError)} onClick={() => { setMapping({ ...row }); setError(""); }}>{t("edit")}</Button> } : undefined} />
         {mapping && <Modal open onClose={() => { if (!saving) { setMapping(null); setError(""); } }} title={t(mapping.id ? "editMapping" : "addMapping")} subtitle={t("mappingHint")} size="md" footer={<><Button variant="secondary" disabled={saving} onClick={() => { setMapping(null); setError(""); }}>{common("cancel")}</Button><Button type="submit" form="virtual-mapping-form" icon={Save} loading={saving}>{t("saveMapping")}</Button></>}>
-          <form id="virtual-mapping-form" onSubmit={saveMapping} className="space-y-4">
+          <form id="virtual-mapping-form" onSubmit={saveMapping} noValidate className="space-y-4">
             {error && <Alert tone="error">{error}</Alert>}
             <div className="grid gap-3 md:grid-cols-2">
               <SelectField label={t("virtualAccount")} value={mapping.virtualId} onChange={(value) => setMapping({ ...mapping, virtualId: value })} options={configs.filter((row) => row.isActive || String(row.id) === mapping.virtualId).map((row) => ({ value: String(row.id), label: `${configName(String(row.id))}${row.isActive ? "" : ` (${t("inactive")})`}`}))} required />

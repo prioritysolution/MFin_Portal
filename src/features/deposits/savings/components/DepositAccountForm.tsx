@@ -11,11 +11,13 @@ import { Card } from "@/components/ui/Card";
 import {
   CheckboxField,
   DateField,
+  FormField,
   SelectField,
   TextAreaField,
   TextField,
 } from "@/components/ui/Form";
-import { fetchApplOptions, type ApplOption } from "@/features/master/appl-options";
+import { Select } from "@/components/ui/Select";
+import { fetchApplOptions, fetchApplOptionsBatch, type ApplOption } from "@/features/master/appl-options";
 import { DepositAccountCustomerPicker } from "./DepositAccountCustomerPicker";
 import {
   DepositAccountNomineeStep,
@@ -26,6 +28,8 @@ import { DepositAccountSummaryStep } from "./DepositAccountSummaryStep";
 import { fetchMemberNominees, isMemberClientError } from "@/features/onboarding/member-registration/services/member-client";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
+import { fetchDepositSchemeSlabs } from "@/features/master/deposit-interest/services/deposit-interest-client";
+import type { DepositSchemeSlab } from "@/features/master/deposit-interest/types/deposit-interest.types";
 import type { Branch } from "@/features/master/branch/types/branch.types";
 import {
   CUST_TYPE_GROUP,
@@ -36,6 +40,7 @@ import {
   OPT_PAYMENT_MODE,
   OPT_STATUS,
   OP_MODE_SIGNATORY,
+  OP_MODE_SINGLE,
   OPT_SPECIAL,
   PAYMENT_MODE_CASH,
   SAVINGS_DEPOSIT_TYPE,
@@ -50,6 +55,7 @@ import {
   needsSbCredit,
   takesInstallments,
   termIssues,
+  termStartDate,
   toTermInput,
   type TermDraft,
   type TermIssue,
@@ -82,14 +88,18 @@ import {
 } from "../nominee-draft";
 import {
   fetchDepositAccounts,
+  calculateTermDeposit,
   fetchDepositNominees,
   fetchDepositProducts,
   fetchDepositSignatories,
+  isDepositAccountClientError,
 } from "../services/deposit-account-client";
+import type { TermQuote, TermQuoteRequest } from "../term-quote";
 import {
   draftFromSignatory,
   signatoryErrorTarget,
   signatoryIssues,
+  signatoryLimit,
   signatoryPickerMode,
   toSignatorySave,
   type SignatoryDraft,
@@ -543,6 +553,7 @@ function DepositAccountFormBody({
   const t = useTranslations("deposits.savings");
   const tUi = useTranslations("ui");
   const tCommon = useTranslations("common");
+  const tErrors = useTranslations("errors");
   const format = useFormatter();
   const isTerm = depositTypeCd === TERM_DEPOSIT_TYPE;
   const [form, setForm] = useState<FormState>(() =>
@@ -565,6 +576,9 @@ function DepositAccountFormBody({
   const [products, setProducts] = useState<DepositProductType[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState(false);
+  const [productsRetry, setProductsRetry] = useState(0);
+  const [optionLoadError, setOptionLoadError] = useState(false);
+  const [optionRetry, setOptionRetry] = useState(0);
   const [custTypes, setCustTypes] = useState<ApplOption[]>([]);
   const [statuses, setStatuses] = useState<ApplOption[]>([]);
   const [opModes, setOpModes] = useState<ApplOption[]>([]);
@@ -572,6 +586,16 @@ function DepositAccountFormBody({
   const [branches, setBranches] = useState<Branch[]>([]);
   const [paymentModes, setPaymentModes] = useState<ApplOption[]>([]);
   const [maturityOptions, setMaturityOptions] = useState<ApplOption[]>([]);
+  const [termSlabs, setTermSlabs] = useState<DepositSchemeSlab[]>([]);
+  const [termSlabStatus, setTermSlabStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [termSlabRetry, setTermSlabRetry] = useState(0);
+  const [termSlab, setTermSlab] = useState<{ slab: DepositSchemeSlab; schemeId: string; startDate: string } | null>(null);
+  const [termTenure, setTermTenure] = useState("");
+  const [termUnit, setTermUnit] = useState("");
+  const [quoteResult, setQuoteResult] = useState<{ key: string; quote: TermQuote } | null>(null);
+  const [quoteStatus, setQuoteStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [quoteError, setQuoteError] = useState("");
+  const [quoteRetry, setQuoteRetry] = useState(0);
   const [sbAccountOptions, setSbAccountOptions] = useState<
     { value: string; label: string }[]
   >([]);
@@ -628,7 +652,49 @@ function DepositAccountFormBody({
   const locked = mode === "edit" && accountFieldsLocked(account, transactionCount);
   const sbLocked = mode === "edit" && savingsFieldsLocked(account, transactionCount);
   const joints = jointVisibility(form.custTypeCd, Number(form.opModeCd) || 0);
+  const signatoryMode = signatoryPickerMode(form.custTypeCd, Number(form.opModeCd) || 0);
+  const selectedHolderCount = new Set([form.customer?.id, form.joint1?.id, form.joint2?.id].filter((id): id is number => id != null)).size;
+  const maxSignatories = signatoryLimit(Number(form.opModeCd), signatoryMode === "holders" ? selectedHolderCount : undefined);
   const prodTypeCd = form.prodTypeCd ? Number(form.prodTypeCd) : null;
+  const termStart = termStartDate(form.term, form.applDate);
+  const selectedTermSlab = termSlab?.schemeId === form.schemeId && termSlab.startDate === termStart
+    ? termSlab.slab : null;
+  const tenureNumber = Number(termTenure);
+  const validTermSlab = termSlabStatus === "ready" && selectedTermSlab != null &&
+    termSlabs.some((slab) => slab.id === selectedTermSlab.id) &&
+    String(selectedTermSlab.termCd) === termUnit && /^\d+$/.test(termTenure) &&
+    Number.isSafeInteger(tenureNumber) && tenureNumber > 0 && Number.isFinite(selectedTermSlab.roi) && selectedTermSlab.roi >= 0 && tenureNumber >= selectedTermSlab.minDuration &&
+    tenureNumber <= selectedTermSlab.maxDuration;
+  const quoteKey = useMemo(() => {
+    if (!isTerm || mode !== "create" || !validTermSlab || !selectedTermSlab || !prodTypeCd) return "";
+    const problems = termIssues(form.term, form.applDate, prodTypeCd);
+    if (problems.tdStartDate || problems.tdPeriod || problems.tdInstAmount || problems.tdInstNo) return "";
+    if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(form.term.instAmount.trim())) return "";
+    const request: TermQuoteRequest = {
+      scheme_id: Number(form.schemeId), prod_type_cd: prodTypeCd, slab_id: selectedTermSlab.id,
+      start_date: termStart, tenure: tenureNumber, term_cd: Number(termUnit),
+      inst_amount: form.term.instAmount.trim(),
+      inst_no: takesInstallments(prodTypeCd) && form.term.instNo.trim() ? Number(form.term.instNo) : null,
+      matu_ins_cd: form.term.matuInsCd ? Number(form.term.matuInsCd) : null,
+      tds_deduct: form.term.tdsDeduct,
+    };
+    return JSON.stringify(request);
+  }, [isTerm, mode, validTermSlab, selectedTermSlab, prodTypeCd, form.term, form.applDate, form.schemeId, termStart, tenureNumber, termUnit]);
+  const activeQuote = quoteKey && quoteResult?.key === quoteKey && quoteStatus === "ready" ? quoteResult.quote : null;
+
+  useEffect(() => {
+    if (!quoteKey) { setQuoteStatus("idle"); setQuoteResult(null); setQuoteError(""); return; }
+    const controller = new AbortController();
+    setQuoteStatus("loading");
+    setQuoteResult(null);
+    setQuoteError("");
+    const timer = window.setTimeout(() => {
+      void calculateTermDeposit(JSON.parse(quoteKey) as TermQuoteRequest, controller.signal)
+        .then((quote) => { if (!controller.signal.aborted) { setQuoteResult({ key: quoteKey, quote }); setQuoteStatus("ready"); } })
+        .catch((error: unknown) => { if (!controller.signal.aborted) { setQuoteError(isDepositAccountClientError(error) && error.status >= 500 ? t("form.term.quoteServerError") : isDepositAccountClientError(error) ? error.message : tErrors("generic")); setQuoteStatus("error"); } });
+    }, 350);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [quoteKey, quoteRetry, t, tErrors]);
   const requiredCustType = isTerm ? null : custTypeForProduct(prodTypeCd);
   const selectedProduct =
     products.find((product) => product.prodTypeCd === prodTypeCd) ?? null;
@@ -693,6 +759,14 @@ function DepositAccountFormBody({
 
   useEffect(() => {
     if (!errorMessage) return;
+    if (isTerm && /quote|slab/i.test(errorMessage)) {
+      setQuoteResult(null);
+      setQuoteStatus("error");
+      setQuoteError(errorMessage);
+      setFieldErrors((current) => ({ ...current, tdQuote: errorMessage }));
+      setForm((current) => ({ ...current, step: 4 }));
+      return;
+    }
     const field = mapApiMessageToField(errorMessage);
     if (!field || field === "toast" || field === "close") return;
     if (field === "nominees") {
@@ -724,34 +798,23 @@ function DepositAccountFormBody({
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      const [
-        customerTypes,
-        statusOptions,
-        modes,
-        specials,
-        relationOptions,
-        payModes,
-        branchResult,
-      ] = await Promise.all([
-        fetchApplOptions(OPT_CUST_TYPE).catch((): ApplOption[] => []),
-        fetchApplOptions(OPT_STATUS).catch((): ApplOption[] => []),
-        fetchApplOptions(OPT_OP_MODE).catch((): ApplOption[] => []),
-        fetchApplOptions(OPT_SPECIAL).catch((): ApplOption[] => []),
-        fetchApplOptions(OPT_RELATION).catch((): ApplOption[] => []),
-        fetchApplOptions(OPT_PAYMENT_MODE).catch((): ApplOption[] => []),
+      setOptionLoadError(false);
+      const [groups, branchResult] = await Promise.all([
+        fetchApplOptionsBatch([OPT_CUST_TYPE, OPT_STATUS, OPT_OP_MODE, OPT_SPECIAL, OPT_RELATION, OPT_PAYMENT_MODE]).catch(() => null),
         fetchBranchList({ page: 1, perPage: 200, isActive: 1 }).catch((): null => null),
       ]);
       if (cancelled) return;
-      setCustTypes(customerTypes);
-      setStatuses(statusOptions);
-      setOpModes(modes);
-      setCategories(specials);
+      if (!groups) { setOptionLoadError(true); return; }
+      setCustTypes(groups[OPT_CUST_TYPE] ?? []);
+      setStatuses(groups[OPT_STATUS] ?? []);
+      setOpModes(groups[OPT_OP_MODE] ?? []);
+      setCategories(groups[OPT_SPECIAL] ?? []);
       setRelations(
-        (relationOptions ?? []).filter(
+        (groups[OPT_RELATION] ?? []).filter(
           (option: ApplOption) => option.optCode !== RELATION_SELF,
         ),
       );
-      setPaymentModes(payModes);
+      setPaymentModes(groups[OPT_PAYMENT_MODE] ?? []);
       if (branchResult?.items) {
         setBranches(branchResult.items);
       }
@@ -760,7 +823,7 @@ function DepositAccountFormBody({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [optionRetry]);
 
   useEffect(() => {
     let cancelled = false;
@@ -779,7 +842,7 @@ function DepositAccountFormBody({
     return () => {
       cancelled = true;
     };
-  }, [depositTypeCd]);
+  }, [depositTypeCd, productsRetry]);
 
   useEffect(() => {
     if (!isTerm) return;
@@ -795,6 +858,35 @@ function DepositAccountFormBody({
       cancelled = true;
     };
   }, [isTerm]);
+
+  useEffect(() => {
+    if (!isTerm || !form.schemeId || !termStart) {
+      setTermSlabs([]);
+      setTermSlabStatus("idle");
+      return;
+    }
+    let cancelled = false;
+    setTermSlabStatus("loading");
+    setTermSlabs([]);
+    async function load() {
+      try {
+        const all: DepositSchemeSlab[] = [];
+        let page = 1;
+        while (true) {
+          const result = await fetchDepositSchemeSlabs({ schemeId: Number(form.schemeId), effectiveOn: termStart, isActive: 1, page, perPage: 200 });
+          all.push(...result.items.filter((slab) => slab.schemeId === Number(form.schemeId) && slab.isActive && slab.effectFrm.slice(0, 10) <= termStart && (!slab.effectUpto || slab.effectUpto.slice(0, 10) >= termStart) && [1, 2, 3, 4].includes(slab.termCd) && (prodTypeCd !== 2 || slab.termCd === 3 || slab.termCd === 4)));
+          if (!result.meta && result.items.length === 200) throw new Error("Missing slab pagination");
+          if (!result.meta || page >= result.meta.lastPage || result.items.length === 0) break;
+          page++;
+        }
+        if (!cancelled) { setTermSlabs(all); setTermSlabStatus("ready"); }
+      } catch {
+        if (!cancelled) { setTermSlabs([]); setTermSlabStatus("error"); }
+      }
+    }
+    void load();
+    return () => { cancelled = true; };
+  }, [isTerm, form.schemeId, termStart, prodTypeCd, termSlabRetry]);
 
   const sbCreditWanted = isTerm && needsSbCredit(form.term.matuInsCd);
   const customerId = form.customer?.id ?? null;
@@ -1023,14 +1115,102 @@ function DepositAccountFormBody({
 
   function patch(partial: Partial<FormState>) {
     setForm((current) => ({ ...current, ...partial }));
+    const nextForm = { ...form, ...partial };
+    const changed = Object.keys(partial);
+    setFieldErrors((current) => {
+      const next = { ...current };
+      const check = (key: string, invalid: boolean, message: string) => {
+        if (!current[key]) return;
+        if (invalid) next[key] = message;
+        else delete next[key];
+      };
+      if (changed.includes("applDate")) {
+        check("applDate", !nextForm.applDate || nextForm.applDate > todayYmd() || Boolean(nextForm.customer?.anchorDate && nextForm.applDate < nextForm.customer.anchorDate), t("form.errors.applDate"));
+        if (isTerm && current.tdStartDate) {
+          const issue = termIssues(nextForm.term, nextForm.applDate, prodTypeCd).tdStartDate;
+          if (issue) next.tdStartDate = termError(issue);
+          else delete next.tdStartDate;
+        }
+      }
+      if (changed.includes("sbStartDate") || changed.includes("applDate")) {
+        const start = nextForm.sbStartTouched ? nextForm.sbStartDate : nextForm.applDate;
+        check("sbStartDate", !start || start < nextForm.applDate || start > todayYmd(), t("form.errors.sbStart"));
+      }
+      if (changed.includes("sbOpening")) {
+        const value = Number(nextForm.sbOpening);
+        check("sbOpening", Boolean(nextForm.sbOpening.trim()) && (!Number.isFinite(value) || value < 0), t("form.errors.sbOpening"));
+      }
+      if (changed.includes("sbAccountNo")) {
+        const value = Number(nextForm.sbAccountNo);
+        check("sbAccountNo", Boolean(nextForm.sbAccountNo.trim()) && (!Number.isInteger(value) || value < 1 || value > 32767), t("form.errors.sbAccount"));
+      }
+      if (changed.includes("sbRoi")) {
+        const value = Number(nextForm.sbRoi);
+        check("sbRoi", Boolean(nextForm.sbRoi.trim()) && (!Number.isFinite(value) || value < 0 || value > 100), t("form.errors.sbRoi"));
+      }
+      if (changed.includes("sbRefAcNo")) check("sbRefAcNo", nextForm.sbRefAcNo.trim().length > 15, t("form.errors.sbRef"));
+      if (changed.includes("sbCbsAcNo")) check("sbCbsAcNo", nextForm.sbCbsAcNo.trim().length > 25, t("form.errors.sbCbs"));
+      if (changed.includes("sbRemarks")) check("sbRemarks", nextForm.sbRemarks.trim().length > 250, t("form.errors.sbRemarks"));
+      if (changed.includes("applNo")) check("applNo", nextForm.applNo.trim().length > 25, t("form.errors.applNo"));
+      if (changed.includes("holderName") || changed.includes("holderNameManual")) check("holderName", nextForm.holderNameManual && nextForm.holderName.trim().length > 300, t("form.errors.holderName"));
+      return next;
+    });
   }
 
   function patchTerm(partial: Partial<TermDraft>) {
     setForm((current) => ({ ...current, term: { ...current.term, ...partial } }));
+    const updated = { ...form.term, ...partial };
+    const issues = termIssues(updated, form.applDate, prodTypeCd);
+    const affected = new Set<string>();
+    if ("startDate" in partial || "startTouched" in partial) affected.add("tdStartDate");
+    if ("refAcNo" in partial) affected.add("tdRefAcNo");
+    if ("periodYy" in partial || "periodMm" in partial || "periodDd" in partial) {
+      affected.add("tdPeriod");
+      affected.add("tdInstNo");
+    }
+    if ("instAmount" in partial) affected.add("tdInstAmount");
+    if ("instNo" in partial) affected.add("tdInstNo");
+    if ("matuInsCd" in partial || "sbCreditAcId" in partial) {
+      affected.add("tdSbCreditAcId");
+      affected.add("tdMatuInsCd");
+    }
+    if ("paymentModeCd" in partial || "collectDeposit" in partial) {
+      setFieldErrors((current) => {
+        if (updated.collectDeposit && !paymentModes.some((option) => option.isActive && [1, 2, 3].includes(option.optCode) && String(option.optCode) === updated.paymentModeCd)) return current;
+        const next = { ...current }; delete next.tdPaymentMode; return next;
+      });
+    }
+    setFieldErrors((current) => {
+      const next = { ...current };
+      for (const field of affected) {
+        if (!current[field]) continue;
+        const issue = issues[field as keyof typeof issues];
+        if (issue) next[field] = termError(issue);
+        else delete next[field];
+      }
+      return next;
+    });
   }
 
   function termError(issue: TermIssue): string {
     return t(`form.term.errors.${issue}`);
+  }
+
+  function changeTermTenure(value: string, unit: string) {
+    setTermTenure(value);
+    setTermUnit(unit);
+    const duration = /^\d+$/.test(value) ? Number(value) : 0;
+    patchTerm({
+      periodYy: unit === "4" ? value : "",
+      periodMm: unit === "3" ? value : "",
+      periodDd: unit === "1" ? value : unit === "2" && Number.isSafeInteger(duration) ? String(duration * 7) : "",
+    });
+    setFieldErrors((current) => {
+      if (!current.tdSlab) return current;
+      const next = { ...current };
+      if (selectedTermSlab && String(selectedTermSlab.termCd) === unit && /^\d+$/.test(value) && duration >= selectedTermSlab.minDuration && duration <= selectedTermSlab.maxDuration) delete next.tdSlab;
+      return next;
+    });
   }
 
   function selectCustomer(customer: DepositCustomer | null) {
@@ -1132,6 +1312,9 @@ function DepositAccountFormBody({
       for (const [field, issue] of Object.entries(issues)) {
         if (issue) next[field] = termError(issue);
       }
+      if (!validTermSlab) next.tdSlab = t("form.term.slabRequired");
+      else if (mode === "create" && !activeQuote) next.tdQuote = t("form.term.quoteRequired");
+      if (form.term.collectDeposit && !paymentModes.some((option) => option.isActive && [1, 2, 3].includes(option.optCode) && String(option.optCode) === form.term.paymentModeCd)) next.tdPaymentMode = t("form.term.collectModeRequired");
     }
     if (step === 4 && !isTerm) {
       const start = form.sbStartTouched ? form.sbStartDate : form.applDate;
@@ -1177,6 +1360,9 @@ function DepositAccountFormBody({
       if (form.applNo.trim().length > 25) next.applNo = t("form.errors.applNo");
     }
     if (step === 7) {
+      if (Number(form.opModeCd) === OP_MODE_SINGLE && signatories.length === 0) {
+        next.signatories = t("form.errors.signatoryMember");
+      }
       const holderIds = [form.customer?.id, form.joint1?.id, form.joint2?.id].filter(
         (id): id is number => id != null,
       );
@@ -1184,6 +1370,7 @@ function DepositAccountFormBody({
         signatories,
         holderIds,
         signatoryPickerMode(form.custTypeCd, Number(form.opModeCd) || 0) === "holders",
+        maxSignatories,
       )) {
         const fieldKey = issue.field === "limit" ? "signatories" : `${issue.key}.${issue.field}`;
         next[fieldKey] = signatoryError(issue.field);
@@ -1222,7 +1409,7 @@ function DepositAccountFormBody({
               return !owned.has(key.split(".")[0] ?? "");
             }),
           )
-        : current;
+        : Object.fromEntries(Object.entries(current).filter(([key]) => key.includes(".") || stepForField(key) !== step));
       return { ...base, ...next };
     });
     return Object.keys(next).length === 0;
@@ -1244,8 +1431,57 @@ function DepositAccountFormBody({
     if (field === "signFileNm" || field === "photoFileNm") {
       return t("form.errors.signatoryFile");
     }
-    if (field === "limit") return t("form.errors.signatoryLimit");
+    if (field === "limit") return Number(form.opModeCd) === OP_MODE_SINGLE ? t("form.signatories.singleLimit") : signatoryMode === "holders" ? t("form.signatories.holderLimit", { count: maxSignatories }) : t("form.errors.signatoryLimit");
     return t("form.errors.signatoryMember");
+  }
+
+  function changeNominees(nextDrafts: NomineeDraft[]) {
+    const holderIds = [form.customer?.id, form.joint1?.id, form.joint2?.id].filter(
+      (id): id is number => id != null,
+    );
+    const issues = nomineeIssues(nextDrafts, holderIds, 0, 0);
+    const nextErrors: Record<string, string> = {};
+    for (const issue of issues) {
+      const key = issue.field === "total" || issue.field === "limit" ? "nominees" : `${issue.key}.${issue.field}`;
+      nextErrors[key] = nomineeError(issue.field);
+    }
+    const keys = new Set([...nominees, ...nextDrafts].map((draft) => draft.key));
+    setFieldErrors((current) => {
+      const next = { ...current };
+      for (const key of Object.keys(current)) {
+        if (key !== "nominees" && !keys.has(key.split(".")[0] ?? "")) continue;
+        if (nextErrors[key]) next[key] = nextErrors[key];
+        else delete next[key];
+      }
+      return next;
+    });
+    setNominees(nextDrafts);
+  }
+
+  function changeSignatories(nextDrafts: SignatoryDraft[]) {
+    const holderIds = [form.customer?.id, form.joint1?.id, form.joint2?.id].filter(
+      (id): id is number => id != null,
+    );
+    const issues = signatoryIssues(nextDrafts, holderIds, signatoryMode === "holders", maxSignatories);
+    const nextErrors: Record<string, string> = {};
+    if (Number(form.opModeCd) === OP_MODE_SINGLE && nextDrafts.length === 0) {
+      nextErrors.signatories = t("form.errors.signatoryMember");
+    }
+    for (const issue of issues) {
+      const key = issue.field === "limit" ? "signatories" : `${issue.key}.${issue.field}`;
+      nextErrors[key] = signatoryError(issue.field);
+    }
+    const keys = new Set([...signatories, ...nextDrafts].map((draft) => draft.key));
+    setFieldErrors((current) => {
+      const next = { ...current };
+      for (const key of Object.keys(current)) {
+        if (key !== "signatories" && !keys.has(key.split(".")[0] ?? "")) continue;
+        if (nextErrors[key]) next[key] = nextErrors[key];
+        else delete next[key];
+      }
+      return next;
+    });
+    setSignatories(nextDrafts);
   }
 
   function goNext(event: MouseEvent<HTMLButtonElement>) {
@@ -1302,7 +1538,12 @@ function DepositAccountFormBody({
       branchId: effectiveBranchId,
       statusCd: Number(form.statusCd) === STATUS_KYC_PENDING ? 7 : 1,
       sb: isTerm ? undefined : savingsDetails,
-      td: isTerm ? toTermInput(form.term, prodTypeCd) : undefined,
+      td: isTerm && activeQuote ? {
+        ...toTermInput(form.term, prodTypeCd),
+        startDate: activeQuote.start_date,
+        periodYy: activeQuote.period_yy, periodMm: activeQuote.period_mm, periodDd: activeQuote.period_dd,
+        slabId: activeQuote.slab_id, quoteToken: activeQuote.quote_token,
+      } : isTerm ? toTermInput(form.term, prodTypeCd) : undefined,
     };
     const nomineePayload =
       form.custTypeCd === CUST_TYPE_INDIVIDUAL && listedNominees.length === 0
@@ -1335,9 +1576,9 @@ function DepositAccountFormBody({
       {
         label: t("form.term.roi"),
         value:
-          selectedScheme?.roiPercent != null
+          activeQuote
             ? t("roiPercent", {
-                value: format.number(selectedScheme.roiPercent, {
+                value: format.number(Number(activeQuote.interest_rate), {
                   maximumFractionDigits: 2,
                 }),
               })
@@ -1608,6 +1849,7 @@ function DepositAccountFormBody({
       ) : null}
 
       <PageToast message={errorMessage ?? null} tone="error" />
+      {optionLoadError && <div className="flex flex-wrap items-center gap-2"><Alert tone="error">{t("form.optionsLoadError")}</Alert><Button size="sm" variant="secondary" onClick={() => setOptionRetry((value) => value + 1)}>{tCommon("retry")}</Button></div>}
 
       {show(1) ? (
         <FormSection
@@ -1617,62 +1859,25 @@ function DepositAccountFormBody({
         >
         <div className="flex flex-col gap-4">
           {locked ? <p className="text-xs text-muted">{t("form.lockedHint")}</p> : null}
-          <fieldset disabled={locked} aria-describedby="deposit-product-error">
-            <legend className="mb-2 text-xs font-semibold text-slate-600">
-              {t("form.productType")}
-              <span className="text-rose-600" aria-hidden="true"> *</span>
-            </legend>
-            {productsLoading ? (
-              <p className="text-sm text-muted">{tUi("loading")}</p>
-            ) : productsError ? (
-              <Alert tone="error">
-                {isTerm ? t("form.term.productsError") : t("form.productsError")}
-              </Alert>
-            ) : products.length === 0 ? (
-              <p className="text-sm text-muted">
-                {isTerm ? t("form.term.productsEmpty") : t("form.productsEmpty")}
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {products.map((product) => {
-                  const checked = form.prodTypeCd === String(product.prodTypeCd);
-                  const empty = product.schemes.length === 0;
-                  return (
-                    <label
-                      key={product.prodTypeCd}
-                      className={`flex items-start gap-3 rounded-xl border px-3 py-3 text-sm ${
-                        checked
-                          ? "border-brand bg-brand-soft text-brand-ink"
-                          : "border-border bg-surface text-slate-800"
-                      } ${empty && !checked ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
-                    >
-                      <input autoComplete="off"
-                        type="radio"
-                        name="product-type"
-                        className="mt-1"
-                        checked={checked}
-                        disabled={empty && !checked}
-                        onChange={() => selectProduct(product)}
-                      />
-                      <span className="min-w-0">
-                        <span className="block font-semibold">{product.prodTypeDesc}</span>
-                        <span className="block text-xs text-muted">
-                          {empty
-                            ? t("form.noActiveScheme")
-                            : t("form.schemeCount", { count: product.schemes.length })}
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-            {fieldErrors.prodTypeCd ? (
-              <p id="deposit-product-error" className="mt-2 text-xs text-rose-600" role="alert">
-                {fieldErrors.prodTypeCd}
-              </p>
-            ) : null}
-          </fieldset>
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+          <FormField label={t("form.productType")} required error={fieldErrors.prodTypeCd}>
+            <div className="min-w-0 space-y-2">
+              <Select
+                aria-label={t("form.productType")}
+                aria-invalid={Boolean(fieldErrors.prodTypeCd)}
+                disabled={locked || productsLoading || productsError || products.length === 0}
+                placeholder={productsLoading ? tUi("loading") : undefined}
+                clearable={false}
+                value={form.prodTypeCd}
+                onChange={(value) => { const product = products.find((item) => String(item.prodTypeCd) === value); if (product && value !== form.prodTypeCd) selectProduct(product); }}
+                options={[
+                  ...(form.prodTypeCd && !selectedProduct && account?.prodTypeDesc ? [{ value: form.prodTypeCd, label: account.prodTypeDesc, disabled: true }] : []),
+                  ...products.map((product) => ({ value: String(product.prodTypeCd), label: `${product.prodTypeDesc} · ${product.schemes.length ? t("form.schemeCount", { count: product.schemes.length }) : t("form.noActiveScheme")}`, disabled: product.schemes.length === 0 && form.prodTypeCd !== String(product.prodTypeCd) })),
+                ]}
+              />
+              {productsError ? <div className="flex flex-wrap items-center gap-2"><Alert tone="error">{isTerm ? t("form.term.productsError") : t("form.productsError")}</Alert><Button variant="secondary" size="sm" onClick={() => setProductsRetry((value) => value + 1)}>{tCommon("retry")}</Button></div> : !productsLoading && products.length === 0 ? <p className="text-sm text-muted">{isTerm ? t("form.term.productsEmpty") : t("form.productsEmpty")}</p> : null}
+            </div>
+          </FormField>
           <SelectField
             label={t("form.scheme")}
             required
@@ -1688,6 +1893,7 @@ function DepositAccountFormBody({
             onChange={selectScheme}
             options={schemeOptions}
           />
+          </div>
           {selectedScheme ? (
             <dl className="grid gap-2 rounded-xl border border-border bg-surface-muted p-3 text-sm sm:grid-cols-3">
               <div>
@@ -1903,11 +2109,9 @@ function DepositAccountFormBody({
             label={t("form.holderName")}
             value={shownHolder}
             maxLength={300}
+            readOnly
             error={fieldErrors.holderName}
             hint={t("form.holderNameHint")}
-            onChange={(holderName) =>
-              patch({ holderName, holderNameManual: holderName.trim() !== "" })
-            }
           />
         </div>
         </FormSection>
@@ -1925,8 +2129,28 @@ function DepositAccountFormBody({
               draft={form.term}
               prodTypeCd={prodTypeCd}
               applDate={form.applDate}
-              schemeRoi={selectedScheme?.roiPercent ?? null}
+              schemeId={form.schemeId}
+              slabs={termSlabs}
+              slabStatus={termSlabStatus}
+              selectedSlab={selectedTermSlab}
+              validSlab={validTermSlab}
+              tenure={termTenure}
+              tenureUnit={termUnit}
+              interestType={selectedScheme?.inttTypeDesc ?? ""}
+              interestPayout={selectedScheme?.inttPayoutDesc ?? ""}
+              quote={activeQuote}
+              quoteStatus={quoteKey ? quoteStatus : "idle"}
+              quoteError={quoteError}
+              onRetryQuote={() => { setQuoteResult(null); setQuoteStatus("loading"); setTermSlabRetry((value) => value + 1); setQuoteRetry((value) => value + 1); }}
+              onRetrySlabs={() => setTermSlabRetry((value) => value + 1)}
+              onSlabSelect={(slab) => {
+                setTermSlab({ slab, schemeId: form.schemeId, startDate: termStart });
+                changeTermTenure(String(slab.minDuration), String(slab.termCd));
+                setFieldErrors((current) => { const next = { ...current }; delete next.tdSlab; return next; });
+              }}
+              onTenureChange={changeTermTenure}
               maturityOptions={maturityOptions}
+              paymentModes={paymentModes}
               sbAccountOptions={sbAccountOptions}
               sbAccountsLoading={sbAccountsLoading}
               errors={fieldErrors}
@@ -2081,13 +2305,13 @@ function DepositAccountFormBody({
             setDeactivateIds((ids) =>
               ids.includes(nomineeId) ? ids : [...ids, nomineeId],
             );
-            setNominees((rows) => rows.filter((row) => row.nomineeId !== nomineeId));
+            changeNominees(nominees.filter((row) => row.nomineeId !== nomineeId));
           }}
           groupAccount={form.custTypeCd === CUST_TYPE_GROUP}
           relations={relations}
           branchId={effectiveBranchId}
           errors={fieldErrors}
-          onChange={setNominees}
+          onChange={changeNominees}
         />
         )}
         </FormSection>
@@ -2101,7 +2325,9 @@ function DepositAccountFormBody({
         >
           <DepositAccountSignatoryStep
             drafts={signatories}
-            mode={signatoryPickerMode(form.custTypeCd, Number(form.opModeCd) || 0)}
+            maxSignatories={maxSignatories}
+            isSingle={Number(form.opModeCd) === OP_MODE_SINGLE}
+            mode={signatoryMode}
             holders={[form.customer, form.joint1, form.joint2].filter(
               (holder): holder is DepositCustomer => holder != null,
             )}
@@ -2113,14 +2339,12 @@ function DepositAccountFormBody({
               Number(form.opModeCd) === OP_MODE_SIGNATORY && signatories.length === 0
             }
             errors={fieldErrors}
-            onChange={setSignatories}
+            onChange={changeSignatories}
             onDeactivate={(signatoryId) => {
               setSignatoryDeactivateIds((ids) =>
                 ids.includes(signatoryId) ? ids : [...ids, signatoryId],
               );
-              setSignatories((rows) =>
-                rows.filter((row) => row.signatoryId !== signatoryId),
-              );
+              changeSignatories(signatories.filter((row) => row.signatoryId !== signatoryId));
             }}
           />
         </FormSection>

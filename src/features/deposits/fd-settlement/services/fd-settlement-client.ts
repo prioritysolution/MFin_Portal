@@ -15,12 +15,14 @@ import type {
 export type FdSettlementClientError = {
   status: number;
   message: string;
+  errors?: unknown;
 };
 
 type Envelope<T> = {
   success?: boolean;
   message?: string;
   data?: T;
+  errors?: unknown;
 };
 
 const GET_INIT: RequestInit = {
@@ -40,6 +42,7 @@ async function readEnvelope<T>(response: Response): Promise<Envelope<T>> {
     const error: FdSettlementClientError = {
       status: response.status || 500,
       message: payload.message || `Request failed (${response.status})`,
+      errors: payload.errors,
     };
     throw error;
   }

@@ -32,6 +32,27 @@ export type MemberNomineeInput = {
   sharePercent: number | null;
 };
 
+export type MemberAddress = {
+  memberLocId: number;
+  addTypeCd: number | null;
+  addTypeDesc: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  village: string | null;
+  gramPanchayat: string | null;
+  blockName: string | null;
+  districtName: string | null;
+  stateCd: number | null;
+  stateName: string | null;
+  pinCode: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  geoVerified: boolean;
+  geoVerifiedDate: string | null;
+  photoPath: string | null;
+  fullAddress: string | null;
+};
+
 export type Member = {
   memberId: number;
   memberCode: number | string;
@@ -63,6 +84,7 @@ export type Member = {
   groupCode: number | string | null;
   groupName: string | null;
   memberRole: string | null;
+  addresses: MemberAddress[] | null;
   joiningDate: string | null;
   occupationDetails: string | null;
   monthlyIncome: number | null;
@@ -82,6 +104,7 @@ export type Member = {
   foCode: string | null;
   foName: string | null;
   admFees: number | null;
+  admFeePayModeCd: number | null;
   admFeeVoucherNo: string | null;
   remarks: string | null;
   kycCount: number;
@@ -154,6 +177,7 @@ export type MemberSaveInput = {
   signaturePath?: string | null;
   foId?: number | null;
   admFees?: number | null;
+  admFeePayModeCd?: number;
   remarks?: string | null;
   statusCd?: 1 | 2;
   isActive?: boolean;

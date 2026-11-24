@@ -18,6 +18,7 @@ import { clearSupportInbox } from "@/features/support/services/support-inbox";
 import { ThemeToggle } from "@/features/theme/ThemeToggle";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { InstallAppButton } from "@/components/shared/InstallAppButton";
 import { endpoints } from "@/lib/api/endpoints";
 
 type HeaderProps = {
@@ -94,8 +95,9 @@ export function Header({ onMenuClick, sidebarCollapsed, onSidebarToggle, user }:
     }
   }
 
+  const accountName = user.userName?.trim() || user.shortName?.trim() || user.fullName?.trim() || user.userCode?.trim() || "?";
   const initials = (() => {
-    const source = user.shortName || user.userName || user.userCode || "?";
+    const source = accountName;
     const parts = source.trim().split(/\s+/);
     if (parts.length >= 2) {
       return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
@@ -147,6 +149,7 @@ export function Header({ onMenuClick, sidebarCollapsed, onSidebarToggle, user }:
             </div>
             <SupportDeskNotifier />
             <div className="flex items-center gap-1.5">
+              <InstallAppButton variant="button" className="hidden xl:inline-flex" />
               <SupportDeskLink />
               <SupportNoticeBell />
               <div className="hidden lg:block">
@@ -220,7 +223,7 @@ export function Header({ onMenuClick, sidebarCollapsed, onSidebarToggle, user }:
                   {initials}
                 </span>
                 <span className="hidden truncate text-xs font-semibold text-slate-800 sm:inline">
-                  {user.shortName || user.userName}
+                  {accountName}
                 </span>
                 <ChevronDown
                   className={`h-3.5 w-3.5 shrink-0 text-muted-soft transition-transform ${
@@ -288,6 +291,7 @@ export function Header({ onMenuClick, sidebarCollapsed, onSidebarToggle, user }:
                     <Settings className="h-3.5 w-3.5 text-muted-soft" />
                     {t("settings")}
                   </Link>
+                  <InstallAppButton variant="menu" />
                   <div className="my-1 border-t border-border" />
                   <button
                     type="button"

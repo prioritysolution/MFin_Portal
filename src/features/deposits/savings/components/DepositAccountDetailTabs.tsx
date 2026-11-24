@@ -288,7 +288,12 @@ export function DepositAccountDetailTabs({
       <SectionTabs tabs={tabs} activeId={tab} onChange={setTab} label={t("view.title")} />
 
       {tab === "overview" ? (
-        <dl className="grid gap-4 rounded-2xl border border-border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm" aria-label={t("view.overview")}>
+        <div className="border-b border-border px-4 py-3">
+          <h2 className="text-sm font-semibold text-slate-900">{t("view.overview")}</h2>
+          <p className="mt-0.5 text-xs text-muted">{t("view.tabHints.overview")}</p>
+        </div>
+        <dl className="grid gap-x-6 gap-y-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
           <Fact label={t("view.product")} value={account.prodTypeDesc || dash} />
           <Fact label={t("view.scheme")} value={join(account.schemeCode, account.schemeName)} />
           <Fact
@@ -330,6 +335,7 @@ export function DepositAccountDetailTabs({
             />
           ) : null}
         </dl>
+        </section>
       ) : null}
 
       {tab === "members" ? (

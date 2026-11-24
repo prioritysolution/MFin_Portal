@@ -40,7 +40,12 @@ export function useChargePost(mode: ChargeMode, chargeDate: string, onPosted: ()
       setConfirmOpen(false);
       onPosted();
     } catch (error) {
-      showToast(isChargeClientError(error) ? error.message : t("postFailed"), "error");
+      const fields = isChargeClientError(error) ? (error.errors as { fieldErrors?: Record<string, string[]> } | null)?.fieldErrors ?? {} : {};
+      const indexes = Object.keys(fields).flatMap((key) => { const match = /^rows(?:\.|\[)(\d+)(?:\]|\.)/.exec(key); return match ? [Number(match[1])] : []; });
+      const affected = [...new Set(indexes)].flatMap((index) => rows[index] ? [rows[index].fullAccountNo || rows[index].applNo || rows[index].chargeName] : []);
+      const tokenError = Object.keys(fields).some((key) => key === "rows" || key.includes("quote_token"));
+      showToast(affected.length ? t("quoteRowError", { rows: affected.join(", ") }) : isChargeClientError(error) ? error.message : t("postFailed"), "error");
+      if (isChargeClientError(error) && (error.status === 409 || (error.status === 422 && tokenError))) { setConfirmOpen(false); onPosted(); }
     } finally {
       setPosting(false);
     }

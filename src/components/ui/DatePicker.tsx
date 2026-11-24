@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type KeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
@@ -60,6 +59,18 @@ function toYmd(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+function formatTypedDate(value: string): string {
+  const digits = value.replace(/\D/g, "").slice(0, 8);
+  return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join("/");
+}
+
+function typedDateToYmd(value: string): string | null {
+  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(value)) return null;
+  const [day, month, year] = value.split("/");
+  const ymd = `${year}-${month}-${day}`;
+  return parseYmd(ymd) ? ymd : null;
 }
 
 function startOfMonth(date: Date): Date {
@@ -118,14 +129,42 @@ export function DatePicker({
   const locale = useLocale();
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const lastEmitted = useRef(value);
   const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
+  const [draft, setDraft] = useState(() => parseYmd(value) ? formatDateDMY(value) : "");
 
   const selected = useMemo(() => parseYmd(value), [value]);
   const minDate = useMemo(() => (min ? parseYmd(min) : null), [min]);
   const maxDate = useMemo(() => (max ? parseYmd(max) : null), [max]);
+  const typedValue = typedDateToYmd(draft);
+  const draftError = draft && (!typedValue || (minDate && typedValue < toYmd(minDate)) || (maxDate && typedValue > toYmd(maxDate))) ? t("dateInputInvalid") : "";
+
+  useEffect(() => {
+    if (value === lastEmitted.current) return;
+    lastEmitted.current = value;
+    setDraft(parseYmd(value) ? formatDateDMY(value) : "");
+  }, [value]);
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.setCustomValidity(draftError);
+    const form = input.closest("form");
+    if (!form || !draftError || disabled) return;
+    const onSubmit = (event: Event) => {
+      event.preventDefault(); event.stopImmediatePropagation(); input.focus(); input.reportValidity();
+    };
+    form.addEventListener("submit", onSubmit, true);
+    return () => form.removeEventListener("submit", onSubmit, true);
+  }, [draftError, disabled]);
+
+  function commitValue(next: string) {
+    lastEmitted.current = next;
+    onChange(next);
+  }
 
   const [viewMonth, setViewMonth] = useState(() =>
     startOfMonth(selected ?? new Date()),
@@ -133,8 +172,11 @@ export function DatePicker({
 
   useEffect(() => {
     if (!open) return;
-    setViewMonth(startOfMonth(selected ?? new Date()));
-  }, [open, selected]);
+    let initialDate = selected ?? new Date();
+    if (minDate && isBeforeDay(initialDate, minDate)) initialDate = minDate;
+    if (maxDate && isAfterDay(initialDate, maxDate)) initialDate = maxDate;
+    setViewMonth(startOfMonth(initialDate));
+  }, [open, selected, minDate, maxDate]);
 
   useEffect(() => {
     if (!open) return;
@@ -159,7 +201,7 @@ export function DatePicker({
   }, [open]);
 
   function placePanel(): CSSProperties | null {
-    const trigger = triggerRef.current?.getBoundingClientRect();
+    const trigger = rootRef.current?.getBoundingClientRect();
     if (!trigger) return null;
     const gap = 6;
     const width = 296;
@@ -197,11 +239,6 @@ export function DatePicker({
       window.removeEventListener("scroll", place, true);
     };
   }, [open, viewMonth]);
-
-  const displayLabel = useMemo(() => {
-    if (!selected) return null;
-    return formatDateDMY(value);
-  }, [selected, value]);
 
   const today = useMemo(() => {
     const now = new Date();
@@ -247,50 +284,62 @@ export function DatePicker({
 
   function choose(day: Date) {
     if (isDisabledDay(day)) return;
-    onChange(toYmd(day));
+    const next = toYmd(day); setDraft(formatDateDMY(next)); commitValue(next);
     setOpen(false);
     rootRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   function clear() {
-    onChange("");
+    setDraft(""); commitValue("");
     setOpen(false);
     rootRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   function chooseToday() {
     if (isDisabledDay(today)) return;
-    onChange(toYmd(today));
+    const next = toYmd(today); setDraft(formatDateDMY(next)); commitValue(next);
     setViewMonth(startOfMonth(today));
     setOpen(false);
     rootRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
-  function onTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    if (disabled) return;
-    if (
-      event.key === "ArrowDown" ||
-      event.key === "Enter" ||
-      event.key === " "
-    ) {
-      event.preventDefault();
-      setOpen(true);
-    }
-  }
-
   return (
     <div ref={rootRef} className={`relative ${className}`.trim()}>
       <div className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
+      <input
+        ref={inputRef}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={10}
         id={id}
+        disabled={disabled}
+        aria-label={aria["aria-label"]}
+        aria-invalid={Boolean(aria["aria-invalid"] || draftError)}
+        placeholder={placeholder ?? "DD/MM/YYYY"}
+        value={draft}
+        onChange={(event) => {
+          const raw = event.target.value;
+          const caret = event.target.selectionStart ?? raw.length;
+          const digitsBeforeCaret = raw.slice(0, caret).replace(/\D/g, "").length;
+          const next = formatTypedDate(raw);
+          setDraft(next);
+          let index = 0, seen = 0;
+          while (index < next.length && seen < digitsBeforeCaret) { if (/\d/.test(next[index]!)) seen++; index++; }
+          requestAnimationFrame(() => { if (document.activeElement === inputRef.current) inputRef.current?.setSelectionRange(index, index); });
+          const ymd = typedDateToYmd(next);
+          const valid = ymd && (!minDate || ymd >= toYmd(minDate)) && (!maxDate || ymd <= toYmd(maxDate));
+          commitValue(valid ? ymd : "");
+        }}
+        className={`w-full rounded-[var(--radius-control)] border border-border bg-surface py-2.5 ps-3 pe-20 text-sm font-medium text-slate-900 outline-none transition placeholder:text-muted-soft hover:border-border-strong focus:border-brand focus:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 ${open ? "border-brand/40 bg-surface ring-4 ring-brand/10" : ""}`}
+      />
+      <button
+        type="button"
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        aria-label={aria["aria-label"]}
-        aria-invalid={aria["aria-invalid"]}
+        aria-label={t("calendarLabel")}
         onClick={() => {
           if (disabled) return;
           if (open) {
@@ -301,26 +350,14 @@ export function DatePicker({
           if (next) setPanelStyle(next);
           setOpen(true);
         }}
-        onKeyDown={onTriggerKeyDown}
-        className={`relative flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border bg-surface py-2.5 text-left text-sm font-medium text-slate-900 outline-none transition hover:border-border-strong focus:border-brand focus:bg-surface focus:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 ${
-          value && !disabled ? "ps-3 pe-16" : "px-3"
-        } ${open ? "border-brand/40 bg-surface ring-4 ring-brand/10" : ""}`}
+        className="absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-1 text-muted-soft disabled:opacity-50"
       >
-        <span
-          className={`min-w-0 truncate ${
-            displayLabel ? "font-medium text-slate-800" : "text-muted-soft"
-          }`}
-        >
-          {displayLabel ?? placeholder ?? t("datePlaceholder")}
-        </span>
-        <span className="pointer-events-none absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-1 text-muted-soft">
           <CalendarDays className="h-4 w-4" />
           <ChevronDown
             className={`h-4 w-4 transition ${open ? "rotate-180" : ""}`}
           />
-        </span>
       </button>
-      {value && !disabled ? (
+      {draft && !disabled ? (
         <button
           type="button"
           aria-label={t("dateClear")}
@@ -331,6 +368,7 @@ export function DatePicker({
         </button>
       ) : null}
       </div>
+      {draftError && <p className="mt-1 text-xs text-rose-600" role="alert">{draftError}</p>}
 
       {open && panelStyle.position === "fixed" && typeof document !== "undefined"
         ? createPortal(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -10,9 +10,11 @@ import { SAVINGS_DEPOSIT_TYPE, TERM_DEPOSIT_TYPE } from "../deposit-account.cons
 import { accountDetailHref } from "../deposit-account.rules";
 import {
   addDepositNominees,
-  addDepositSignatories,
   createDepositAccount,
+  editDepositSignatory,
+  fetchDepositSignatories,
   isDepositAccountClientError,
+  resolveSignatoryFiles,
 } from "../services/deposit-account-client";
 import type {
   DepositAccountCreateInput,
@@ -37,6 +39,10 @@ export function DepositAccountOpenPage({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [savedResult, setSavedResult] = useState<DepositAccountSaveResult | null>(null);
+  const nomineesSaved = useRef(false);
+  const createdSignatoryIds = useRef<number[] | null>(null);
+  const createdInput = useRef<string | null>(null);
+  const savedImages = useRef(new Map<number, { signatureFile?: File; photoFile?: File }>());
 
   useEffect(() => {
     const scroller = document.querySelector("main");
@@ -64,25 +70,59 @@ export function DepositAccountOpenPage({
     setFormError(null);
     try {
       let saved = savedResult;
+      const signatoryIds = signatories.add.map(({ custId }) => custId).sort((a, b) => a - b);
       if (!saved) {
-        saved = await createDepositAccount(input);
+        saved = await createDepositAccount({
+          ...input,
+          signatories: signatories.add.map(({ custId }) => ({ custId })),
+        });
+        createdSignatoryIds.current = signatoryIds;
+        createdInput.current = JSON.stringify(input);
         setSavedResult(saved);
+      } else if (createdSignatoryIds.current?.join(",") !== signatoryIds.join(",")) {
+        throw { status: 422, message: "The account has already been created. Open it to change its signatories." };
+      } else if (createdInput.current !== JSON.stringify(input)) {
+        throw { status: 422, message: "The account has already been created. Open it to review or change its details." };
       }
-      if (nominees.add.length > 0) {
+      if (!nomineesSaved.current && nominees.add.length > 0) {
         await addDepositNominees({
           accountId: saved.account.accountId,
           nominees: nominees.add,
         });
+        nomineesSaved.current = true;
       }
-      if (signatories.add.length > 0) {
-        await addDepositSignatories({
-          accountId: saved.account.accountId,
-          signatories: signatories.add,
-        });
+      const pendingImages = signatories.add.filter((item) => {
+        if (!item.signatureFile && !item.photoFile) return false;
+        const previous = savedImages.current.get(item.custId);
+        return previous?.signatureFile !== item.signatureFile || previous?.photoFile !== item.photoFile;
+      });
+      if (pendingImages.length > 0) {
+        const existing = await fetchDepositSignatories(saved.account.accountId);
+        for (const item of pendingImages) {
+          const matches = existing.filter((row) => row.isActive && row.custId === item.custId);
+          if (matches.length !== 1) {
+            throw { status: 422, message: "The saved signatory could not be matched. Please open the account and update its images." };
+          }
+          const resolved = await resolveSignatoryFiles(saved.account.accountId, {
+            add: [item], edit: [], deactivate: [],
+          });
+          const { signFileNm, photoFileNm } = resolved.add[0];
+          await editDepositSignatory({
+            signatoryId: matches[0].signatoryId,
+            ...(item.signatureFile ? { signFileNm } : {}),
+            ...(item.photoFile ? { photoFileNm } : {}),
+          });
+          savedImages.current.set(item.custId, { signatureFile: item.signatureFile, photoFile: item.photoFile });
+        }
       }
       router.push(accountDetailHref(saved, "created"));
     } catch (err) {
-      setFormError(isDepositAccountClientError(err) ? err.message : tErrors("generic"));
+      if (isTerm && isDepositAccountClientError(err) && err.status === 422 && err.details && typeof err.details === "object") {
+        const details = err.details as { fieldErrors?: Record<string, unknown> };
+        if (details.fieldErrors?.["td.quote_token"] || details.fieldErrors?.["td.slab_id"]) {
+          setFormError(`${t("form.term.quoteStale")} ${err.message}`);
+        } else setFormError(err.message);
+      } else setFormError(isDepositAccountClientError(err) ? err.message : tErrors("generic"));
     } finally {
       setSaving(false);
     }

@@ -10,18 +10,32 @@ import { calculationTermCode, estimateMaturityAmount, initialTermEntry, type Ter
 import { OpeningCustomerField } from "./OpeningCustomerField";
 import { OpeningDraftTable } from "./OpeningDraftTable";
 import { saveDraft } from "./services/opening-deposit-client";
-import { openingDateBeforeFinancialYear, openingDateToInput, termMaturityDate } from "./services/opening-date";
+import { dayAfterOpeningDate, openingDateBeforeFinancialYear, openingDateToInput, termMaturityDate } from "./services/opening-date";
 import type { OpeningDraft } from "./services/opening-deposit.schemas";
 import { TenureSlabs } from "./TenureSlabs";
 import { fetchDepositProductSchemes } from "@/features/deposits/savings/services/deposit-account-client";
 import { OPT_MATURITY_INSTRUCTION, TERM_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
 import type { DepositProductSchemeGroup } from "@/features/deposits/savings/types/deposit-account.types";
-import { fetchApplOptions, type ApplOption } from "@/features/master/appl-options";
+import { fetchApplOptionsBatch, type ApplOption } from "@/features/master/appl-options";
 import type { FinYear } from "@/features/master/fin-year";
 import { formatDateDMY } from "@/lib/date-format";
+import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
 
 const OPT_INTEREST_PAYOUT = 10;
 const OPT_TENURE_UNIT = 7;
+type TermDefaults = { productId: string; schemeId: string; maturityInstruction: string; remarks: string };
+function termDefaultsStorageKey() {
+  const user = getStoredAuthUser();
+  return user ? `mfin.opening.term.defaults.v1.${user.orgId}.${user.userId}` : null;
+}
+function saveTermDefaults(defaults: TermDefaults | null) {
+  try {
+    const key = termDefaultsStorageKey();
+    if (!key) return;
+    if (defaults) window.sessionStorage.setItem(key, JSON.stringify(defaults));
+    else window.sessionStorage.removeItem(key);
+  } catch { /* The form remains usable when browser storage is unavailable. */ }
+}
 
 export function TermDepositOpening({ visible, selectedFinYear }: { visible: boolean; selectedFinYear?: FinYear }) {
   const [form, setForm] = useState<TermEntry>(initialTermEntry);
@@ -33,8 +47,10 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
   const maturityDateEdited = useRef(false);
   const maturityAmountEdited = useRef(false);
   const defaultOpeningDate = openingDateBeforeFinancialYear(selectedFinYear?.startDate);
+  const paidUpToMin = dayAfterOpeningDate(form.date);
   const balanceAsOnDate = form.asOnDate || defaultOpeningDate;
   const defaultDateApplied = useRef(false);
+  const restoredDefaults = useRef(false);
 
   useEffect(() => {
     if (!defaultOpeningDate || defaultDateApplied.current) return;
@@ -70,12 +86,12 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    Promise.all([fetchApplOptions(OPT_MATURITY_INSTRUCTION), fetchApplOptions(OPT_INTEREST_PAYOUT), fetchApplOptions(OPT_TENURE_UNIT)])
-      .then(([instructions, payouts, terms]) => {
+    fetchApplOptionsBatch([OPT_MATURITY_INSTRUCTION, OPT_INTEREST_PAYOUT, OPT_TENURE_UNIT])
+      .then((options) => {
         if (!cancelled) {
-          setMaturityOptions(instructions.filter((item) => item.isActive));
-          setPayoutOptions(payouts.filter((item) => item.isActive));
-          setTermOptions(terms.filter((item) => item.isActive));
+          setMaturityOptions((options[OPT_MATURITY_INSTRUCTION] ?? []).filter((item) => item.isActive));
+          setPayoutOptions((options[OPT_INTEREST_PAYOUT] ?? []).filter((item) => item.isActive));
+          setTermOptions((options[OPT_TENURE_UNIT] ?? []).filter((item) => item.isActive));
           setMaturityStatus("ready");
         }
       })
@@ -95,6 +111,32 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
       .catch(() => { if (!cancelled) setCatalogStatus("error"); });
     return () => { cancelled = true; };
   }, [visible, reload]);
+
+  useEffect(() => {
+    if (!visible || !defaultOpeningDate || catalogStatus !== "ready" || maturityStatus !== "ready" || restoredDefaults.current) return;
+    restoredDefaults.current = true;
+    try {
+      const key = termDefaultsStorageKey();
+      if (!key) return;
+      const saved: unknown = JSON.parse(window.sessionStorage.getItem(key) ?? "null");
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+      const values = saved as Record<string, unknown>;
+      const productId = typeof values.productId === "string" ? values.productId : "";
+      const schemeId = typeof values.schemeId === "string" ? values.schemeId : "";
+      const group = groups.find((item) => String(item.prodTypeCd) === productId && item.schemes.some((scheme) => String(scheme.schemeId) === schemeId && scheme.isActive !== false));
+      const scheme = group?.schemes.find((item) => String(item.schemeId) === schemeId && item.isActive !== false);
+      if (!group || !scheme) return;
+      const instruction = typeof values.maturityInstruction === "string" ? values.maturityInstruction : "";
+      const remarks = typeof values.remarks === "string" && values.remarks.length <= 100 ? values.remarks : initialTermEntry.remarks;
+      const payout = scheme.inttPayoutCd != null && payoutOptions.some((option) => option.optCode === scheme.inttPayoutCd) ? String(scheme.inttPayoutCd) : "";
+      setForm((current) => current.id || current.customerId || current.member || current.productId || current.amount || current.openingBalance || current.remarks !== initialTermEntry.remarks ? current : {
+        ...current, productId, product: group.prodTypeDesc, schemeId, scheme: scheme.schemeName,
+        rate: scheme.roiPercent != null ? String(scheme.roiPercent) : "", payout,
+        maturityInstruction: maturityOptions.some((option) => String(option.optCode) === instruction) ? instruction : "",
+        remarks,
+      });
+    } catch { /* Ignore unavailable or invalid session data. */ }
+  }, [visible, defaultOpeningDate, catalogStatus, maturityStatus, groups, payoutOptions, maturityOptions]);
 
   const productOptions = Array.from(
     new Map(
@@ -132,6 +174,7 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
   const set = (key: keyof TermEntry, value: string) => setForm((current) => ({ ...current, [key]: value }));
 
   const clear = () => {
+    saveTermDefaults(null);
     maturityDateEdited.current = false;
     maturityAmountEdited.current = false;
     setForm({
@@ -163,10 +206,6 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
     event.preventDefault();
     if (saving) return;
 
-    if (!form.account.trim()) {
-      setError("Account reference number is required.");
-      return;
-    }
     if (form.account.trim().length > 15) {
       setError("Account reference number must be 15 characters or fewer.");
       return;
@@ -250,8 +289,12 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
       return;
     }
     if (form.paidUpTo) {
-      if (form.paidUpTo < form.date) {
-        setError("Interest paid up to date cannot be before the opening date.");
+      if (!paidUpToMin || form.paidUpTo < paidUpToMin) {
+        setError("Interest paid up to date must be after the opening date.");
+        return;
+      }
+      if (!defaultOpeningDate || form.paidUpTo > defaultOpeningDate) {
+        setError("Interest paid up to date cannot be after the day before the active financial year.");
         return;
       }
       if (form.paidUpTo > form.maturity) {
@@ -279,7 +322,7 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
         scheme_id: Number(form.schemeId),
         prod_type_cd: Number(form.productId),
         op_mode_cd: 1,
-        ref_ac_no: form.account.trim(),
+        ref_ac_no: form.account.trim() || null,
         opening_date: form.date,
         as_on_date: balanceAsOnDate,
         opening_balance: form.openingBalance.trim(),
@@ -295,7 +338,23 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
         remarks: form.remarks.trim() || null,
       });
       const updated = Boolean(form.id);
-      clear();
+      const defaults: TermDefaults = { productId: form.productId || "", schemeId: form.schemeId || "", maturityInstruction: form.maturityInstruction, remarks: form.remarks };
+      saveTermDefaults(defaults);
+      const selectedGroup = groups.find((group) => String(group.prodTypeCd) === defaults.productId && group.schemes.some((scheme) => String(scheme.schemeId) === defaults.schemeId));
+      const selectedScheme = selectedGroup?.schemes.find((scheme) => String(scheme.schemeId) === defaults.schemeId);
+      maturityDateEdited.current = false;
+      maturityAmountEdited.current = false;
+      setForm({
+        ...initialTermEntry,
+        date: defaultOpeningDate,
+        asOnDate: defaultOpeningDate,
+        ...defaults,
+        product: selectedGroup?.prodTypeDesc || "",
+        scheme: selectedScheme?.schemeName || "",
+        rate: selectedScheme?.roiPercent != null ? String(selectedScheme.roiPercent) : "",
+        payout: selectedScheme?.inttPayoutCd != null && payoutOptions.some((option) => option.optCode === selectedScheme.inttPayoutCd) ? String(selectedScheme.inttPayoutCd) : "",
+      });
+      setError("");
       setNotice(updated ? "Term deposit draft updated." : "Term deposit draft added to the batch.");
       setRevision((value) => value + 1);
     } catch (err) {
@@ -350,11 +409,12 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
                 label="Customer no."
                 type={2}
                 value={form.member}
+                onInputChange={(member) => setForm((current) => ({ ...current, member, customerId: null, name: "" }))}
                 onSelect={(item) =>
                   setForm((current) => ({
                     ...current,
                     customerId: item.customer_id,
-                    member: item.customer_code || `#${item.customer_id}`,
+                    member: item.ref_code?.trim() || item.customer_code || `#${item.customer_id}`,
                     name: item.customer_name,
                   }))
                 }
@@ -366,7 +426,6 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
                 onChange={(v) => set("account", v)}
                 maxLength={15}
                 hint="Legacy account reference, maximum 15 characters."
-                required
               />
               <SelectField
                 label="Deposit product"
@@ -382,6 +441,7 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
                     tenureUnitLabel: "",
                     slabId: "",
                     rate: "",
+                    payout: "",
                     tenure: "",
                     maturity: "",
                     maturityAmount: "",
@@ -400,8 +460,9 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
                 value={form.schemeId ?? ""}
                 onChange={(value) => {
                   const selectedScheme = groups
-                    .find((group) => String(group.prodTypeCd) === form.productId)
-                    ?.schemes.find((scheme) => String(scheme.schemeId) === value);
+                    .filter((group) => String(group.prodTypeCd) === form.productId)
+                    .flatMap((group) => group.schemes)
+                    .find((scheme) => String(scheme.schemeId) === value && scheme.isActive !== false);
                   setForm((current) => ({
                     ...current,
                     schemeId: value,
@@ -410,7 +471,7 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
                     tenureUnitLabel: "",
                     slabId: "",
                     rate: selectedScheme?.roiPercent != null ? String(selectedScheme.roiPercent) : "",
-                    payout: selectedScheme?.inttPayoutCd != null ? String(selectedScheme.inttPayoutCd) : current.payout,
+                    payout: selectedScheme?.inttPayoutCd != null ? String(selectedScheme.inttPayoutCd) : "",
                     tenure: "",
                     maturity: "",
                     maturityAmount: "",
@@ -533,9 +594,10 @@ export function TermDepositOpening({ visible, selectedFinYear }: { visible: bool
                 label="Interest paid up to"
                 value={form.paidUpTo}
                 onChange={(v) => set("paidUpTo", v)}
-                min={form.date || undefined}
-                max={form.maturity && form.maturity < todayYmd ? form.maturity : todayYmd}
-                hint="For MIS with already-due installments; on or after opening date and no later than maturity or today."
+                min={paidUpToMin || undefined}
+                max={[defaultOpeningDate, form.maturity, todayYmd].filter(Boolean).sort()[0] || undefined}
+                disabled={!paidUpToMin || !defaultOpeningDate}
+                hint={defaultOpeningDate ? `After the opening date and on or before ${formatDateDMY(defaultOpeningDate)}, maturity, or today, whichever is earliest.` : "Select an active financial year and opening date."}
               />
               <SelectField
                 label="Maturity instruction"

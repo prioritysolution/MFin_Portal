@@ -29,5 +29,8 @@ export function mapChargeRow(dto: ChargeRowDto): ChargeRow {
     lastChargedDate: text(dto.last_charged_date),
     chargedThisPeriod: dto.charged_this_period,
     calculatedAmount: Math.max(0, Math.round((dto.calculated_amount ?? 0) * 100) / 100),
+    bandId: dto.band_id ?? null,
+    bandRevision: dto.band_revision ?? null,
+    quoteToken: dto.quote_token ?? null,
   };
 }

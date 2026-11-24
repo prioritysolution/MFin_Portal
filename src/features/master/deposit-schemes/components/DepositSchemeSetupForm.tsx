@@ -7,7 +7,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { CheckboxField, TextField, SelectField } from "@/components/ui/Form";
 import { depositSchemeSetupSaveInputSchema } from "../schemas/deposit-schemes.schema";
-import { fetchApplOptions } from "@/features/master/appl-options";
+import { fetchApplOptionsBatch } from "@/features/master/appl-options";
 import { fetchAcctLedgerList } from "@/features/master/acct-ledger";
 import type { ApplOption } from "@/features/master/appl-options";
 import type { AcctLedger } from "@/features/master/acct-ledger/types/acct-ledger.types";
@@ -164,24 +164,19 @@ function DepositSchemeSetupFormBody({
     let cancelled = false;
 
     async function loadInitialOptions() {
-      const [dt, sb, td, it, ip, principalResult, interestResult] = await Promise.allSettled([
-          fetchApplOptions(3), // Group 3: Deposit Type
-          fetchApplOptions(5), // Group 5: SB Product Type
-          fetchApplOptions(6), // Group 6: TD Product Type
-          fetchApplOptions(12), // Group 12: Deposit Intt Type
-          fetchApplOptions(10), // Group 10: Interest Payout
+      const [options, principalResult, interestResult] = await Promise.allSettled([
+          fetchApplOptionsBatch([3, 5, 6, 12, 10]),
           loadActiveLedgers("Liabilities"),
           loadActiveLedgers("Expense"),
         ]);
         if (cancelled) return;
-        if (dt.status === "fulfilled") setDepositTypeOptions(dt.value);
-        if (sb.status === "fulfilled") setSbProdOptions(sb.value);
-        if (td.status === "fulfilled") setTdProdOptions(td.value);
-        if (it.status === "fulfilled") setInttTypeOptions(it.value);
-        if (ip.status === "fulfilled") setInttPayoutOptions(ip.value);
+        if (options.status === "fulfilled") {
+          setDepositTypeOptions(options.value[3] ?? []); setSbProdOptions(options.value[5] ?? []);
+          setTdProdOptions(options.value[6] ?? []); setInttTypeOptions(options.value[12] ?? []); setInttPayoutOptions(options.value[10] ?? []);
+        }
         if (principalResult.status === "fulfilled") setPrincipalLedgers(principalResult.value);
         if (interestResult.status === "fulfilled") setInterestLedgers(interestResult.value);
-      setOptionsError([dt, sb, td, it, ip, principalResult, interestResult].some((result) => result.status === "rejected"));
+      setOptionsError([options, principalResult, interestResult].some((result) => result.status === "rejected"));
     }
 
     void loadInitialOptions();

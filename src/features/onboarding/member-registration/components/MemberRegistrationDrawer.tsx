@@ -100,6 +100,7 @@ export function MemberRegistrationDrawer({
   onRequestStatusChange,
   onOpenLocation,
 }: MemberRegistrationDrawerProps) {
+  const t = useTranslations("onboarding.memberRegistration");
   const tLocation = useTranslations("onboarding.memberLocation");
   const tNominee = useTranslations("onboarding.memberNominees");
   const tFee = useTranslations("onboarding.memberAdmissionFee");
@@ -128,7 +129,7 @@ export function MemberRegistrationDrawer({
           : "danger";
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-xs" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div
         className="fixed inset-y-0 right-0 flex h-full max-w-full ps-10"
         onMouseDown={(event) => {
@@ -142,7 +143,7 @@ export function MemberRegistrationDrawer({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={statusTone} caps={false}>
-                      {member.statusDesc || "Active"}
+                      {member.statusCd === 1 ? t("active") : member.statusCd === 2 ? t("inactive") : member.statusCd === 3 ? t("suspended") : member.statusCd === 4 ? t("closed") : member.statusCd === 5 ? t("deceased") : member.statusDesc || t("unknown")}
                     </Badge>
                     <span className="font-mono text-xs text-muted">
                       {member.refCode || `Code ${member.memberCode}`}
@@ -152,7 +153,7 @@ export function MemberRegistrationDrawer({
                     {member.memberName}
                   </h2>
                   <p className="mt-0.5 text-xs text-muted">
-                    {member.age ? `${member.age} yrs` : ""}
+                    {member.age != null ? t("years", { count: member.age }) : ""}
                     {member.age && member.genderDesc ? " · " : ""}
                     {member.genderDesc ?? ""}
                     {member.maritalStatusDesc ? ` · ${member.maritalStatusDesc}` : ""}
@@ -181,8 +182,8 @@ export function MemberRegistrationDrawer({
                     size="sm"
                     variant="ghost"
                     icon={X}
-                    aria-label="Close"
-                    tooltip="Close"
+                    aria-label={t("close")}
+                    tooltip={t("close")}
                     onClick={onClose}
                   />
                 </div>
@@ -202,64 +203,64 @@ export function MemberRegistrationDrawer({
                     }`}
                   />
                   <div>
-                    <div className="text-xs font-semibold text-slate-800">KYC Documents</div>
+                    <div className="text-xs font-semibold text-slate-800">{t("kycDocuments")}</div>
                     <div className="text-[11px] text-muted">
-                      {member.kycVerifiedCount} of {member.kycCount} documents verified
+                      {t("documentsVerified", { verified: member.kycVerifiedCount, total: member.kycCount })}
                     </div>
                   </div>
                 </div>
                 <Badge tone={kycComplete ? "success" : kycPartial ? "info" : "neutral"} caps={false}>
-                  {kycComplete ? "Verified" : kycPartial ? "Partial" : "Pending"}
+                  {kycComplete ? t("verified") : kycPartial ? t("partial") : t("pending")}
                 </Badge>
               </div>
 
               <section className="space-y-3">
-                <SectionTitle icon={User}>Personal & Family Details</SectionTitle>
+                <SectionTitle icon={User}>{t("personalFamily")}</SectionTitle>
                 <dl className="grid grid-cols-2 gap-3 text-xs">
                   <Field
-                    label="Date of Birth"
+                    label={t("dob")}
                     value={`${formatDate(member.dateOfBirth)}${member.age ? ` (${member.age} yrs)` : ""}`}
                   />
-                  <Field label="Gender" value={member.genderDesc || "—"} />
-                  <Field label="Father's Name" value={member.fatherName || "—"} />
-                  <Field label="Mother's Name" value={member.motherName || "—"} />
-                  <Field label="Spouse Name" value={member.spouseName || "—"} />
-                  <Field label="Marital Status" value={member.maritalStatusDesc || "—"} />
-                  <Field label="Religion" value={member.religionDesc || "—"} />
+                  <Field label={t("gender")} value={member.genderDesc || "—"} />
+                  <Field label={t("fatherName")} value={member.fatherName || "—"} />
+                  <Field label={t("motherName")} value={member.motherName || "—"} />
+                  <Field label={t("spouseName")} value={member.spouseName || "—"} />
+                  <Field label={t("maritalStatus")} value={member.maritalStatusDesc || "—"} />
+                  <Field label={t("religion")} value={member.religionDesc || "—"} />
                   <Field label="Caste" value={member.casteDesc || "—"} />
                 </dl>
               </section>
 
               <section className="space-y-3">
-                <SectionTitle icon={Phone}>Contact & Identification</SectionTitle>
+                <SectionTitle icon={Phone}>{t("contactDetails")}</SectionTitle>
                 <dl className="grid grid-cols-2 gap-3 text-xs">
-                  <Field label="Primary Mobile" value={member.mobileNo || "—"} mono />
-                  <Field label="Alternate Mobile" value={member.alternateMobileNo || "—"} mono />
-                  <Field label="Email ID" value={member.emailId || "—"} wide />
-                  <Field label="PAN Number" value={member.panNo || "—"} mono />
-                  <Field label="Joining Date" value={formatDate(member.joiningDate)} />
+                  <Field label={t("primaryMobile")} value={member.mobileNo || "—"} mono />
+                  <Field label={t("alternateMobile")} value={member.alternateMobileNo || "—"} mono />
+                  <Field label={t("email")} value={member.emailId || "—"} wide />
+                  <Field label={t("pan")} value={member.panNo || "—"} mono />
+                  <Field label={t("joiningDate")} value={formatDate(member.joiningDate)} />
                 </dl>
               </section>
 
               <section className="space-y-3">
-                <SectionTitle icon={Building2}>Branch & Group Assignment</SectionTitle>
+                <SectionTitle icon={Building2}>{t("branchGroup")}</SectionTitle>
                 <dl className="grid grid-cols-2 gap-3 text-xs">
                   <Field
-                    label="Branch"
+                    label={t("branch")}
                     value={
                       member.branchCode
                         ? `${member.branchName} (${member.branchCode})`
                         : member.branchName
                     }
                   />
-                  <Field label="Center" value={member.centerName || "Not assigned"} />
-                  <Field label="Active Group" value={member.groupName || "Not in any group"} />
+                  <Field label={t("center")} value={member.centerName || t("notAssigned")} />
+                  <Field label={t("activeGroup")} value={member.groupName || t("notInGroup")} />
                   <Field
-                    label="Role in Group"
+                    label={t("groupMemberRole")}
                     value={member.memberRole || (member.groupName ? "Member" : "—")}
                   />
                   <Field
-                    label="Field Officer"
+                    label={t("fieldOfficer")}
                     value={
                       member.foName
                         ? member.foCode
@@ -273,12 +274,22 @@ export function MemberRegistrationDrawer({
               </section>
 
               <section className="space-y-3">
-                <SectionTitle icon={Briefcase}>Financial Details</SectionTitle>
+                <SectionTitle icon={MapPin}>{tLocation("open")}</SectionTitle>
+                {member.addresses === null ? <p className="text-xs text-muted">{tLocation("unavailable")}</p> : member.addresses.length === 0 ? <p className="text-xs text-muted">{tLocation("empty")}</p> : <ul className="space-y-2">
+                  {member.addresses.map((address) => <li key={address.memberLocId} className="rounded-xl border border-border bg-surface-muted/40 p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold text-slate-800">{address.addTypeDesc || tLocation("addressType")}</span>{address.geoVerified && <Badge tone="success" caps={false}>{tLocation("verified")}</Badge>}</div>
+                    <p className="mt-1.5 whitespace-pre-line break-words leading-5 text-slate-700">{address.fullAddress || [address.addressLine1, address.addressLine2, address.village, address.gramPanchayat, address.blockName, address.districtName, address.stateName, address.pinCode].filter(Boolean).join(", ") || "—"}</p>
+                  </li>)}
+                </ul>}
+              </section>
+
+              <section className="space-y-3">
+                <SectionTitle icon={Briefcase}>{t("financial")}</SectionTitle>
                 <dl className="grid grid-cols-2 gap-3 text-xs">
-                  <Field label="Occupation" value={member.occupationDetails || "—"} wide />
-                  <Field label="Monthly Income" value={formatCurrency(member.monthlyIncome)} mono />
-                  <Field label="Monthly Expense" value={formatCurrency(member.monthlyExpense)} mono />
-                  <Field label="Admission Fees" value={formatCurrency(member.admFees)} mono />
+                  <Field label={t("occupation")} value={member.occupationDetails || "—"} wide />
+                  <Field label={t("income")} value={formatCurrency(member.monthlyIncome)} mono />
+                  <Field label={t("expense")} value={formatCurrency(member.monthlyExpense)} mono />
+                  <Field label={t("admissionFees")} value={formatCurrency(member.admFees)} mono />
                   {member.admFeeVoucherNo ? (
                     <Field label={tFee("voucherNo")} value={member.admFeeVoucherNo} mono />
                   ) : null}
@@ -304,10 +315,10 @@ export function MemberRegistrationDrawer({
                   ) : null}
                 </div>
                 <dl className="grid grid-cols-2 gap-3 text-xs">
-                  <Field label="Bank Name" value={member.bankName || "—"} />
-                  <Field label="Branch" value={member.bankBranch || "—"} />
+                  <Field label={t("bankName")} value={member.bankName || "—"} />
+                  <Field label={t("branch")} value={member.bankBranch || "—"} />
                   <Field
-                    label="Account Number"
+                    label={t("accountNumber")}
                     value={
                       member.bankAccountNo
                         ? revealAccount
@@ -317,12 +328,12 @@ export function MemberRegistrationDrawer({
                     }
                     mono
                   />
-                  <Field label="IFSC Code" value={member.ifscCode || "—"} mono />
+                  <Field label={t("ifsc")} value={member.ifscCode || "—"} mono />
                 </dl>
               </section>
 
               <section className="space-y-3">
-                <SectionTitle icon={Users}>Nominee Details</SectionTitle>
+                <SectionTitle icon={Users}>{t("nomineeDetails")}</SectionTitle>
                 {member.nominees.length > 1 ? (
                   <ul className="space-y-3">
                     {member.nominees.map((nominee, index) => (
@@ -349,10 +360,10 @@ export function MemberRegistrationDrawer({
                   </ul>
                 ) : (
                   <dl className="grid grid-cols-2 gap-3 text-xs">
-                    <Field label="Nominee Name" value={member.nomineeName || "—"} />
-                    <Field label="Relationship" value={member.nomineeRelation || "—"} />
-                    <Field label="Date of Birth" value={formatDate(member.nomineeDob)} />
-                    <Field label="Mobile Number" value={member.nomineeMobile || "—"} mono />
+                    <Field label={t("nomineeName")} value={member.nomineeName || "—"} />
+                    <Field label={t("relationship")} value={member.nomineeRelation || "—"} />
+                    <Field label={t("dob")} value={formatDate(member.nomineeDob)} />
+                    <Field label={t("mobile")} value={member.nomineeMobile || "—"} mono />
                   </dl>
                 )}
               </section>

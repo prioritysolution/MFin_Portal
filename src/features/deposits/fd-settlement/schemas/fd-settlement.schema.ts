@@ -84,6 +84,13 @@ export const settlementQuoteDtoSchema = z
     tds_amount: optionalNumber,
     other_deductions: optionalNumber,
     net_payable: optionalNumber,
+    charge_context: z.object({
+      slab_id: optionalInt,
+      band_id: optionalInt,
+      revision: optionalInt,
+      charge_id: optionalInt,
+      penalty_rate: optionalNumber,
+    }).nullish(),
   })
   .passthrough();
 
@@ -169,6 +176,7 @@ export const settlementSaveSchema = z
     };
     need("paymentMode", value.paymentMode != null);
     need("netPayable", value.netPayable != null);
+    if (value.settlementType === "premature") need("quoteId", Boolean(value.quoteId));
     if (value.paymentMode === "savings") need("sbAccountId", value.sbAccountId != null);
     if (value.paymentMode === "neft") {
       need("beneficiaryAccount", Boolean(value.beneficiaryAccount));

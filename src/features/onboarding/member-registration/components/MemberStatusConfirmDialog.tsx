@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { CheckCircle2, Ban, ShieldAlert, XCircle, UserX } from "lucide-react";
 import { ConfirmDialog, type ConfirmVariant } from "@/components/shared/ConfirmDialog";
 import type { Member, MemberStatus } from "../types/member.types";
@@ -17,43 +18,44 @@ export function MemberStatusConfirmDialog({
   onClose,
   onConfirm,
 }: MemberStatusConfirmDialogProps) {
+  const t = useTranslations("onboarding.memberRegistration");
   if (!member || targetStatus == null) return null;
 
-  let title = "Change Member Status";
-  let description = `Are you sure you want to change the status of "${member.memberName}"?`;
+  let title = t("changeStatus");
+  let description = t("confirmChange", { name: member.memberName });
   let variant: ConfirmVariant = "warning";
-  let confirmLabel = "Confirm";
+  let confirmLabel = t("confirm");
   let icon = Ban;
 
   if (targetStatus === 1) {
-    title = "Activate Member";
-    description = `Activate "${member.memberName}"? The member will become active and eligible for group participation and loans. Note: The member's branch and center must be active.`;
+    title = t("activate");
+    description = t("confirmActivate", { name: member.memberName });
     variant = "success";
-    confirmLabel = "Activate Member";
+    confirmLabel = t("activate");
     icon = CheckCircle2;
   } else if (targetStatus === 2) {
-    title = "Deactivate Member";
-    description = `Deactivate "${member.memberName}"? The member will be temporarily inactive.`;
+    title = t("deactivate");
+    description = t("confirmDeactivate", { name: member.memberName });
     variant = "warning";
-    confirmLabel = "Deactivate";
+    confirmLabel = t("deactivate");
     icon = Ban;
   } else if (targetStatus === 3) {
-    title = "Suspend Member";
-    description = `Suspend "${member.memberName}"? Use this for temporary holds (e.g. disputes, audits, or default).`;
+    title = t("suspend");
+    description = t("confirmSuspend", { name: member.memberName });
     variant = "warning";
-    confirmLabel = "Suspend Member";
+    confirmLabel = t("suspend");
     icon = ShieldAlert;
   } else if (targetStatus === 4) {
-    title = "Close Membership";
-    description = `Close membership for "${member.memberName}"? Note: The member must not belong to any active group. Closed members cannot be edited.`;
+    title = t("close");
+    description = t("confirmClose", { name: member.memberName });
     variant = "danger";
-    confirmLabel = "Close Membership";
+    confirmLabel = t("close");
     icon = XCircle;
   } else if (targetStatus === 5) {
-    title = "Mark Member as Deceased";
-    description = `Mark "${member.memberName}" as deceased? This record will be archived and cannot be edited.`;
+    title = t("deceased");
+    description = t("confirmDeceased", { name: member.memberName });
     variant = "danger";
-    confirmLabel = "Mark Deceased";
+    confirmLabel = t("deceased");
     icon = UserX;
   }
 

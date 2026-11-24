@@ -7,7 +7,7 @@ import { Modal } from "@/components/ui/Modal";
 import { PageToast } from "@/components/ui/PageToast";
 import { Button } from "@/components/ui/Button";
 import { CheckboxField, SelectField, TextField } from "@/components/ui/Form";
-import { fetchApplOptions } from "@/features/master/appl-options";
+import { fetchApplOptionsBatch } from "@/features/master/appl-options";
 import type { ApplOption } from "@/features/master/appl-options";
 import { fetchAcctLedgerList } from "@/features/master/acct-ledger";
 import type { AcctLedger } from "@/features/master/acct-ledger/types/acct-ledger.types";
@@ -214,24 +214,19 @@ function LoanSchemeSetupFormBody({
     let cancelled = false;
     async function load() {
       try {
-        const [products, repays, interests, schedule, capital, overdue, assets, income] =
+        const [options, assets, income] =
           await Promise.all([
-            fetchApplOptions(LOAN_PRODUCT_TYPE_OPT_GRP_ID),
-            fetchApplOptions(LOAN_REPAY_TYPE_OPT_GRP_ID),
-            fetchApplOptions(LOAN_INTT_TYPE_OPT_GRP_ID),
-            fetchApplOptions(LOAN_REPAY_SCHEDULE_OPT_GRP_ID),
-            fetchApplOptions(LOAN_CAPITALISATION_ON_OPT_GRP_ID),
-            fetchApplOptions(LOAN_OVERDUE_ON_OPT_GRP_ID),
+            fetchApplOptionsBatch([LOAN_PRODUCT_TYPE_OPT_GRP_ID, LOAN_REPAY_TYPE_OPT_GRP_ID, LOAN_INTT_TYPE_OPT_GRP_ID, LOAN_REPAY_SCHEDULE_OPT_GRP_ID, LOAN_CAPITALISATION_ON_OPT_GRP_ID, LOAN_OVERDUE_ON_OPT_GRP_ID]),
             loadActiveLedgers("Assets"),
             loadActiveLedgers("Income"),
           ]);
         if (cancelled) return;
-        setProductTypes(products);
-        setRepayTypes(repays);
-        setInttTypes(interests);
-        setSchedules(schedule);
-        setCapitalisationOn(capital);
-        setOverdueOn(overdue);
+        setProductTypes(options[LOAN_PRODUCT_TYPE_OPT_GRP_ID] ?? []);
+        setRepayTypes(options[LOAN_REPAY_TYPE_OPT_GRP_ID] ?? []);
+        setInttTypes(options[LOAN_INTT_TYPE_OPT_GRP_ID] ?? []);
+        setSchedules(options[LOAN_REPAY_SCHEDULE_OPT_GRP_ID] ?? []);
+        setCapitalisationOn(options[LOAN_CAPITALISATION_ON_OPT_GRP_ID] ?? []);
+        setOverdueOn(options[LOAN_OVERDUE_ON_OPT_GRP_ID] ?? []);
         setAssetLedgers(assets);
         setIncomeLedgers(income);
       } catch {

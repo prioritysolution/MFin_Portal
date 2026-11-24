@@ -16,6 +16,7 @@ import {
   Plus,
 } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
+import { DataTableSkeleton } from "@/components/shared/skeletons/DataTableSkeleton";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -63,6 +64,7 @@ export function GroupManagementTable({
   onCreateNew,
 }: GroupManagementTableProps) {
   const tKyc = useTranslations("onboarding.groupKyc");
+  const t = useTranslations("onboarding.groupManagement");
   const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
 
   // Close popup menu when clicking outside
@@ -82,7 +84,7 @@ export function GroupManagementTable({
     () => [
       {
         id: "code",
-        header: "CODE",
+        header: t("code"),
         cell: (row) => (
           <div className="flex flex-col">
             <span className="inline-block w-fit rounded-full bg-blue-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-blue-700">
@@ -98,7 +100,7 @@ export function GroupManagementTable({
       },
       {
         id: "groupName",
-        header: "GROUP NAME",
+        header: t("groupName"),
         cell: (row) => (
           <button
             type="button"
@@ -111,7 +113,7 @@ export function GroupManagementTable({
       },
       {
         id: "type",
-        header: "TYPE",
+        header: t("type"),
         cell: (row) => {
           const isShg = row.groupTypeCd === 1;
           return (
@@ -129,7 +131,7 @@ export function GroupManagementTable({
       },
       {
         id: "branchCenter",
-        header: "BRANCH / CENTER",
+        header: t("branchCenter"),
         cell: (row) => (
           <div className="flex flex-col">
             <span className="text-xs font-medium text-slate-800">
@@ -143,7 +145,7 @@ export function GroupManagementTable({
       },
       {
         id: "members",
-        header: "MEMBERS",
+        header: t("members"),
         cell: (row) => {
           const active = row.activeMembers;
           const declared = row.memberNo ?? 0;
@@ -183,7 +185,7 @@ export function GroupManagementTable({
       },
       {
         id: "meeting",
-        header: "MEETING",
+        header: t("meeting"),
         cell: (row) => {
           const hasTime = row.meetingDayDesc || row.meetingTime;
           return (
@@ -204,14 +206,14 @@ export function GroupManagementTable({
       },
       {
         id: "fo",
-        header: "FIELD OFFICER",
+        header: t("fieldOfficer"),
         cell: (row) => (
           <span className="text-xs text-slate-700">{row.foName || "—"}</span>
         ),
       },
       {
         id: "status",
-        header: "STATUS",
+        header: t("status"),
         cell: (row) => {
           const tone =
             row.statusCd === 1
@@ -224,19 +226,34 @@ export function GroupManagementTable({
 
           return (
             <Badge tone={tone} caps>
-              {row.statusDesc}
+              {row.statusCd === 1 ? t("active") : row.statusCd === 2 ? t("inactive") : row.statusCd === 3 ? t("suspended") : row.statusCd === 4 ? t("closed") : row.statusDesc}
             </Badge>
           );
         },
       },
     ],
-    [onView],
+    [onView, t],
   );
+
+  if (loading && items.length === 0) {
+    return (
+      <section className="min-w-0 rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5" aria-busy="true">
+        <div className="mb-4 flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-slate-900">{t("directory")}</h2>
+            <p className="mt-1 text-sm text-muted">{t("directoryDescription")}</p>
+          </div>
+          {headerActions ? <div className="flex shrink-0 justify-end">{headerActions}</div> : null}
+        </div>
+        <DataTableSkeleton bare columns={columns.length + 1} />
+      </section>
+    );
+  }
 
   return (
     <DataTable<Group>
-      title="Group Directory"
-      description="Operational customer groups with branch, center, member and meeting details"
+      title={t("directory")}
+      description={t("directoryDescription")}
       actions={headerActions}
       data={items}
       columns={columns}
@@ -245,16 +262,16 @@ export function GroupManagementTable({
       error={error && !items.length}
       errorMessage={errorMessage}
       onRetry={onRetry}
-      emptyTitle={hasFiltersApplied ? "No groups found" : "No groups yet"}
+      emptyTitle={hasFiltersApplied ? t("noGroupsFound") : t("noGroupsYet")}
       emptyMessage={
         hasFiltersApplied
-          ? "No groups match the current filters. Try adjusting your search criteria or reset filters."
-          : "Create your first group to get started."
+          ? t("noGroupsFiltered")
+          : t("createFirstGroup")
       }
       minWidth="980px"
       minHeight="480px"
-      className="min-h-[480px] flex flex-col justify-between"
-      caption="Group directory table"
+      className="min-w-0 min-h-[480px] flex flex-col !justify-start"
+      caption={t("directory")}
       emptyAction={
         hasFiltersApplied && onResetFilters ? (
           <Button
@@ -263,7 +280,7 @@ export function GroupManagementTable({
             size="sm"
             onClick={onResetFilters}
           >
-            Reset filters
+            {t("resetFilters")}
           </Button>
         ) : onCreateNew ? (
           <Button
@@ -272,12 +289,12 @@ export function GroupManagementTable({
             icon={Plus}
             onClick={onCreateNew}
           >
-            + New Group
+            {t("createGroup")}
           </Button>
         ) : undefined
       }
       rowActions={{
-        header: "ACTIONS",
+        header: t("actions"),
         render: (row) => {
           const isMenuOpen = activeMenuId === row.groupId;
           const isClosed = row.statusCd === 4;
@@ -290,7 +307,7 @@ export function GroupManagementTable({
                 size="sm"
                 variant="ghost"
                 icon={Eye}
-                tooltip="View"
+                tooltip={t("view")}
                 onClick={() => onView(row)}
               />
 
@@ -301,7 +318,7 @@ export function GroupManagementTable({
                   size="sm"
                   variant="secondary"
                   icon={Pencil}
-                  tooltip="Edit"
+                  tooltip={t("edit")}
                   onClick={() => onEdit(row)}
                 />
               ) : null}
@@ -322,7 +339,7 @@ export function GroupManagementTable({
                 size="sm"
                 variant={row.statusCd === 1 ? "warning" : "success"}
                 icon={row.statusCd === 1 ? Ban : CircleCheck}
-                tooltip={row.statusCd === 1 ? "Deactivate" : "Activate"}
+                tooltip={row.statusCd === 1 ? t("deactivate") : t("activate")}
                 onClick={() =>
                   onRequestStatusChange(row, row.statusCd === 1 ? 2 : 1)
                 }
@@ -336,8 +353,8 @@ export function GroupManagementTable({
                     size="sm"
                     variant="ghost"
                     icon={MoreVertical}
-                    tooltip="More actions"
-                    aria-label="More actions"
+                    tooltip={t("moreActions")}
+                    aria-label={t("moreActions")}
                     onClick={() =>
                       setActiveMenuId(isMenuOpen ? null : row.groupId)
                     }
@@ -356,20 +373,20 @@ export function GroupManagementTable({
                           }}
                         >
                           <ShieldAlert className="h-3.5 w-3.5" />
-                          Suspend
+                          {t("suspend")}
                         </button>
                       ) : null}
 
                       {/* Close */}
                       {row.activeMembers > 0 ? (
-                        <Tooltip label="Remove all members first" side="top">
+                        <Tooltip label={t("removeMembersFirst")} side="top">
                           <button
                             type="button"
                             disabled
                             className="flex w-full cursor-not-allowed items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-300 opacity-60"
                           >
                             <XCircle className="h-3.5 w-3.5" />
-                            Close
+                            {t("close")}
                           </button>
                         </Tooltip>
                       ) : (
@@ -382,7 +399,7 @@ export function GroupManagementTable({
                           }}
                         >
                           <XCircle className="h-3.5 w-3.5" />
-                          Close
+                          {t("close")}
                         </button>
                       )}
                     </div>

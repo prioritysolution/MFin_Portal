@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { confirmedTermSchema } from "../term-quote";
 import type {
   depositOpeningTransactionDtoSchema,
   depositProductSchemeDtoSchema,
@@ -104,6 +105,8 @@ export function mapDepositAccountDto(dto: DepositAccountDto): DepositAccount {
     sbId: dto.sb?.sb_id ?? null,
     td: dto.td
       ? {
+          slabId: dto.td.slab_id ?? null,
+          confirmedTerms: (() => { const parsed = confirmedTermSchema.safeParse(dto.td?.confirmed_terms); return parsed.success ? parsed.data : null; })(),
           startDate: dto.td.start_date ?? null,
           accountNo: dto.td.account_no ?? null,
           refAcNo: dto.td.ref_ac_no?.trim() || null,
@@ -177,6 +180,9 @@ export function mapDepositAccountCreateToDto(
   if (input.holderName) payload.holder_name = input.holderName;
   if (input.foId != null) payload.fo_id = input.foId;
   if (input.branchId != null) payload.branch_id = input.branchId;
+  if (input.signatories?.length) {
+    payload.signatories = input.signatories.map(({ custId }) => ({ cust_id: custId }));
+  }
   if (input.sb) {
     const sb = mapSbToDto(input.sb);
     if (Object.keys(sb).length > 0) payload.sb = sb;
@@ -244,6 +250,13 @@ function mapTdToDto(input: NonNullable<DepositAccountCreateInput["td"]>) {
   if (input.instNo != null) row.inst_no = input.instNo;
   if (input.matuInsCd != null) row.matu_ins_cd = input.matuInsCd;
   if (input.sbCreditAcId != null) row.sbcredit_ac_id = input.sbCreditAcId;
+  if (input.slabId != null) row.slab_id = input.slabId;
+  if (input.quoteToken) row.quote_token = input.quoteToken;
+  if (input.collectDeposit) {
+    row.collect_deposit = true;
+    if (input.paymentModeCd != null) row.payment_mode_cd = input.paymentModeCd;
+    if (input.remarks) row.remarks = input.remarks;
+  }
   return row;
 }
 

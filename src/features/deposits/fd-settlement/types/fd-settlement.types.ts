@@ -34,6 +34,7 @@ export type SettlementQuote = {
   tds: number;
   otherDeductions: number;
   netPayable: number;
+  chargeContext?: { slabId: number | null; bandId: number | null; revision: number | null; chargeId: number | null; penaltyRate: number | null } | null;
 };
 
 export type MisDetails = {

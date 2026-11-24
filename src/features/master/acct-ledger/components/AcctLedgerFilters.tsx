@@ -17,6 +17,7 @@ export type AcctLedgerFilterValues = {
 export type AcctLedgerMainHeadOption = {
   value: string;
   label: string;
+  disabled?: boolean;
 };
 
 type AcctLedgerFiltersProps = {
@@ -107,7 +108,7 @@ export function AcctLedgerFilters({
             value={values.ledgerType}
             disabled={ledgerTypesError}
             placeholder={tCategory("filters.categoryTypeAll")}
-            options={[{ value: "", label: tCategory("filters.categoryTypeAll") }, ...ledgerTypes]}
+            options={[{ value: "", label: tCategory("filters.categoryTypeAll") }, ...ledgerTypes.map(({ value, label }) => ({ value, label }))]}
             onChange={(ledgerType) => onChange({ ...values, ledgerType })}
           />
         </div>

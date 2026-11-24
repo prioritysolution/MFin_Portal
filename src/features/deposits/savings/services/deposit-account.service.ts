@@ -5,8 +5,9 @@ import { endpoints } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
 import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
 import { legacyRecordId, sameRecordCode, type RecordRef } from "@/lib/navigation/record-code";
-import { SAVINGS_DEPOSIT_TYPE } from "../deposit-account.constants";
+import { OP_MODE_SINGLE, SAVINGS_DEPOSIT_TYPE } from "../deposit-account.constants";
 import { depositAccountCode } from "../deposit-account.rules";
+import { signatoryLimit, signatoryPickerMode } from "../signatory-draft";
 import {
   mapCustomerRow,
   mapDepositAccountCloseToDto,
@@ -71,9 +72,27 @@ import type {
   PaginationMetaDto,
 } from "../types/deposit-account.types";
 import type { LaravelResponse } from "@/types/api";
+import { termQuoteRequestSchema, termQuoteSchema, type TermQuote } from "../term-quote";
 
 const DEFAULT_PER_PAGE = 50;
 const MAX_PER_PAGE = 200;
+
+export async function calculateTermDeposit(input: unknown): Promise<TermQuote> {
+  const validated = termQuoteRequestSchema.safeParse(input);
+  if (!validated.success) throw validationError(validated.error);
+  return withUnauthorizedClear(async () => {
+    const token = await requireAccessToken();
+    const result = await api.post<unknown>(endpoints.depositAccount.calculate, validated.data, { accessToken: token, expectEnvelope: true });
+    const parsed = termQuoteSchema.safeParse(result);
+    if (!parsed.success) throw new ApiError({ message: "Term deposit calculation returned an unexpected response", status: 502, code: "SERVER" });
+    const q = parsed.data;
+    const v = validated.data;
+    if (q.scheme_id !== v.scheme_id || q.prod_type_cd !== v.prod_type_cd || q.slab_id !== v.slab_id || q.start_date !== v.start_date || q.tenure !== v.tenure || q.term_cd !== v.term_cd || Number(q.inst_amount) !== Number(v.inst_amount) || q.matu_ins_cd !== v.matu_ins_cd || q.tds_deduct !== v.tds_deduct || (v.inst_no != null && q.inst_no !== v.inst_no)) {
+      throw new ApiError({ message: "Term deposit calculation does not match the requested inputs", status: 502, code: "SERVER" });
+    }
+    return q;
+  });
+}
 
 function clampPerPage(value: number | undefined): number {
   const raw = value ?? DEFAULT_PER_PAGE;
@@ -365,6 +384,9 @@ export async function createDepositAccount(
 ): Promise<DepositAccountSaveResult> {
   const validated = depositAccountCreateSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
+  if (validated.data.td && (!validated.data.td.slabId || !validated.data.td.quoteToken)) {
+    throw new ApiError({ message: "A current term deposit quote and slab are required", status: 422, code: "VALIDATION" });
+  }
 
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -546,6 +568,27 @@ export async function addDepositSignatories(input: unknown): Promise<void> {
   if (!validated.success) throw validationError(validated.error);
   await withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
+    const account = await viewDepositAccount(validated.data.accountId);
+    const mode = signatoryPickerMode(account.custTypeCd, account.opModeCd);
+    const holderIds = new Set([account.custIdPrimary, account.custIdJoint1, account.custIdJoint2].filter((id): id is number => id != null && id > 0));
+    if (account.opModeCd === OP_MODE_SINGLE || mode === "holders") {
+      const existing = await api.get<LaravelResponse<unknown[]>>(endpoints.depositAccount.signatoryList, {
+        accessToken: token, expectEnvelope: false,
+        searchParams: { account_id: validated.data.accountId, is_active: 1, per_page: MAX_PER_PAGE },
+      });
+      assertSuccess(existing, "Failed to check existing signatories");
+      if (!Array.isArray(existing.data)) throw new ApiError({ message: "Unable to check signatories", status: 502, code: "SERVER" });
+      const max = signatoryLimit(account.opModeCd, mode === "holders" ? holderIds.size : undefined);
+      const existingIds = existing.data.map((row) => {
+        const parsed = depositSignatoryDtoSchema.safeParse(row);
+        if (!parsed.success) throw new ApiError({ message: "Unable to check signatories", status: 502, code: "SERVER" });
+        return parsed.data.cust_id;
+      });
+      const allIds = [...existingIds, ...validated.data.signatories.map((item) => item.custId)];
+      if (allIds.length > max || new Set(allIds).size !== allIds.length || (mode === "holders" && allIds.some((id) => !holderIds.has(id)))) {
+        throw new ApiError({ message: "Signatories must be within the permitted limit and belong to the selected account holders", status: 422, code: "VALIDATION" });
+      }
+    }
     await api.post(
       endpoints.depositAccount.signatoryAdd,
       mapDepositSignatoryAddToDto(validated.data),
@@ -820,6 +863,9 @@ function mapPayoutItems(value: unknown): TermPayoutItem[] {
         payoutId: asNumber(item.payout_id),
         dueDate: String(item.due_date ?? ""),
         dueAmount: asNumber(item.due_amount),
+        interestAmount: typeof item.interest_amount === "string" ? item.interest_amount : null,
+        isPayable: item.is_payable === true || item.is_payable === 1,
+        confirmedTerms: (() => { const result = termQuoteSchema.omit({ quote_token: true, payouts: true }).partial().safeParse(item.confirmed_terms); return result.success ? result.data : null; })(),
         paidDate: item.paid_date != null ? String(item.paid_date) : null,
         statusCd: asNumber(item.status_cd, 3),
         statusDesc: String(item.status_desc ?? ""),

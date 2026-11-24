@@ -40,6 +40,9 @@ type SelectProps = {
   portalContainerRef?: RefObject<HTMLElement | null>;
   /** Minimum dropdown width in pixels when the trigger is compact. */
   menuMinWidth?: number;
+  /** Delegate search and pagination to a remote data source. */
+  onSearchChange?: (query: string) => void;
+  onReachEnd?: () => void;
   /** Accessible name when used without a wrapping label. */
   "aria-label"?: string;
   "aria-invalid"?: boolean;
@@ -65,6 +68,8 @@ export function Select({
   id,
   portalContainerRef,
   menuMinWidth,
+  onSearchChange,
+  onReachEnd,
   ...aria
 }: SelectProps) {
   const t = useTranslations("ui");
@@ -87,11 +92,13 @@ export function Select({
   const selected = options.find((option) => option.value === value);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return options;
+    if (!q || onSearchChange) return options;
     return options.filter((option) =>
       option.label.toLowerCase().includes(q),
     );
-  }, [options, query]);
+  }, [options, query, onSearchChange]);
+
+  useEffect(() => { onSearchChange?.(query); }, [query, onSearchChange]);
 
   useEffect(() => {
     if (!open) return;
@@ -285,6 +292,7 @@ export function Select({
           role="listbox"
           tabIndex={-1}
           onKeyDown={onListKeyDown}
+          onScroll={(event) => { const element = event.currentTarget; if (element.scrollHeight - element.scrollTop - element.clientHeight < 40) onReachEnd?.(); }}
           style={menuStyle}
           className="overflow-y-auto rounded-[var(--radius-control)] border border-border bg-surface shadow-[var(--shadow-card)]"
         >

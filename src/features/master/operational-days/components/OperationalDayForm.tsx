@@ -314,7 +314,7 @@ function OperationalDayFormBody({
       />
 
       {(
-        <fieldset className="space-y-2">
+        <fieldset className="space-y-2" data-field-error={fieldErrors.dayOfWeek ? "true" : undefined}>
           <legend className="text-sm font-medium text-slate-600">{t("fields.dayOfWeek")} <span className="text-rose-500">*</span></legend>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {dayOptions.map((option) => {

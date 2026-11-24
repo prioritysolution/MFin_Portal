@@ -1,5 +1,6 @@
 export {
   fetchApplOptions,
+  fetchApplOptionsBatch,
   isApplOptionsClientError,
   type ApplOptionsClientError,
 } from "./services/appl-options-client";

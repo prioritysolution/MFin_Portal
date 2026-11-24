@@ -11,6 +11,7 @@ import {
   Search,
 } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
+import { DatePicker } from "@/components/ui/DatePicker";
 import type { DataTableColumn } from "@/components/shared/DataTable";
 
 function formatInr(value: number) {
@@ -445,22 +446,20 @@ export function GlStatementPanel() {
             <span className="mb-1.5 block text-xs font-semibold text-slate-600">
               From
             </span>
-            <input autoComplete="off"
-              type="date"
+            <DatePicker
               value={fromDate}
-              onChange={(event) => setFromDate(event.target.value)}
-              className="w-full rounded-xl border border-border bg-surface-muted px-3 py-2.5 text-sm outline-none focus:border-blue-400 focus:bg-white"
+              onChange={setFromDate}
+              aria-label="From"
             />
           </label>
           <label className="block">
             <span className="mb-1.5 block text-xs font-semibold text-slate-600">
               To
             </span>
-            <input autoComplete="off"
-              type="date"
+            <DatePicker
               value={toDate}
-              onChange={(event) => setToDate(event.target.value)}
-              className="w-full rounded-xl border border-border bg-surface-muted px-3 py-2.5 text-sm outline-none focus:border-blue-400 focus:bg-white"
+              onChange={setToDate}
+              aria-label="To"
             />
           </label>
         </div>

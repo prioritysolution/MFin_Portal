@@ -24,6 +24,9 @@ export type ChargeRow = {
   lastChargedDate: string;
   chargedThisPeriod: boolean;
   calculatedAmount: number;
+  bandId: number | null;
+  bandRevision: number | null;
+  quoteToken: string | null;
 };
 
 export type ChargeCalcQuery = {
@@ -46,6 +49,7 @@ export type ChargePostRow = {
   chargeId: number;
   calculatedAmount: number;
   chargeAmount: number;
+  quoteToken?: string;
 };
 
 export type ChargePostInput = {

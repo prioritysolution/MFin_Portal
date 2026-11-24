@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Plus } from "lucide-react";
+import { Banknote, FileText, Plus } from "lucide-react";
 import { ModulePageShell } from "@/components/shared/ModulePageShell";
+import { SectionTabs } from "@/components/shared/SectionTabs";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
@@ -17,6 +18,7 @@ import {
 } from "./DepositInterestFilters";
 import { DepositInterestTable } from "./DepositInterestTable";
 import { DepositInterestForm } from "./DepositInterestForm";
+import { DepositChargeBandsView } from "./DepositChargeBandsView";
 import {
   fetchDepositSchemeSlabs,
   fetchTermDepositSchemeOptions,
@@ -51,13 +53,43 @@ function filtersEqual(
   );
 }
 
-export function DepositInterestView() {
+type InterestTab = "slabs" | "charges";
+
+export function DepositInterestView({ initialTab = "slabs" }: { initialTab?: string }) {
+  const t = useTranslations("master.depositInterest");
+  const tCharges = useTranslations("master.depositSchemes.chargeBands");
+  const pageMeta = useMemo(() => masterModulePages.depositInterest.toJSON(), []);
+  const [activeTab, setActiveTab] = useState<InterestTab>(initialTab === "charges" ? "charges" : "slabs");
+  const tabs = useMemo(() => [
+    { id: "slabs" as const, title: t("slabsTab"), description: t("slabsTabHint"), icon: FileText },
+    { id: "charges" as const, title: tCharges("tab"), description: tCharges("tabHint"), icon: Banknote },
+  ], [t, tCharges]);
+
+  useEffect(() => {
+    function onPopState() {
+      setActiveTab(new URLSearchParams(window.location.search).get("tab") === "charges" ? "charges" : "slabs");
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  function selectTab(tab: InterestTab) {
+    setActiveTab(tab);
+    const url = new URL(window.location.href);
+    if (tab === "slabs") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", tab);
+    window.history.replaceState(null, "", url.toString());
+  }
+
+  return <ModulePageShell page={pageMeta}>
+    <SectionTabs tabs={tabs} activeId={activeTab} onChange={selectTab} label={t("title")} />
+    {activeTab === "slabs" ? <DepositInterestSlabSection /> : <DepositChargeBandsView onOpenSlabs={() => selectTab("slabs")} />}
+  </ModulePageShell>;
+}
+
+function DepositInterestSlabSection() {
   const t = useTranslations("master.depositInterest");
   const tErrors = useTranslations("errors");
-  const pageMeta = useMemo(
-    () => masterModulePages.depositInterest.toJSON(),
-    [],
-  );
 
   const [filters, setFilters] =
     useState<DepositInterestFilterValues>(DEFAULT_FILTERS);
@@ -212,7 +244,7 @@ export function DepositInterestView() {
   }
 
   return (
-    <ModulePageShell page={pageMeta}>
+    <>
       <PageToast message={successMessage} />
       <PageToast message={actionError} tone="error" />
 
@@ -282,6 +314,6 @@ export function DepositInterestView() {
         }
         itemType={t("confirmItemType", { fallback: "Interest Slab" })}
       />
-    </ModulePageShell>
+    </>
   );
 }

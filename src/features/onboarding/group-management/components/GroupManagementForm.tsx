@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import {
   Building2,
   Clock,
@@ -31,6 +32,8 @@ import type { Center } from "@/features/master/center/types/center.types";
 import type { State } from "@/features/master/organization/types/organization.types";
 import type { Staff } from "@/features/master/staff/types/staff.types";
 import type { ApplOption } from "@/features/master/appl-options/types/appl-options.types";
+import { fetchCenterList } from "@/features/master/center/services/center-client";
+import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 
 export type GroupFormState = {
   groupName: string;
@@ -111,8 +114,6 @@ export type GroupManagementFormProps = {
   editing: Group | null;
   saving: boolean;
   branches: Branch[];
-  centers: Center[];
-  staff: Staff[];
   states: State[];
   typeOptions: ApplOption[];
   genderOptions: ApplOption[];
@@ -123,7 +124,6 @@ export type GroupManagementFormProps = {
   serverFieldErrors?: Partial<Record<keyof GroupFormState, string>>;
   onClose: () => void;
   onSubmit: (input: GroupSaveInput) => void;
-  onBranchChange?: (branchId: number | null) => void;
 };
 
 export function GroupManagementForm({
@@ -131,8 +131,6 @@ export function GroupManagementForm({
   editing,
   saving,
   branches,
-  centers,
-  staff,
   states,
   typeOptions,
   genderOptions,
@@ -143,8 +141,8 @@ export function GroupManagementForm({
   serverFieldErrors = {},
   onClose,
   onSubmit,
-  onBranchChange,
 }: GroupManagementFormProps) {
+  const t = useTranslations("onboarding.groupManagement");
   const [form, setForm] = useState<GroupFormState>(() => {
     if (editing) {
       return {
@@ -266,6 +264,32 @@ export function GroupManagementForm({
     }
   }, [serverFieldErrors]);
 
+  const [formCenters, setFormCenters] = useState<Center[]>([]);
+  const [formStaff, setFormStaff] = useState<Staff[]>([]);
+  const [lookupBranch, setLookupBranch] = useState("");
+  const [lookupStatus, setLookupStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [lookupReload, setLookupReload] = useState(0);
+
+  useEffect(() => {
+    const branchId = Number(form.branchId);
+    if (!open || !branchId) { setFormCenters([]); setFormStaff([]); setLookupBranch(""); setLookupStatus("idle"); return; }
+    let cancelled = false;
+    setFormCenters([]); setFormStaff([]); setLookupBranch(form.branchId); setLookupStatus("loading");
+    async function load() {
+      try {
+        const [centerResult, staffResult] = await Promise.all([
+          fetchCenterList({ page: 1, perPage: 200, branchId, isActive: 1 }),
+          fetchStaffList({ page: 1, perPage: 200, branchId, status: 1 }),
+        ]);
+        if (!cancelled) { setFormCenters(centerResult.items); setFormStaff(staffResult.items); setLookupStatus("ready"); }
+      } catch {
+        if (!cancelled) setLookupStatus("error");
+      }
+    }
+    void load();
+    return () => { cancelled = true; };
+  }, [open, form.branchId, lookupReload]);
+
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const branchOptions: SelectOption[] = useMemo(
@@ -279,20 +303,20 @@ export function GroupManagementForm({
 
   const centerOptions: SelectOption[] = useMemo(
     () =>
-      centers.map((c) => ({
+      [...(editing && String(editing.branchId) === form.branchId && editing.centerId && !formCenters.some((c) => c.centerId === editing.centerId) ? [{ value: String(editing.centerId), label: editing.centerName || `#${editing.centerId}` }] : []), ...formCenters.map((c) => ({
         value: String(c.centerId),
         label: c.centerName,
-      })),
-    [centers],
+      }))],
+    [formCenters, editing, form.branchId],
   );
 
   const staffOptions: SelectOption[] = useMemo(
     () =>
-      staff.map((s) => ({
+      [...(editing && String(editing.branchId) === form.branchId && editing.foId && !formStaff.some((s) => s.staffId === editing.foId) ? [{ value: String(editing.foId), label: editing.foName || `#${editing.foId}` }] : []), ...formStaff.map((s) => ({
         value: String(s.staffId),
         label: `${s.fullName} (${s.employeeCode})`,
-      })),
-    [staff],
+      }))],
+    [formStaff, editing, form.branchId],
   );
 
   const stateOptions: SelectOption[] = useMemo(
@@ -351,7 +375,6 @@ export function GroupManagementForm({
     updateField("branchId", newBranchId);
     updateField("centerId", "");
     updateField("foId", "");
-    onBranchChange?.(newBranchId ? Number(newBranchId) : null);
   }
 
   function validate(): boolean {
@@ -530,16 +553,16 @@ export function GroupManagementForm({
       <Modal
         open={open}
         onClose={onClose}
-        title={editing ? "Edit Group" : "New Group"}
+        title={editing ? t("editGroup") : t("createGroup")}
         size="xl"
         className="max-h-[calc(100dvh-2rem)]"
         footer={
-          <div className="flex w-full items-center justify-between">
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-muted">
               {editing ? (
                 <span>Editing Group Code: {editing.groupCode}</span>
               ) : (
-                <span>Fields marked with * are required.</span>
+                <span>{t("requiredFields")}</span>
               )}
             </div>
             <div className="flex items-center gap-2">
@@ -548,10 +571,10 @@ export function GroupManagementForm({
                 onClick={onClose}
                 disabled={saving}
               >
-                Cancel
+                {t("cancel")}
               </Button>
               <Button icon={Save} loading={saving} onClick={handleSubmit}>
-                Save Group
+                {t("saveGroup")}
               </Button>
             </div>
           </div>
@@ -563,14 +586,14 @@ export function GroupManagementForm({
             <div className="mb-4 flex items-center gap-2 border-b border-border/70 pb-2">
               <Building2 className="h-4 w-4 text-brand" />
               <h3 className="text-sm font-bold text-slate-900">
-                1. Basic Details
+                1. {t("basicDetails")}
               </h3>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {/* Group Name */}
               <TextField
-                label="Group Name"
+                label={t("groupName")}
                 required
                 maxLength={250}
                 placeholder="e.g. Maa Durga SHG"
@@ -581,7 +604,7 @@ export function GroupManagementForm({
 
               {/* Group Type (Segmented control) */}
               <FormField
-                label="Group Type"
+                label={t("groupType")}
                 required
                 error={fieldErrors.groupTypeCd}
               >
@@ -622,7 +645,7 @@ export function GroupManagementForm({
                   side="top"
                 >
                   <SelectField
-                    label="Branch"
+                    label={t("branch")}
                     required
                     options={branchOptions}
                     value={form.branchId}
@@ -633,7 +656,7 @@ export function GroupManagementForm({
                 </Tooltip>
               ) : (
                 <SelectField
-                  label="Branch"
+                  label={t("branch")}
                   required
                   options={branchOptions}
                   value={form.branchId}
@@ -645,18 +668,18 @@ export function GroupManagementForm({
 
               {/* Center */}
               <SelectField
-                label="Center / Kendra"
+                label={t("center")}
                 options={centerOptions}
                 value={form.centerId}
                 onChange={(val) => updateField("centerId", val)}
-                disabled={!form.branchId}
+                disabled={!form.branchId || lookupBranch !== form.branchId || lookupStatus !== "ready"}
                 error={fieldErrors.centerId}
-                placeholder="Select center (optional)"
+                placeholder={lookupStatus === "loading" ? "Loading centers..." : "Select center (optional)"}
               />
 
               {/* Formation Date */}
               <DateField
-                label="Formation Date"
+                label={t("formationDate")}
                 value={form.formationDate}
                 max={today}
                 onChange={(val) => updateField("formationDate", val)}
@@ -665,7 +688,7 @@ export function GroupManagementForm({
 
               {/* No. of Members */}
               <TextField
-                label="No. of Members"
+                label={t("memberCount")}
                 type="number"
                 min={editing ? Math.max(4, editing.activeMembers) : 4}
                 max={10}
@@ -680,7 +703,7 @@ export function GroupManagementForm({
 
               {/* Group Gender */}
               <SelectField
-                label="Group Gender"
+                label={t("gender")}
                 options={groupGenderOptions}
                 value={form.groupGenderCd}
                 onChange={(val) => updateField("groupGenderCd", val)}
@@ -690,7 +713,7 @@ export function GroupManagementForm({
 
               {/* Ref Code */}
               <TextField
-                label="Reference Code"
+                label={t("referenceCode")}
                 maxLength={25}
                 placeholder="e.g. NB-001"
                 value={form.refCode}
@@ -701,7 +724,7 @@ export function GroupManagementForm({
 
               {/* Registration No */}
               <TextField
-                label="Registration No."
+                label={t("registrationNo")}
                 maxLength={50}
                 placeholder="e.g. REG/2026/1"
                 value={form.registrationNo}
@@ -711,7 +734,7 @@ export function GroupManagementForm({
 
               {/* Registration Date */}
               <DateField
-                label="Registration Date"
+                label={t("registrationDate")}
                 value={form.registrationDate}
                 min={form.formationDate || undefined}
                 max={today}
@@ -721,14 +744,15 @@ export function GroupManagementForm({
 
               {/* Field Officer */}
               <SelectField
-                label="Field Officer"
+                label={t("fieldOfficer")}
                 options={staffOptions}
                 value={form.foId}
                 onChange={(val) => updateField("foId", val)}
-                disabled={!form.branchId}
-                placeholder="Select field officer"
+                disabled={!form.branchId || lookupBranch !== form.branchId || lookupStatus !== "ready"}
+                placeholder={lookupStatus === "loading" ? "Loading field officers..." : "Select field officer"}
               />
             </div>
+            {lookupStatus === "error" && <p role="alert" className="mt-3 text-sm text-rose-600">Could not load centers and field officers. <button type="button" className="underline" onClick={() => setLookupReload((value) => value + 1)}>Retry</button></p>}
           </section>
 
           {/* Section 2: Meeting Details */}
@@ -736,13 +760,13 @@ export function GroupManagementForm({
             <div className="mb-4 flex items-center gap-2 border-b border-border/70 pb-2">
               <Clock className="h-4 w-4 text-brand" />
               <h3 className="text-sm font-bold text-slate-900">
-                2. Meeting Details
+                2. {t("meetingDetails")}
               </h3>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <SelectField
-                label="Meeting Frequency"
+                label={t("meetingFrequency")}
                 options={frequencySelectOptions}
                 value={form.meetingFrequencyCd}
                 searchable={false}
@@ -754,7 +778,7 @@ export function GroupManagementForm({
               />
 
               <SelectField
-                label="Meeting Day"
+                label={t("meetingDay")}
                 options={daySelectOptions}
                 value={form.meetingDayCd}
                 disabled={!form.meetingFrequencyCd}
@@ -763,7 +787,7 @@ export function GroupManagementForm({
                 onChange={(val) => updateField("meetingDayCd", val)}
               />
 
-              <FormField label="Meeting Time" error={fieldErrors.meetingTime}>
+              <FormField label={t("meetingTime")} error={fieldErrors.meetingTime}>
                 <TimePicker
                   value={form.meetingTime}
                   onChange={(val) => updateField("meetingTime", val)}
@@ -778,13 +802,13 @@ export function GroupManagementForm({
             <div className="mb-4 flex items-center gap-2 border-b border-border/70 pb-2">
               <MapPin className="h-4 w-4 text-brand" />
               <h3 className="text-sm font-bold text-slate-900">
-                3. Address Details
+                3. {t("addressDetails")}
               </h3>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <TextField
-                label="Village"
+                label={t("village")}
                 maxLength={100}
                 placeholder="Enter village"
                 value={form.villageName}
@@ -792,7 +816,7 @@ export function GroupManagementForm({
               />
 
               <TextField
-                label="Gram Panchayat (GP)"
+                label={t("gramPanchayat")}
                 maxLength={100}
                 placeholder="Enter GP"
                 value={form.gpName}
@@ -800,7 +824,7 @@ export function GroupManagementForm({
               />
 
               <TextField
-                label="Block"
+                label={t("block")}
                 maxLength={100}
                 placeholder="Enter block"
                 value={form.blockName}
@@ -808,7 +832,7 @@ export function GroupManagementForm({
               />
 
               <TextField
-                label="District"
+                label={t("district")}
                 maxLength={100}
                 placeholder="Enter district"
                 value={form.districtName}
@@ -816,7 +840,7 @@ export function GroupManagementForm({
               />
 
               <SelectField
-                label="State"
+                label={t("state")}
                 options={stateOptions}
                 value={form.stateCd}
                 placeholder="Select state"
@@ -824,7 +848,7 @@ export function GroupManagementForm({
               />
 
               <TextField
-                label="PIN Code"
+                label={t("pinCode")}
                 restrict="digits"
                 maxLength={6}
                 placeholder="e.g. 700091"
@@ -840,13 +864,13 @@ export function GroupManagementForm({
             <div className="mb-4 flex items-center gap-2 border-b border-border/70 pb-2">
               <CreditCard className="h-4 w-4 text-brand" />
               <h3 className="text-sm font-bold text-slate-900">
-                4. Bank Details
+                4. {t("bankDetails")}
               </h3>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <TextField
-                label="Bank Name"
+                label={t("bankName")}
                 maxLength={150}
                 placeholder="e.g. State Bank of India"
                 value={form.bankName}
@@ -854,7 +878,7 @@ export function GroupManagementForm({
               />
 
               <TextField
-                label="Bank Branch"
+                label={t("bankBranch")}
                 maxLength={150}
                 placeholder="e.g. Salt Lake Branch"
                 value={form.bankBranch}
@@ -862,7 +886,7 @@ export function GroupManagementForm({
               />
 
               <TextField
-                label="Account Number"
+                label={t("accountNumber")}
                 restrict="digits"
                 maxLength={20}
                 placeholder="6–20 digits"
@@ -872,7 +896,7 @@ export function GroupManagementForm({
               />
 
               <TextField
-                label="IFSC Code"
+                label={t("ifsc")}
                 restrict="code"
                 maxLength={11}
                 placeholder="e.g. SBIN0001234"
@@ -890,7 +914,7 @@ export function GroupManagementForm({
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4 text-brand" />
                   <h3 className="text-sm font-bold text-slate-900">
-                    5. Office Bearers
+                    5. {t("officeBearers")}
                   </h3>
                 </div>
                 <Link
@@ -911,7 +935,7 @@ export function GroupManagementForm({
 
               <div className="grid gap-4 sm:grid-cols-3">
                 <TextField
-                  label="President Member ID"
+                  label={t("presidentId")}
                   restrict="digits"
                   placeholder="Enter member ID (e.g. 9001)"
                   value={form.presidentMemberId}
@@ -921,7 +945,7 @@ export function GroupManagementForm({
                 />
 
                 <TextField
-                  label="Secretary Member ID"
+                  label={t("secretaryId")}
                   restrict="digits"
                   placeholder="Enter member ID (e.g. 9002)"
                   value={form.secretaryMemberId}
@@ -931,7 +955,7 @@ export function GroupManagementForm({
                 />
 
                 <TextField
-                  label="Treasurer Member ID"
+                  label={t("treasurerId")}
                   restrict="digits"
                   placeholder="Enter member ID (e.g. 9003)"
                   value={form.treasurerMemberId}
@@ -946,7 +970,7 @@ export function GroupManagementForm({
               <div className="flex items-center gap-2 border-b border-border/70 pb-2">
                 <Users className="h-4 w-4 text-brand" />
                 <h3 className="text-sm font-bold text-slate-900">
-                  5. Office Bearers
+                  5. {t("officeBearers")}
                 </h3>
               </div>
               <div className="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-3.5">
@@ -962,13 +986,13 @@ export function GroupManagementForm({
             <div className="mb-4 flex items-center gap-2 border-b border-border/70 pb-2">
               <FileText className="h-4 w-4 text-brand" />
               <h3 className="text-sm font-bold text-slate-900">
-                {editing ? "6." : "5."} Other Details & Settings
+                {editing ? "6." : "5."} {t("otherDetails")}
               </h3>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <TextField
-                label="Monthly Savings Amount (₹)"
+                label={t("savings")}
                 restrict="decimal"
                 placeholder="0.00"
                 value={form.savingsAmount}
@@ -977,7 +1001,7 @@ export function GroupManagementForm({
               />
 
               <TextField
-                label="Grade"
+                label={t("grade")}
                 maxLength={10}
                 placeholder="e.g. A"
                 value={form.grade}
@@ -986,7 +1010,7 @@ export function GroupManagementForm({
               />
 
               <DateField
-                label="Grade Date"
+                label={t("gradeDate")}
                 value={form.gradeDate}
                 max={today}
                 onChange={(val) => updateField("gradeDate", val)}
@@ -994,7 +1018,7 @@ export function GroupManagementForm({
               />
 
               <TextField
-                label="Admission Fees (₹)"
+                label={t("admissionFees")}
                 restrict="decimal"
                 placeholder="0.00"
                 value={form.admFees}
@@ -1004,7 +1028,7 @@ export function GroupManagementForm({
 
               <div className="col-span-full">
                 <TextAreaField
-                  label="Remarks"
+                  label={t("remarks")}
                   maxLength={100}
                   placeholder="Additional notes (max 100 characters)"
                   value={form.remarks}
@@ -1016,7 +1040,7 @@ export function GroupManagementForm({
 
               <div className="flex items-center pt-2">
                 <CheckboxField
-                  label="Internal Lending Active"
+                  label={t("internalLending")}
                   checked={form.internalLending}
                   onChange={(checked) =>
                     updateField("internalLending", checked)
@@ -1038,7 +1062,7 @@ export function GroupManagementForm({
                       onChange={() => updateField("statusCd", "1")}
                       className="text-brand focus:ring-brand"
                     />
-                    Active
+                    {t("active")}
                   </label>
                   <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-800">
                     <input autoComplete="off"
@@ -1048,7 +1072,7 @@ export function GroupManagementForm({
                       onChange={() => updateField("statusCd", "2")}
                       className="text-brand focus:ring-brand"
                     />
-                    Inactive
+                    {t("inactive")}
                   </label>
                 </div>
               ) : null}

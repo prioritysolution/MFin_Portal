@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { deleteDrafts, downloadDrafts, fetchDrafts, finalizeDrafts } from "./services/opening-deposit-client";
 import type { OpeningDraft } from "./services/opening-deposit.schemas";
+import { formatDateDMY } from "@/lib/date-format";
 
 export function OpeningDraftTable({ type, revision, onEdit }: { type: 1 | 2 | 3 | 4 | 5; revision: number; onEdit: (row: OpeningDraft) => void }) {
   const [items, setItems] = useState<OpeningDraft[]>([]);
@@ -75,7 +76,7 @@ export function OpeningDraftTable({ type, revision, onEdit }: { type: 1 | 2 | 3 
           return `${row.tenure} ${unit}`;
         },
       },
-      { id: "maturityDate", header: "Maturity date", cell: (row: OpeningDraft) => row.maturity_date || "—" },
+      { id: "maturityDate", header: "Maturity date", cell: (row: OpeningDraft) => formatDateDMY(row.maturity_date) },
       { id: "maturityAmount", header: "Maturity amount", align: "end" as const, cell: (row: OpeningDraft) => row.maturity_amt ? `₹ ${row.maturity_amt}` : "—" },
     ] : type === 3 ? [
       { id: "shares", header: "No. of shares", cell: (row: OpeningDraft) => row.no_of_shares ?? "—" },
@@ -85,8 +86,8 @@ export function OpeningDraftTable({ type, revision, onEdit }: { type: 1 | 2 | 3 
     ] : [
       { id: "scheme", header: "Scheme", cell: (row: OpeningDraft) => row.scheme_name || "—" },
     ]),
-    { id: "date", header: "Opening date", cell: (row) => row.opening_date || "—" },
-    ...(type === 1 || type === 2 ? [{ id: "asOnDate", header: "Balance as on", cell: (row: OpeningDraft) => row.as_on_date || "—" }] : []),
+    { id: "date", header: "Opening date", cell: (row) => formatDateDMY(row.opening_date) },
+    ...(type === 1 || type === 2 ? [{ id: "asOnDate", header: "Balance as on", cell: (row: OpeningDraft) => formatDateDMY(row.as_on_date) }] : []),
     { id: "balance", header: "Opening balance", align: "end" as const, cell: (row) => `₹ ${row.opening_balance}` },
   ];
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { DatePicker } from "@/components/ui/DatePicker";
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,6 +23,11 @@ import {
   Zap,
   Scale,
 } from "lucide-react";
+
+function DraftDatePicker({ initial, label }: { initial: string; label: string }) {
+  const [value, setValue] = useState(initial);
+  return <DatePicker value={value} onChange={setValue} aria-label={label} />;
+}
 
 export type KycBorrower = {
   id: string;
@@ -509,7 +515,7 @@ export function OnboardModal({ onClose }: { onClose: () => void }) {
               </select>
             </Field>
             <Field label="Date of Birth">
-              <input autoComplete="off" className={fieldClass} type="date" defaultValue="1990-05-15" />
+              <DraftDatePicker initial="1990-05-15" label="Date of Birth" />
             </Field>
             <Field label="Marital Status">
               <select className={fieldClass} defaultValue="Married">
@@ -709,11 +715,7 @@ export function OnboardModal({ onClose }: { onClose: () => void }) {
                   </select>
                 </Field>
                 <Field label="Nominee DOB / Age">
-                  <input autoComplete="off"
-                    type="date"
-                    className={fieldClass}
-                    defaultValue="1987-03-20"
-                  />
+                  <DraftDatePicker initial="1987-03-20" label="Nominee DOB / Age" />
                 </Field>
               </div>
             </section>

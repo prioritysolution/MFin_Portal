@@ -10,7 +10,7 @@ async function request<T>(url: string, init?: RequestInit, savingDraft = false):
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.success) {
     if (savingDraft && body?.code === "TIMEOUT") {
-      throw new Error("The request timed out and may still complete. Refresh the draft list and check the account reference before trying again.");
+      throw new Error("The request timed out and may still complete. Refresh the draft list and check whether it was saved before trying again.");
     }
     throw new Error(body?.message || `Request failed (${response.status})`);
   }
@@ -22,10 +22,10 @@ export function fetchDrafts(type: 1 | 2 | 3 | 4 | 5, page: number, perPage: numb
   const url = `${endpoints.bff.openingDeposits}?${params}`;
   return dedupeRequest(`opening-drafts:${params}:${generation}`, () => request<OpeningList<OpeningDraft>>(url), 0);
 }
-export function fetchOpeningCustomers(type: 1 | 2, keyword: string, page: number, branchId?: number) {
+export function fetchOpeningCustomers(type: 1 | 2, keyword: string, page: number, branchId?: number, signal?: AbortSignal) {
   const params = new URLSearchParams({ cust_type_cd: String(type), keyword, page: String(page), per_page: "20" });
   if (branchId != null) params.set("branch_id", String(branchId));
-  return request<OpeningList<OpeningCustomer>>(`${endpoints.bff.openingDepositCustomers}?${params}`);
+  return request<OpeningList<OpeningCustomer>>(`${endpoints.bff.openingDepositCustomers}?${params}`, { signal });
 }
 async function post<T>(action: string, data: object) {
   return request<T>(endpoints.bff.openingDeposits, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ action, ...data }) }, action === "save");

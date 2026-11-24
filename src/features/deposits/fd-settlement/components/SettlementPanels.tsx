@@ -227,6 +227,7 @@ export function QuoteBreakdown({ quote }: { quote: SettlementQuote }) {
           {t("workspace.quoteMeta", { id: quote.quoteId, date: dateLabel(quote.expiresOn) })}
         </p>
       ) : null}
+      {quote.chargeContext ? <p className="text-xs text-muted">{t("chargeContext", { slab: String(quote.chargeContext.slabId ?? "—"), band: String(quote.chargeContext.bandId ?? "—"), rate: quote.chargeContext.penaltyRate == null ? "—" : String(quote.chargeContext.penaltyRate) })}</p> : null}
     </>
   );
 }

@@ -17,7 +17,6 @@ export const draftInputSchema = z.object({
   intt_rate: decimal.nullable().optional(), intt_payout_cd: positiveId.nullable().optional(), matu_ins_cd: positiveId.nullable().optional(),
   maturity_date: date.nullable().optional(), maturity_amt: decimal.nullable().optional(), paid_upto: date.nullable().optional(),
 }).superRefine((input, ctx) => {
-  if ((input.deposit_type_cd === 1 || input.deposit_type_cd === 2) && (!input.ref_ac_no || !input.ref_ac_no.trim())) ctx.addIssue({ code: "custom", path: ["ref_ac_no"], message: "Account reference number is required." });
   if ((input.deposit_type_cd === 1 || input.deposit_type_cd === 2) && !input.as_on_date) ctx.addIssue({ code: "custom", path: ["as_on_date"], message: "Balance as-on date is required for savings and term deposit drafts." });
   if ((input.deposit_type_cd === 1 || input.deposit_type_cd === 2) && input.as_on_date && input.opening_date > input.as_on_date) ctx.addIssue({ code: "custom", path: ["as_on_date"], message: "Balance as-on date must be on or after the opening date." });
   if (input.deposit_type_cd !== 1 && input.deposit_type_cd !== 2 && input.as_on_date != null) ctx.addIssue({ code: "custom", path: ["as_on_date"], message: "Balance as-on date is only accepted for savings and term deposit drafts." });
@@ -58,6 +57,6 @@ export const draftRowSchema = z.object({
   no_of_shares: nullableNumber, face_value: nullableText,
 });
 export type OpeningDraft = z.infer<typeof draftRowSchema>;
-export const customerSchema = z.object({ cust_type_cd: z.union([z.literal(1), z.literal(2)]), customer_id: positiveId, customer_code: nullableText, ref_code: nullableText, customer_name: z.string(), branch_id: nullableNumber, branch_name: nullableText });
+export const customerSchema = z.object({ cust_type_cd: z.union([z.literal(1), z.literal(2)]), customer_id: positiveId, customer_code: nullableText, ref_code: nullableText, customer_name: z.string(), branch_id: nullableNumber, branch_name: nullableText, group_id: nullableNumber, group_code: nullableText, group_name: nullableText, member_role: nullableText });
 export type OpeningCustomer = z.infer<typeof customerSchema>;
 export const metaSchema = z.object({ total: z.number().int().nonnegative(), page: positiveId, per_page: positiveId, last_page: z.number().int().nonnegative(), has_more: z.boolean().optional(), opening_balance_total: z.string().optional() });

@@ -111,6 +111,8 @@ export const depositAccountDtoSchema = z.object({
       intt_payable_amt: optionalNumber.nullish(),
       matu_ins_desc: z.string().nullish(),
       current_balance: optionalNumber.nullish(),
+      slab_id: optionalInt.nullish(),
+      confirmed_terms: z.unknown().optional(),
     })
     .nullish(),
 });
@@ -179,10 +181,17 @@ const tdInputSchema = z
     matuInsCd: z.number().int().positive().nullable().optional(),
     sbCreditAcId: z.number().int().positive().nullable().optional(),
     tdsDeduct: z.boolean().optional(),
+    collectDeposit: z.boolean().optional(),
+    paymentModeCd: z.number().int().min(1).max(3).nullable().optional(),
+    remarks: optionalText(250),
+    slabId: z.number().int().positive().optional(),
+    quoteToken: z.string().min(1).max(256).optional(),
   })
   .refine((td) => td.periodYy + td.periodMm + td.periodDd > 0, {
     path: ["periodYy"],
     message: "Deposit period is required",
+  }).refine((td) => Boolean(td.slabId) === Boolean(td.quoteToken), {
+    path: ["quoteToken"], message: "Slab and quote must be supplied together",
   });
 
 export const depositAccountCreateSchema = z.object({
@@ -201,6 +210,7 @@ export const depositAccountCreateSchema = z.object({
   foId: z.number().int().positive().nullable().optional(),
   branchId: z.number().int().positive().nullable().optional(),
   statusCd: z.union([z.literal(1), z.literal(7)]).optional(),
+  signatories: z.array(z.object({ custId: z.number().int().positive() })).max(10).optional(),
   sb: sbInputSchema.optional(),
   td: tdInputSchema.optional(),
 });

@@ -134,7 +134,18 @@ export function LoginSettingsView() {
     key: K,
     value: LoginSecurityForm[K],
   ) {
-    setForm((prev) => ({ ...prev, [key]: value }));
+    const nextForm = { ...form, [key]: value };
+    setForm(nextForm);
+    const parsed = loginSecurityDraftSchema.safeParse(toDraft(nextForm));
+    setFieldErrors((current) => {
+      if (parsed.success) return {};
+      const issues = parsed.error.flatten().fieldErrors;
+      const next = { ...current };
+      for (const field of Object.keys(current)) {
+        if (!issues[field as keyof typeof issues]?.length) delete next[field];
+      }
+      return next;
+    });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {

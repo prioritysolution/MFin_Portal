@@ -8,7 +8,6 @@ import { BatchFormActions } from "./BatchFormActions";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
 import { initialEntry, type BatchEntry } from "./regular-deposit.form";
 import { TermDepositOpening } from "./TermDepositOpening";
@@ -17,6 +16,7 @@ import { GeneralFundOpening } from "./GeneralFundOpening";
 import { LoanAccountOpening } from "./OtherAccountOpenings";
 import { ThriftFundOpening } from "./ThriftFundOpening";
 import { OpeningCustomerField } from "./OpeningCustomerField";
+import { OpeningCustomerType } from "./OpeningCustomerType";
 import { OpeningDraftTable } from "./OpeningDraftTable";
 import { saveDraft } from "./services/opening-deposit-client";
 import { openingDateBeforeFinancialYear, openingDateToInput } from "./services/opening-date";
@@ -24,10 +24,11 @@ import type { OpeningDraft } from "./services/opening-deposit.schemas";
 import { custTypeForProduct } from "@/features/deposits/savings/deposit-account.rules";
 import { fetchDepositProductSchemes } from "@/features/deposits/savings/services/deposit-account-client";
 import { CUST_TYPE_GROUP, CUST_TYPE_INDIVIDUAL, OP_MODE_SINGLE, OPT_CUST_TYPE, OPT_OP_MODE, SAVINGS_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
-import { fetchApplOptions, type ApplOption } from "@/features/master/appl-options";
+import { fetchApplOptionsBatch, type ApplOption } from "@/features/master/appl-options";
 import { FinancialYearField } from "./FinancialYearField";
 import type { FinYear } from "@/features/master/fin-year";
 import { formatDateDMY } from "@/lib/date-format";
+import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
 
 const tabs = [
   { id: "deposit", title: "Deposit A/c", icon: Coins },
@@ -38,6 +39,19 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number]["id"];
 const TAB_STORAGE_KEY = "mfin.opening.active-tab";
+type SavingsDefaults = { schemeId: string; customerType: "1" | "2"; remarks: string };
+function savingsDefaultsStorageKey() {
+  const user = getStoredAuthUser();
+  return user ? `mfin.opening.savings.defaults.v1.${user.orgId}.${user.userId}` : null;
+}
+function saveSavingsDefaults(defaults: SavingsDefaults | null) {
+  try {
+    const key = savingsDefaultsStorageKey();
+    if (!key) return;
+    if (defaults) window.sessionStorage.setItem(key, JSON.stringify(defaults));
+    else window.sessionStorage.removeItem(key);
+  } catch { /* The form remains usable when browser storage is unavailable. */ }
+}
 function rememberTab(value: string) {
   try { window.sessionStorage.setItem(TAB_STORAGE_KEY, value); } catch { /* Storage may be unavailable. */ }
 }
@@ -69,8 +83,9 @@ export function OpeningView() {
   const [finYears, setFinYears] = useState<FinYear[]>([]);
   const selectedFinYear = finYears.find((y) => String(y.yearId) === finYearId);
   const defaultOpeningDate = openingDateBeforeFinancialYear(selectedFinYear?.startDate);
-  const balanceAsOnDate = form.id && form.asOnDate ? form.asOnDate : defaultOpeningDate;
+  const balanceAsOnDate = form.asOnDate || defaultOpeningDate;
   const defaultDateApplied = useRef(false);
+  const restoredSavingsDefaults = useRef(false);
   useEffect(() => {
     if (!defaultOpeningDate || defaultDateApplied.current) return;
     defaultDateApplied.current = true;
@@ -89,11 +104,11 @@ export function OpeningView() {
   };
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchApplOptions(OPT_CUST_TYPE), fetchApplOptions(OPT_OP_MODE)])
-      .then(([types, modes]) => {
+    fetchApplOptionsBatch([OPT_CUST_TYPE, OPT_OP_MODE])
+      .then((options) => {
         if (cancelled) return;
-        setCustomerTypes(types.filter((option) => option.isActive && (option.optCode === CUST_TYPE_GROUP || option.optCode === CUST_TYPE_INDIVIDUAL)));
-        setOperationModes(modes.filter((option) => option.isActive));
+        setCustomerTypes((options[OPT_CUST_TYPE] ?? []).filter((option) => option.isActive && (option.optCode === CUST_TYPE_GROUP || option.optCode === CUST_TYPE_INDIVIDUAL)));
+        setOperationModes((options[OPT_OP_MODE] ?? []).filter((option) => option.isActive));
         setOptionsStatus("ready");
       })
       .catch(() => { if (!cancelled) setOptionsStatus("error"); });
@@ -126,9 +141,27 @@ export function OpeningView() {
     } catch { /* Fall back to the default tab if storage is unavailable. */ }
     setTabRestored(true);
   }, []);
+  useEffect(() => {
+    if (!tabRestored || tab !== "deposit" || form.type !== "SB" || !defaultOpeningDate || schemeStatus !== "ready" || optionsStatus !== "ready" || restoredSavingsDefaults.current) return;
+    restoredSavingsDefaults.current = true;
+    try {
+      const key = savingsDefaultsStorageKey();
+      if (!key) return;
+      const saved: unknown = JSON.parse(window.sessionStorage.getItem(key) ?? "null");
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+      const values = saved as Record<string, unknown>;
+      const customerType = values.customerType === "1" || values.customerType === "2" ? values.customerType : null;
+      const schemeId = typeof values.schemeId === "string" ? values.schemeId : "";
+      const scheme = schemes.find((item) => item.value === schemeId && (custTypeForProduct(item.product) == null || custTypeForProduct(item.product) === Number(customerType)));
+      if (!customerType || !scheme || !customerTypes.some((item) => String(item.optCode) === customerType)) return;
+      const remarks = typeof values.remarks === "string" && values.remarks.length <= 100 ? values.remarks : initialEntry.remarks;
+      setForm((current) => current.type !== "SB" || current.id || current.customerId || current.member || current.schemeId || current.balance || current.customerType !== initialEntry.customerType || current.remarks !== initialEntry.remarks ? current : { ...current, customerType, schemeId, scheme: scheme.label, remarks });
+    } catch { /* Ignore unavailable or invalid session data. */ }
+  }, [tabRestored, tab, form.type, defaultOpeningDate, schemeStatus, optionsStatus, schemes, customerTypes]);
   const set = (key: keyof BatchEntry, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const duplicateJointMember = form.customerType === String(CUST_TYPE_INDIVIDUAL) && form.customerId != null && form.customerId === form.jointId;
   const clear = () => {
+    saveSavingsDefaults(null);
     setForm({
       ...initialEntry,
       date: defaultOpeningDate,
@@ -177,7 +210,11 @@ export function OpeningView() {
     setSaving(true); setError("");
     try {
       await saveDraft({ ...(form.id ? { opening_id: Number(form.id) } : {}), deposit_type_cd: 1, cust_type_cd: form.customerType === "1" ? 1 : 2, customer_id: form.customerId, scheme_id: Number(form.schemeId), prod_type_cd: selectedScheme.product > 0 ? selectedScheme.product : null, op_mode_cd: Number(form.operationMode), cust_id_joint1: form.operationMode === String(OP_MODE_SINGLE) ? null : form.jointId, ref_ac_no: form.account.trim() || null, opening_date: form.date, as_on_date: balanceAsOnDate, opening_balance: form.balance.trim(), remarks: form.remarks.trim() || null });
-      const updated = Boolean(form.id); clear(); setNotice(updated ? "Draft updated." : "Draft added to the batch."); setRevision((value) => value + 1);
+      const updated = Boolean(form.id);
+      const defaults: SavingsDefaults = { schemeId: selectedScheme.value, customerType: form.customerType, remarks: form.remarks };
+      saveSavingsDefaults(defaults);
+      setForm({ ...initialEntry, date: defaultOpeningDate, asOnDate: defaultOpeningDate, ...defaults, scheme: selectedScheme.label });
+      setError(""); setNotice(updated ? "Draft updated." : "Draft added to the batch."); setRevision((value) => value + 1);
     } catch (err) { setError(err instanceof Error ? err.message : "Could not save draft."); }
     finally { setSaving(false); }
   };
@@ -217,29 +254,22 @@ export function OpeningView() {
       <ShareAccountOpening visible={tab === "share"} selectedFinYear={selectedFinYear} />
       <GeneralFundOpening visible={tab === "gf"} selectedFinYear={selectedFinYear} />
       <ThriftFundOpening visible={tab === "tf"} selectedFinYear={selectedFinYear} />
-      <LoanAccountOpening visible={tab === "loan"} />
+      <LoanAccountOpening visible={tab === "loan"} selectedFinYear={selectedFinYear} />
       <div className="space-y-5" hidden={tab !== "deposit" || form.type === "FD"}>
       <Card title="Account Opening Details">
         <form ref={formRef} onSubmit={(event) => void save(event)} className="space-y-5">
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          <fieldset disabled={optionsStatus !== "ready"}>
-            <legend className="mb-2 text-xs font-semibold text-slate-600">Customer type <span className="text-rose-500">*</span></legend>
-            <div className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-surface p-1">
-              {optionsStatus === "ready" && customerTypes.map((option) => <label key={option.optCode} className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition focus-within:ring-2 focus-within:ring-brand ${form.customerType === String(option.optCode) ? "bg-cyan-700 text-white shadow-xs" : "text-slate-800 hover:bg-surface-muted"}`}><input className="sr-only" type="radio" name="opening-customer-type" checked={form.customerType === String(option.optCode)} onChange={() => setForm((current) => ({ ...current, customerType: option.optCode === CUST_TYPE_GROUP ? "1" : "2", customerId: null, customerBranchId: null, member: "", name: "", operationMode: "", jointId: null, jointMember: "", jointName: "", schemeId: "", scheme: "" }))} />{option.optDescription}</label>)}
-              {optionsStatus === "loading" && <div role="status" aria-label="Loading customer types" className="flex gap-1"><Skeleton className="h-9 w-20" /><Skeleton className="h-9 w-24" /></div>}
-              {optionsStatus === "ready" && customerTypes.length === 0 && <span className="px-3 py-2 text-sm text-muted">No customer types available.</span>}
-            </div>
-          </fieldset>
-            <OpeningCustomerField label={form.customerType === "1" ? "Group no." : "Customer no."} type={form.customerType === "1" ? 1 : 2} value={form.member} onSelect={(item) => setForm((current) => ({ ...current, customerId: item.customer_id, customerBranchId: item.branch_id ?? null, member: item.customer_code || `#${item.customer_id}`, name: item.customer_name, jointId: null, jointMember: "", jointName: "" }))} />
+          <OpeningCustomerType name="opening-customer-type" value={form.customerType} options={customerTypes} status={optionsStatus} onChange={(value) => setForm((current) => ({ ...current, customerType: value === CUST_TYPE_GROUP ? "1" : "2", customerId: null, customerBranchId: null, member: "", name: "", operationMode: "", jointId: null, jointMember: "", jointName: "", schemeId: "", scheme: "" }))} />
+            <OpeningCustomerField label={form.customerType === "1" ? "Group no." : "Customer no."} type={form.customerType === "1" ? 1 : 2} value={form.member} onInputChange={(member) => setForm((current) => ({ ...current, member, customerId: null, customerBranchId: null, name: "", jointId: null, jointMember: "", jointName: "" }))} onSelect={(item) => setForm((current) => ({ ...current, customerId: item.customer_id, customerBranchId: item.branch_id ?? null, member: item.ref_code?.trim() || item.customer_code || `#${item.customer_id}`, name: item.customer_name, jointId: null, jointMember: "", jointName: "" }))} />
             <TextField label={form.customerType === "1" ? "Group name" : "Customer name"} value={form.name} readOnly />
             <TextField label="Account reference number" value={form.account} onChange={(v) => set("account", v)} maxLength={15} hint="Maximum 15 characters." />
             <SelectField label="Operation mode" value={form.operationMode} onChange={(value) => setForm((current) => ({ ...current, operationMode: value, jointId: null, jointMember: "", jointName: "" }))} options={operationModes.map((option) => ({ value: String(option.optCode), label: option.optDescription, disabled: option.optCode === 4 }))} hint="The mode requiring two joint holders is unavailable for opening drafts." placeholder={optionsStatus === "loading" ? "Loading operation modes..." : "Select operation mode"} emptyMessage="No operation modes available" disabled={optionsStatus !== "ready"} required />
-            {form.operationMode && form.operationMode !== String(OP_MODE_SINGLE) ? <><div><OpeningCustomerField label="Joint member code" type={2} branchId={form.customerBranchId ?? undefined} disabled={!form.customerId} required={["2", "3"].includes(form.operationMode)} value={form.jointMember} onSelect={(item) => { setError(""); setForm((current) => ({ ...current, jointId: item.customer_id, jointMember: item.customer_code || `#${item.customer_id}`, jointName: item.customer_name })); }} />{form.jointId && <button type="button" className="mt-1 text-xs text-muted underline" onClick={() => setForm((current) => ({ ...current, jointId: null, jointMember: "", jointName: "" }))}>Clear joint member</button>}</div><TextField label="Joint member name" value={form.jointName} readOnly />{duplicateJointMember && <p role="alert" className="text-sm text-rose-600">Choose a different person from the primary customer.</p>}</> : null}
+            {form.operationMode && form.operationMode !== String(OP_MODE_SINGLE) ? <><div><OpeningCustomerField label="Joint member code" type={2} branchId={form.customerBranchId ?? undefined} disabled={!form.customerId} required={["2", "3"].includes(form.operationMode)} value={form.jointMember} onInputChange={(jointMember) => setForm((current) => ({ ...current, jointMember, jointId: null, jointName: "" }))} onSelect={(item) => { setError(""); setForm((current) => ({ ...current, jointId: item.customer_id, jointMember: item.ref_code?.trim() || item.customer_code || `#${item.customer_id}`, jointName: item.customer_name })); }} />{form.jointId && <button type="button" className="mt-1 text-xs text-muted underline" onClick={() => setForm((current) => ({ ...current, jointId: null, jointMember: "", jointName: "" }))}>Clear joint member</button>}</div><TextField label="Joint member name" value={form.jointName} readOnly />{duplicateJointMember && <p role="alert" className="text-sm text-rose-600">Choose a different person from the primary customer.</p>}</> : null}
             <SelectField label="Scheme / Product" value={form.schemeId ?? ""} onChange={(value) => setForm((current) => ({ ...current, schemeId: value, scheme: schemes.find((scheme) => scheme.value === value)?.label ?? "" }))} options={schemes.filter((scheme) => { const required = custTypeForProduct(scheme.product); return required == null || required === Number(form.customerType); })} placeholder={schemeStatus === "loading" ? "Loading schemes..." : "Select scheme / product"} emptyMessage="No schemes available" disabled={schemeStatus !== "ready"} searchable required />
             <DateField label="Opening date" value={form.date} onChange={(v) => set("date", v)} max={balanceAsOnDate || undefined} disabled={!defaultOpeningDate} hint={balanceAsOnDate ? `On or before ${formatDateDMY(balanceAsOnDate)}` : undefined} required />
             <TextField label="Opening balance" value={form.balance} onChange={(v) => set("balance", v)} inputMode="decimal" required />
-            <TextField label="Balance as on date" value={balanceAsOnDate ? formatDateDMY(balanceAsOnDate) : ""} readOnly />
-            {form.id && form.asOnDate && defaultOpeningDate && form.asOnDate !== defaultOpeningDate ? (
+            <DateField label="Balance as on date" value={balanceAsOnDate} onChange={(value) => set("asOnDate", value)} min={form.date || undefined} max={defaultOpeningDate || undefined} disabled={!defaultOpeningDate} hint={defaultOpeningDate ? `On or before ${formatDateDMY(defaultOpeningDate)}` : undefined} required />
+            {form.asOnDate && defaultOpeningDate && form.asOnDate !== defaultOpeningDate ? (
               <Button type="button" variant="secondary" size="sm" onClick={() => set("asOnDate", defaultOpeningDate)}>
                 Use {formatDateDMY(defaultOpeningDate)}
               </Button>

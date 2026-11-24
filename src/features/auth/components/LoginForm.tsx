@@ -166,6 +166,7 @@ export function LoginForm() {
         }
         onChange={(value) => {
           setUsername(value);
+          if (value.trim()) setFieldErrors((prev) => { const next = { ...prev }; delete next.username; return next; });
           if (remember) saveRememberedLogin(true, value, orgId);
         }}
       />
@@ -182,7 +183,10 @@ export function LoginForm() {
         validate={(value, final) =>
           final && !value ? t("errors.password") : undefined
         }
-        onChange={setPassword}
+        onChange={(value) => {
+          setPassword(value);
+          if (value) setFieldErrors((prev) => { const next = { ...prev }; delete next.password; return next; });
+        }}
         trailing={
           <button
             type="button"

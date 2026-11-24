@@ -113,7 +113,7 @@ export async function POST(request: Request) {
     const dateOfBirth = String(input.date_of_birth ?? input.dateOfBirth ?? input.Date_Of_Birth ?? "").trim();
     const mobileNo = String(input.mobile_no ?? input.mobileNo ?? input.Mobile_No ?? "").trim();
     let branchId = optionalNumber(String(input.branch_id ?? input.branchId ?? input.Branch_Id ?? ""));
-    const refCode = String(input.ref_code ?? input.refCode ?? input.Ref_Code ?? "").trim().toUpperCase();
+    const refCode = String(input.ref_code ?? input.refCode ?? input.Ref_Code ?? "").trim();
 
     const refCodeMessage = refCodeError(refCode);
     if (refCodeMessage) {
@@ -149,7 +149,7 @@ export async function POST(request: Request) {
       dateOfBirth,
       mobileNo,
       branchId: branchId ?? 0,
-      refCode: refCode || null,
+      ...(Object.hasOwn(input, "ref_code") || Object.hasOwn(input, "refCode") || Object.hasOwn(input, "Ref_Code") ? { refCode: refCode || null } : {}),
       fatherName: (input.father_name ?? input.fatherName ?? input.Father_Name ?? null) as string | null,
       motherName: (input.mother_name ?? input.motherName ?? input.Mother_Name ?? null) as string | null,
       spouseName: (input.spouse_name ?? input.spouseName ?? input.Spouse_Name ?? null) as string | null,
@@ -177,6 +177,7 @@ export async function POST(request: Request) {
       signaturePath: (input.signature_path ?? input.signaturePath ?? input.Signature_Path ?? null) as string | null,
       foId: optionalNumber(String(input.fo_id ?? input.foId ?? input.Fo_Id ?? "")),
       admFees: optionalNumber(String(input.adm_fees ?? input.admFees ?? input.Adm_Fees ?? "")),
+      admFeePayModeCd: optionalNumber(String(input.adm_fee_pay_mode_cd ?? input.admFeePayModeCd ?? "")),
       remarks: (input.remarks ?? input.Remarks ?? null) as string | null,
       statusCd: optionalNumber(String(input.status_cd ?? input.statusCd ?? input.Status_Cd ?? "")) as 1 | 2 | undefined,
       isActive: typeof input.is_active === "boolean" ? input.is_active : typeof input.isActive === "boolean" ? input.isActive : undefined,

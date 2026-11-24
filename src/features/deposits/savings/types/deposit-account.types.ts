@@ -92,10 +92,14 @@ export type DepositAccountDto = {
     intt_payable_amt?: number | null;
     matu_ins_desc?: string | null;
     current_balance?: number | null;
+    slab_id?: number | null;
+    confirmed_terms?: unknown;
   } | null;
 };
 
 export type DepositAccountTerm = {
+  slabId: number | null;
+  confirmedTerms: import("../term-quote").ConfirmedTerm | null;
   startDate: string | null;
   accountNo: number | null;
   refAcNo: string | null;
@@ -195,6 +199,11 @@ export type DepositAccountTdInput = {
   matuInsCd?: number | null;
   sbCreditAcId?: number | null;
   tdsDeduct?: boolean;
+  collectDeposit?: boolean;
+  paymentModeCd?: number | null;
+  remarks?: string | null;
+  slabId?: number;
+  quoteToken?: string;
 };
 
 export type DepositOpeningTransaction = {
@@ -292,6 +301,7 @@ export type DepositAccountCreateInput = {
   foId?: number | null;
   branchId?: number | null;
   statusCd?: number;
+  signatories?: { custId: number }[];
   sb?: DepositAccountSbInput;
   td?: DepositAccountTdInput;
 };
@@ -454,8 +464,8 @@ export type DepositSignatoryStatusInput = {
 };
 
 export type DepositSignatorySave = {
-  add: DepositSignatoryAddItem[];
-  edit: DepositSignatoryEditInput[];
+  add: (DepositSignatoryAddItem & { signatureFile?: File; photoFile?: File })[];
+  edit: (DepositSignatoryEditInput & { signatureFile?: File; photoFile?: File })[];
   deactivate: DepositSignatoryStatusInput[];
 };
 
@@ -549,6 +559,9 @@ export type TermPayoutItem = {
   payoutId: number;
   dueDate: string;
   dueAmount: number;
+  interestAmount: string | null;
+  isPayable: boolean;
+  confirmedTerms: import("../term-quote").ConfirmedTerm | null;
   paidDate: string | null;
   statusCd: number;
   statusDesc: string;

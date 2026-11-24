@@ -197,7 +197,7 @@ export function LoanSchemeChargesForm({
             ) : null}
           </p>
           {fieldErrors.chargeIds ? (
-            <span className="block text-xs text-rose-600" role="alert">
+            <span className="block text-xs text-rose-600" role="alert" data-form-error="true" tabIndex={-1}>
               {fieldErrors.chargeIds}
             </span>
           ) : null}

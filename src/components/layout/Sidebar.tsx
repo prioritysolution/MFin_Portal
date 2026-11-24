@@ -121,33 +121,6 @@ function isNodeActive(node: MenuTreeNode, pathname: string): boolean {
   return node.children.some((child) => isChildActive(child.route, pathname));
 }
 
-const OPEN_MENUS_KEY = "mfin.sidebar.open.v1";
-
-function readOpenMenus(userId: number): string[] {
-  try {
-    const raw = sessionStorage.getItem(`${OPEN_MENUS_KEY}.${userId}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((item): item is string => typeof item === "string")
-      .slice(0, 40);
-  } catch {
-    return [];
-  }
-}
-
-function writeOpenMenus(userId: number, keys: string[]) {
-  try {
-    sessionStorage.setItem(
-      `${OPEN_MENUS_KEY}.${userId}`,
-      JSON.stringify(keys),
-    );
-  } catch {
-    // Private mode or a full quota should not block navigation.
-  }
-}
-
 /** Scroll only the sidebar list, and place the current item in the middle of it. */
 function revealMenuItem(scroller: HTMLElement, target: HTMLElement) {
   const scrollerBox = scroller.getBoundingClientRect();
@@ -179,12 +152,11 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
     }
     return menuState;
   }, [menuState, storedItems]);
-  const [openKeys, setOpenKeys] = useState<string[]>([]);
-  const [menusHydrated, setMenusHydrated] = useState(false);
-  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const [menuOverride, setMenuOverride] = useState<{ pathname: string; userId: number; orgId: number; key: string | null } | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const navScrollRef = useRef<HTMLDivElement>(null);
+  const pendingToggleRef = useRef<{ key: string; top: number; opening: boolean } | null>(null);
 
   useLayoutEffect(() => {
     if (shownMenu.status !== "ready") return;
@@ -252,25 +224,6 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
   }, [shownMenu, pathname]);
 
   useEffect(() => {
-    setOpenKeys(readOpenMenus(user.userId));
-    setMenusHydrated(true);
-  }, [user.userId]);
-
-  useEffect(() => {
-    setDismissedKey(null);
-  }, [pathname]);
-
-  useEffect(() => {
-    if (!menusHydrated) return;
-    setOpenKeys(activeNodeKey ? [activeNodeKey] : []);
-  }, [activeNodeKey, menusHydrated, pathname]);
-
-  useEffect(() => {
-    if (!menusHydrated) return;
-    writeOpenMenus(user.userId, openKeys);
-  }, [menusHydrated, openKeys, user.userId]);
-
-  useEffect(() => {
     if (shownMenu.status !== "ready") return;
     const scroller = navScrollRef.current;
     if (!scroller) return;
@@ -298,18 +251,39 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
     };
   }, [activeNodeKey, shownMenu, pathname]);
 
-  function isExpanded(key: string): boolean {
-    if (openKeys.includes(key)) return true;
-    return activeNodeKey === key && dismissedKey !== key;
-  }
+  const expandedKey = menuOverride?.pathname === pathname && menuOverride.userId === user.userId && menuOverride.orgId === user.orgId ? menuOverride.key : activeNodeKey;
+
+  useLayoutEffect(() => {
+    const pending = pendingToggleRef.current;
+    const scroller = navScrollRef.current;
+    if (!pending || !scroller) return;
+    pendingToggleRef.current = null;
+
+    const group = Array.from(scroller.querySelectorAll<HTMLElement>("[data-menu-group]"))
+      .find((element) => element.dataset.menuGroup === pending.key);
+    if (!group) return;
+
+    // Keep the clicked header in place when a section above it collapses.
+    scroller.scrollTop += group.getBoundingClientRect().top - pending.top;
+    const viewport = scroller.getBoundingClientRect();
+    const bounds = group.getBoundingClientRect();
+    if (pending.opening && bounds.height > scroller.clientHeight) {
+      scroller.scrollTop += bounds.top - viewport.top;
+    } else if (bounds.top < viewport.top) {
+      scroller.scrollTop += bounds.top - viewport.top;
+    } else if (bounds.bottom > viewport.bottom) {
+      scroller.scrollTop += bounds.bottom - viewport.bottom;
+    }
+  }, [expandedKey]);
 
   function toggleNode(key: string) {
-    const open = isExpanded(key);
-    if (key === activeNodeKey) setDismissedKey(open ? key : null);
-    setOpenKeys((prev) => {
-      const without = prev.filter((item) => item !== key);
-      return open ? without : [...without, key];
-    });
+    const next = expandedKey === key ? (key === activeNodeKey ? null : activeNodeKey) : key;
+    const group = Array.from(navScrollRef.current?.querySelectorAll<HTMLElement>("[data-menu-group]") ?? [])
+      .find((element) => element.dataset.menuGroup === key);
+    if (group) {
+      pendingToggleRef.current = { key, top: group.getBoundingClientRect().top, opening: next === key };
+    }
+    setMenuOverride({ pathname, userId: user.userId, orgId: user.orgId, key: next });
   }
 
   async function handleLogout() {
@@ -416,7 +390,7 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
               {shownMenu.items.filter((item) => !isDashboardMenuItem(item)).map((item) => {
                 const key = String(item.id);
                 const active = isNodeActive(item, pathname);
-                const isOpen = isExpanded(key);
+                const isOpen = expandedKey === key;
                 const Icon = resolveIcon(item.icon);
                 const childCount = item.children.length;
                 const isLeaf = childCount === 0;
@@ -487,7 +461,7 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
 
                     {childCount > 0 ? (
                       <div
-                        className={`grid transition-[grid-template-rows] duration-200 ease-out ${
+                        className={`grid ${
                           isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
                         }`}
                       >
@@ -511,7 +485,7 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
                                   {childHref ? (
                                     <Link
                                       href={childHref}
-                                      onClick={onClose}
+                                      onClick={() => { setMenuOverride(null); onClose(); }}
                                       data-menu-current={
                                         childActive ? "true" : undefined
                                       }

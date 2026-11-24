@@ -68,6 +68,7 @@ export function MemberRegistrationTable({
   onResetFilters,
   onCreateNew,
 }: MemberRegistrationTableProps) {
+  const t = useTranslations("onboarding.memberRegistration");
   const tKyc = useTranslations("onboarding.memberKyc");
   const tLocation = useTranslations("onboarding.memberLocation");
   const [activeMenuId, setActiveMenuId] = useState<number | null>(null);
@@ -88,7 +89,7 @@ export function MemberRegistrationTable({
     () => [
       {
         id: "code",
-        header: "MEMBER CODE",
+        header: t("memberCode"),
         cell: (row) => (
           <span className="inline-block w-fit rounded-full bg-blue-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-blue-700">
             {row.memberCode}
@@ -97,7 +98,7 @@ export function MemberRegistrationTable({
       },
       {
         id: "refCode",
-        header: "REF CODE",
+        header: t("refCode"),
         cell: (row) =>
           row.refCode ? (
             <span className="whitespace-nowrap font-mono text-xs font-medium text-slate-700">
@@ -109,7 +110,7 @@ export function MemberRegistrationTable({
       },
       {
         id: "memberName",
-        header: "MEMBER NAME",
+        header: t("memberName"),
         cell: (row) => (
           <div className="flex flex-col">
             {actionMode === "kyc" ? (
@@ -124,30 +125,30 @@ export function MemberRegistrationTable({
               </button>
             )}
             <span className="text-[11px] text-muted">
-              {row.age ? `${row.age} yrs` : ""}
+              {row.age != null ? t("years", { count: row.age }) : ""}
               {row.age && row.genderDesc ? " • " : ""}
-              {row.genderDesc ?? ""}
+              {row.genderDesc?.toLowerCase() === "male" ? t("male") : row.genderDesc?.toLowerCase() === "female" ? t("female") : row.genderDesc?.toLowerCase() === "other" ? t("other") : row.genderDesc ?? ""}
             </span>
           </div>
         ),
       },
       {
         id: "branchCenter",
-        header: "BRANCH / CENTER",
+        header: t("branchCenter"),
         cell: (row) => (
           <div className="flex flex-col">
             <span className="font-medium text-slate-700">{row.branchName}</span>
             {row.centerName ? (
               <span className="text-[11px] text-muted">{row.centerName}</span>
             ) : (
-              <span className="text-[11px] text-muted-soft">No center</span>
+              <span className="text-[11px] text-muted-soft">{t("noCenter")}</span>
             )}
           </div>
         ),
       },
       {
         id: "group",
-        header: "GROUP / ROLE",
+        header: t("groupRole"),
         cell: (row) => (
           <div className="flex flex-col">
             {row.groupName ? (
@@ -155,19 +156,19 @@ export function MemberRegistrationTable({
                 <span className="font-medium text-slate-700">{row.groupName}</span>
                 {row.memberRole ? (
                   <span className="text-[11px] font-semibold text-brand">
-                    {row.memberRole}
+                    {row.memberRole.toLowerCase() === "member" ? t("member") : row.memberRole.toLowerCase() === "president" ? t("president") : row.memberRole.toLowerCase() === "secretary" ? t("secretary") : row.memberRole.toLowerCase() === "treasurer" ? t("treasurer") : row.memberRole}
                   </span>
                 ) : null}
               </>
             ) : (
-              <span className="text-xs text-muted-soft">No group</span>
+              <span className="text-xs text-muted-soft">{t("noGroup")}</span>
             )}
           </div>
         ),
       },
       {
         id: "contact",
-        header: "CONTACT / PAN",
+        header: t("contactPan"),
         cell: (row) => (
           <div className="flex flex-col font-mono text-xs">
             <span className="text-slate-700">{row.mobileNo}</span>
@@ -212,7 +213,7 @@ export function MemberRegistrationTable({
       },
       {
         id: "status",
-        header: "STATUS",
+        header: t("status"),
         cell: (row) => {
           let tone: "success" | "warning" | "danger" | "neutral" = "neutral";
           if (row.statusCd === 1) tone = "success";
@@ -223,25 +224,25 @@ export function MemberRegistrationTable({
 
           return (
             <Badge tone={tone}>
-              <span className="capitalize">{row.statusDesc || "Unknown"}</span>
+              <span className="capitalize">{row.statusCd === 1 ? t("active") : row.statusCd === 2 ? t("inactive") : row.statusCd === 3 ? t("suspended") : row.statusCd === 4 ? t("closed") : row.statusCd === 5 ? t("deceased") : row.statusDesc || t("unknown")}</span>
             </Badge>
           );
         },
       },
     ],
-    [actionMode, onView],
+    [actionMode, onView, t],
   );
 
   return (
     <DataTable
-      title={title ?? "Member Directory"}
+      title={title ?? t("directory")}
       actions={headerActions}
       columns={columns}
       data={items}
       getRowKey={(row) => String(row.memberId)}
       loading={loading}
       error={error && items.length === 0}
-      errorMessage={errorMessage || "Failed to load members"}
+      errorMessage={errorMessage || t("loadFailed")}
       onRetry={onRetry}
       minHeight="480px"
       pagination={
@@ -257,25 +258,25 @@ export function MemberRegistrationTable({
             }
           : undefined
       }
-      emptyTitle={hasFiltersApplied ? "No matching members found" : "No members registered yet"}
+      emptyTitle={hasFiltersApplied ? t("noMatching") : t("noMembers")}
       emptyMessage={
         hasFiltersApplied
-          ? "Try adjusting your search query or filter options."
-          : "Get started by registering a new member for onboarding."
+          ? t("adjustFilters")
+          : t("registerFirst")
       }
       emptyAction={
         hasFiltersApplied && onResetFilters ? (
           <Button type="button" size="sm" variant="secondary" onClick={onResetFilters}>
-            Reset filters
+            {t("resetFilters")}
           </Button>
         ) : onCreateNew ? (
           <Button type="button" size="sm" icon={Plus} onClick={onCreateNew}>
-            New Member
+            {t("createMember")}
           </Button>
         ) : undefined
       }
       rowActions={{
-        header: "ACTIONS",
+        header: t("actions"),
         render: (row) => {
           if (actionMode === "kyc") {
             return (
@@ -301,7 +302,7 @@ export function MemberRegistrationTable({
                 size="sm"
                 variant="ghost"
                 icon={Eye}
-                tooltip="View"
+                tooltip={t("view")}
                 onClick={() => onView(row)}
               />
               {canEdit ? (
@@ -310,7 +311,7 @@ export function MemberRegistrationTable({
                   size="sm"
                   variant="secondary"
                   icon={Pencil}
-                  tooltip="Edit"
+                  tooltip={t("edit")}
                   onClick={() => onEdit(row)}
                 />
               ) : null}
@@ -337,7 +338,7 @@ export function MemberRegistrationTable({
                 size="sm"
                 variant={row.statusCd === 1 ? "warning" : "success"}
                 icon={row.statusCd === 1 ? Ban : CircleCheck}
-                tooltip={row.statusCd === 1 ? "Deactivate" : "Activate"}
+                tooltip={row.statusCd === 1 ? t("deactivate") : t("activate")}
                 onClick={() => onRequestStatusChange(row, row.statusCd === 1 ? 2 : 1)}
               />
               <div className="relative">
@@ -346,8 +347,8 @@ export function MemberRegistrationTable({
                   size="sm"
                   variant="ghost"
                   icon={MoreVertical}
-                  tooltip="More actions"
-                  aria-label="More actions"
+                  tooltip={t("moreActions")}
+                  aria-label={t("moreActions")}
                   onClick={() => setActiveMenuId(isMenuOpen ? null : row.memberId)}
                 />
                 {isMenuOpen ? (
@@ -362,7 +363,7 @@ export function MemberRegistrationTable({
                         }}
                       >
                         <ShieldAlert className="h-3.5 w-3.5" />
-                        Suspend
+                        {t("suspend")}
                       </button>
                     ) : null}
                     {row.statusCd !== 4 ? (
@@ -375,7 +376,7 @@ export function MemberRegistrationTable({
                         }}
                       >
                         <XCircle className="h-3.5 w-3.5" />
-                        Close
+                        {t("close")}
                       </button>
                     ) : null}
                     {row.statusCd !== 5 ? (
@@ -388,7 +389,7 @@ export function MemberRegistrationTable({
                         }}
                       >
                         <UserX className="h-3.5 w-3.5" />
-                        Deceased
+                        {t("deceased")}
                       </button>
                     ) : null}
                   </div>

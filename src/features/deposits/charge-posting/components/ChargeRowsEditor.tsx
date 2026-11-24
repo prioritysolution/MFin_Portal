@@ -133,6 +133,7 @@ export function ChargeRowsTable({
               type="text"
               inputMode="decimal"
               value={raw}
+              readOnly={Boolean(row.quoteToken)}
               aria-label={t("columns.amountFor", {
                 charge: row.chargeName,
                 account: row.fullAccountNo || row.applNo,

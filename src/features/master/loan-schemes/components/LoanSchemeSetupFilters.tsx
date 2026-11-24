@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { Input } from "@/components/ui/Input";
 import { SelectField } from "@/components/ui/Form";
-import { fetchApplOptions } from "@/features/master/appl-options";
+import { fetchApplOptionsBatch } from "@/features/master/appl-options";
 import type { ApplOption } from "@/features/master/appl-options";
 import {
   LOAN_PRODUCT_TYPE_OPT_GRP_ID,
@@ -40,13 +40,10 @@ export function LoanSchemeSetupFilters({
     let cancelled = false;
     async function load() {
       try {
-        const [products, repays] = await Promise.all([
-          fetchApplOptions(LOAN_PRODUCT_TYPE_OPT_GRP_ID),
-          fetchApplOptions(LOAN_REPAY_TYPE_OPT_GRP_ID),
-        ]);
+        const options = await fetchApplOptionsBatch([LOAN_PRODUCT_TYPE_OPT_GRP_ID, LOAN_REPAY_TYPE_OPT_GRP_ID]);
         if (cancelled) return;
-        setProductTypes(products);
-        setRepayTypes(repays);
+        setProductTypes(options[LOAN_PRODUCT_TYPE_OPT_GRP_ID] ?? []);
+        setRepayTypes(options[LOAN_REPAY_TYPE_OPT_GRP_ID] ?? []);
       } catch {
         // Filters stay usable without the option lists.
       }

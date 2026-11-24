@@ -111,7 +111,7 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
       setCashCheckLoading(true);
       setCashCheckError(false);
       try {
-        const cashOptions = ledgerTypes.filter((option) => option.label.trim().toLocaleLowerCase() === "cash");
+        const cashOptions = ledgerTypes.filter((option) => !option.disabled && option.label.trim().toLocaleLowerCase() === "cash");
         if (cashOptions.length !== 1) throw new Error("Cash type unavailable");
         const ids: number[] = [];
         let pageNo = 1;
@@ -193,9 +193,9 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
 
   useEffect(() => {
     let cancelled = false;
-    void fetchApplOptions(52).then((options) => {
+    void fetchApplOptions(52, true).then((options) => {
       if (!cancelled) {
-        setLedgerTypes(options.map((option) => ({ value: String(option.optCode), label: option.optDescription })));
+        setLedgerTypes(options.map((option) => ({ value: String(option.optCode), label: option.optDescription, disabled: !option.isActive })));
         setLedgerTypesError(false);
       }
     }).catch((err) => {

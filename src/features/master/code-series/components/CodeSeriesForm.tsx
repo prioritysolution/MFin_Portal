@@ -126,17 +126,8 @@ function CodeSeriesFormBody({
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField
           label={t("fields.nextCounter")}
-          type="number"
-          min={1}
-          required
           value={form.nextCounter}
-          error={fieldErrors.nextCounter}
-          onChange={(value) =>
-            setForm((prev) => ({
-              ...prev,
-              nextCounter: Number(value) || 0,
-            }))
-          }
+          readOnly
         />
         <TextField
           label={t("fields.paddingDigits")}

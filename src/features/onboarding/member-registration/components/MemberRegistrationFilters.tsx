@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useTranslations } from "next-intl";
 import { Search } from "lucide-react";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { Input } from "@/components/ui/Input";
@@ -36,69 +37,70 @@ export function MemberRegistrationFilters({
   onChange,
   onReset,
 }: MemberRegistrationFiltersProps) {
+  const t = useTranslations("onboarding.memberRegistration");
   const branchSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "All Branches" },
+      { value: "", label: t("allBranches") },
       ...branches.map((b) => ({
         value: String(b.branchId),
         label: `${b.branchName} (${b.branchCode})`,
       })),
     ],
-    [branches],
+    [branches, t],
   );
 
   const centerSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "All Centers" },
+      { value: "", label: t("allCenters") },
       ...centers.map((c) => ({
         value: String(c.centerId),
         label: c.centerName,
       })),
     ],
-    [centers],
+    [centers, t],
   );
 
   const groupSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "All Groups" },
+      { value: "", label: t("allGroups") },
       ...groups.map((g) => ({
         value: String(g.groupId),
         label: `${g.groupName} (${g.groupCode})`,
       })),
     ],
-    [groups],
+    [groups, t],
   );
 
   const genderSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "All Genders" },
+      { value: "", label: t("allGenders") },
       ...genderOptions.map((opt) => ({
         value: String(opt.optCode),
-        label: opt.optDescription,
+        label: opt.optDescription.toLowerCase() === "male" ? t("male") : opt.optDescription.toLowerCase() === "female" ? t("female") : opt.optDescription.toLowerCase() === "other" ? t("other") : opt.optDescription,
       })),
     ],
-    [genderOptions],
+    [genderOptions, t],
   );
 
   const foSelectOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "All Officers" },
+      { value: "", label: t("allOfficers") },
       ...staff.map((s) => ({
         value: String(s.staffId),
         label: `${s.fullName} (${s.employeeCode})`,
       })),
     ],
-    [staff],
+    [staff, t],
   );
 
   const statusOptions: SelectOption[] = useMemo(
     () => [
-      { value: "", label: "All Statuses" },
-      { value: "1", label: "Active" },
-      { value: "2", label: "Inactive" },
-      { value: "3", label: "Suspended" },
-      { value: "4", label: "Closed" },
-      { value: "5", label: "Deceased" },
+      { value: "", label: t("allStatuses") },
+      { value: "1", label: t("active") },
+      { value: "2", label: t("inactive") },
+      { value: "3", label: t("suspended") },
+      { value: "4", label: t("closed") },
+      { value: "5", label: t("deceased") },
     ],
     [],
   );
@@ -107,13 +109,13 @@ export function MemberRegistrationFilters({
     <FilterPanel onReset={onReset}>
       {/* Search Input */}
       <label className="relative block min-w-[14rem] flex-1 sm:max-w-md">
-        <span className="mb-1.5 block text-xs font-semibold text-slate-600">Search</span>
+        <span className="mb-1.5 block text-xs font-semibold text-slate-600">{t("search")}</span>
         <span className="relative block">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-soft" />
           <Input
             value={values.keyword}
             onChange={(e) => onChange({ ...values, keyword: e.target.value })}
-            placeholder="Search by name, ref code, mobile, PAN..."
+            placeholder={t("searchPlaceholder")}
             className="pl-9"
           />
         </span>
@@ -122,10 +124,10 @@ export function MemberRegistrationFilters({
       {/* Status */}
       <div className="min-w-[8.5rem] sm:max-w-[11rem]">
         <SelectField
-          label="Status"
+          label={t("status")}
           value={values.statusCd}
           searchable={false}
-          placeholder="All"
+          placeholder={t("all")}
           onChange={(statusCd) => onChange({ ...values, statusCd })}
           options={statusOptions}
         />
@@ -134,9 +136,9 @@ export function MemberRegistrationFilters({
       {/* Branch */}
       <div className="min-w-[11rem] sm:max-w-[14rem]">
         <SelectField
-          label="Branch"
+          label={t("branch")}
           value={values.branchId}
-          placeholder="All"
+          placeholder={t("all")}
           disabled={isBranchBound}
           onChange={(branchId) =>
             onChange({
@@ -154,9 +156,9 @@ export function MemberRegistrationFilters({
       {/* Center */}
       <div className="min-w-[10rem] sm:max-w-[13rem]">
         <SelectField
-          label="Center"
+          label={t("center")}
           value={values.centerId}
-          placeholder="All"
+          placeholder={t("all")}
           disabled={!values.branchId}
           onChange={(centerId) => onChange({ ...values, centerId })}
           options={centerSelectOptions}
@@ -166,9 +168,9 @@ export function MemberRegistrationFilters({
       {/* Group */}
       <div className="min-w-[10rem] sm:max-w-[13rem]">
         <SelectField
-          label="Group"
+          label={t("group")}
           value={values.groupId}
-          placeholder="All"
+          placeholder={t("all")}
           disabled={!values.branchId}
           onChange={(groupId) => onChange({ ...values, groupId })}
           options={groupSelectOptions}
@@ -178,10 +180,10 @@ export function MemberRegistrationFilters({
       {/* Gender */}
       <div className="min-w-[8.5rem] sm:max-w-[10rem]">
         <SelectField
-          label="Gender"
+          label={t("gender")}
           value={values.genderCd}
           searchable={false}
-          placeholder="All"
+          placeholder={t("all")}
           onChange={(genderCd) => onChange({ ...values, genderCd })}
           options={genderSelectOptions}
         />
@@ -190,9 +192,9 @@ export function MemberRegistrationFilters({
       {/* Field Officer */}
       <div className="min-w-[10rem] sm:max-w-[13rem]">
         <SelectField
-          label="Field Officer"
+          label={t("fieldOfficer")}
           value={values.foId}
-          placeholder="All"
+          placeholder={t("all")}
           disabled={!values.branchId}
           onChange={(foId) => onChange({ ...values, foId })}
           options={foSelectOptions}

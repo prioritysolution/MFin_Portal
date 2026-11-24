@@ -1,13 +1,16 @@
-import { CUST_TYPE_GROUP, OP_MODE_SIGNATORY } from "./deposit-account.constants";
+import { CUST_TYPE_GROUP, OP_MODE_SIGNATORY, OP_MODE_SINGLE } from "./deposit-account.constants";
 import type {
   DepositCustomer,
   DepositSignatory,
-  DepositSignatoryAddItem,
   DepositSignatoryEditInput,
   DepositSignatorySave,
 } from "./types/deposit-account.types";
 
 export const MAX_SIGNATORIES = 10;
+export function signatoryLimit(opModeCd: number, holderCount?: number): number {
+  if (opModeCd === OP_MODE_SINGLE) return 1;
+  return holderCount === undefined ? MAX_SIGNATORIES : Math.min(MAX_SIGNATORIES, holderCount);
+}
 
 export type SignatoryDraft = {
   key: string;
@@ -18,6 +21,8 @@ export type SignatoryDraft = {
   photoFileNm: string;
   savedSignFileNm: string;
   savedPhotoFileNm: string;
+  signatureFile?: File;
+  photoFile?: File;
 };
 
 export type SignatoryIssue = {
@@ -84,9 +89,10 @@ export function signatoryIssues(
   drafts: SignatoryDraft[],
   holderIds: number[],
   restrictToHolders: boolean,
+  maxSignatories = MAX_SIGNATORIES,
 ): SignatoryIssue[] {
   const issues: SignatoryIssue[] = [];
-  if (drafts.length > MAX_SIGNATORIES) {
+  if (drafts.length > maxSignatories) {
     issues.push({ key: drafts[0]?.key ?? "signatories", field: "limit" });
   }
   const seen = new Set<number>();
@@ -101,10 +107,10 @@ export function signatoryIssues(
     } else {
       seen.add(draft.member.id);
     }
-    if (draft.signFileNm.trim().length > 75) {
+    if (!draft.signatureFile && draft.signFileNm.trim().length > 75) {
       issues.push({ key: draft.key, field: "signFileNm" });
     }
-    if (draft.photoFileNm.trim().length > 75) {
+    if (!draft.photoFile && draft.photoFileNm.trim().length > 75) {
       issues.push({ key: draft.key, field: "photoFileNm" });
     }
   }
@@ -131,22 +137,30 @@ export function toSignatorySave(
   drafts: SignatoryDraft[],
   deactivateIds: number[],
 ): DepositSignatorySave {
-  const add: DepositSignatoryAddItem[] = drafts
+  const add: DepositSignatorySave["add"] = drafts
     .filter((draft) => draft.signatoryId == null && draft.member)
     .map((draft) => ({
       custId: draft.member!.id,
-      signFileNm: fileOrNull(draft.signFileNm),
-      photoFileNm: fileOrNull(draft.photoFileNm),
+      signFileNm: draft.signatureFile ? null : fileOrNull(draft.signFileNm),
+      photoFileNm: draft.photoFile ? null : fileOrNull(draft.photoFileNm),
+      signatureFile: draft.signatureFile,
+      photoFile: draft.photoFile,
     }));
   const edit: DepositSignatoryEditInput[] = drafts.flatMap((draft) => {
     if (draft.signatoryId == null) return [];
-    const next: DepositSignatoryEditInput = { signatoryId: draft.signatoryId };
+    const next: DepositSignatorySave["edit"][number] = { signatoryId: draft.signatoryId };
     let changed = false;
-    if (draft.signFileNm.trim() !== draft.savedSignFileNm) {
+    if (draft.signatureFile) {
+      next.signatureFile = draft.signatureFile;
+      changed = true;
+    } else if (draft.signFileNm.trim() !== draft.savedSignFileNm) {
       next.signFileNm = fileOrNull(draft.signFileNm);
       changed = true;
     }
-    if (draft.photoFileNm.trim() !== draft.savedPhotoFileNm) {
+    if (draft.photoFile) {
+      next.photoFile = draft.photoFile;
+      changed = true;
+    } else if (draft.photoFileNm.trim() !== draft.savedPhotoFileNm) {
       next.photoFileNm = fileOrNull(draft.photoFileNm);
       changed = true;
     }

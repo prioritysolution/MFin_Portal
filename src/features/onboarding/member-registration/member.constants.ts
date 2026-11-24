@@ -1,7 +1,4 @@
-export const REF_CODE_MAX_LENGTH = 30;
-
-/** Letters, digits and `-` `/` `_`, starting with a letter or digit (e.g. CUST-2026-0004). */
-export const REF_CODE_PATTERN = /^[A-Z0-9][A-Z0-9\-/_]*$/;
+export const REF_CODE_MAX_LENGTH = 25;
 
 /** Mirrors the deposit nominee rule in `USP_DEPOSIT_NOMINEE_ADD_EDIT`. */
 export const MEMBER_NOMINEE_MAX = 4;
@@ -42,13 +39,10 @@ export function nomineeListIssue(nominees: NomineeLike[], today: string): Nomine
 }
 
 export function refCodeError(raw: string): string | null {
-  const value = raw.trim().toUpperCase();
+  const value = raw.trim();
   if (!value) return null;
   if (value.length > REF_CODE_MAX_LENGTH) {
     return `Reference code cannot exceed ${REF_CODE_MAX_LENGTH} characters`;
-  }
-  if (!REF_CODE_PATTERN.test(value)) {
-    return "Reference code may only contain letters, digits, -, / and _";
   }
   return null;
 }

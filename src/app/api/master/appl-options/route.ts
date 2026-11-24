@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     }
 
     const optGrpId = Number(optGrpIdRaw);
-    if (!Number.isInteger(optGrpId) || optGrpId < 1) {
+    if (!/^\d+$/.test(optGrpIdRaw) || !Number.isSafeInteger(optGrpId) || optGrpId < 1) {
       return NextResponse.json(
         {
           success: false,
@@ -30,8 +30,8 @@ export async function GET(request: Request) {
       );
     }
 
-    const includeInactiveRaw = searchParams.get("include_inactive");
-    if (includeInactiveRaw != null && !["true", "false", "1", "0"].includes(includeInactiveRaw)) {
+    const includeInactiveRaw = searchParams.get("include_inactive")?.toLowerCase() ?? null;
+    if (searchParams.getAll("include_inactive").length > 1 || (includeInactiveRaw != null && !["true", "false", "1", "0"].includes(includeInactiveRaw))) {
       return NextResponse.json(
         { success: false, message: "include_inactive must be a boolean" },
         { status: 422 },
@@ -48,8 +48,10 @@ export async function GET(request: Request) {
       success: true,
       message: "Application options retrieved successfully",
       data: options,
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    return toBffErrorResponse(error);
+    const response = toBffErrorResponse(error);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
 }

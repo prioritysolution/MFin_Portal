@@ -155,13 +155,13 @@ export function accountDetailHref(
 ): string {
   const params = new URLSearchParams();
   params.set(notice, result.account.fullAccountNo || result.account.applNo);
+  const opening = result.openingTransaction;
+  if (opening?.statusCd === TRANSACTION_STATUS_PENDING) params.set("opening", "pending");
+  if (opening?.voucherNote) params.set("voucherNote", opening.voucherNote);
   if (result.account.depositTypeCd === TERM_DEPOSIT_TYPE) {
     params.set("account_id", String(result.account.accountId));
     return `/deposits/fd?${params.toString()}`;
   }
-  const opening = result.openingTransaction;
-  if (opening?.statusCd === TRANSACTION_STATUS_PENDING) params.set("opening", "pending");
-  if (opening?.voucherNote) params.set("voucherNote", opening.voucherNote);
   return `${depositAccountHref(result.account)}?${params.toString()}`;
 }
 
@@ -218,7 +218,7 @@ export function mapApiMessageToField(message: string): DepositAccountField | "to
   ) {
     return "nominees";
   }
-  if (text.includes("signatory")) return "signatories";
+  if (text.includes("signatory") || text.includes("signatories")) return "signatories";
   if (text.includes("td start date")) return "tdStartDate";
   if (text.includes("deposit period") || text.includes("period must")) return "tdPeriod";
   if (text.includes("deposit amount")) return "tdInstAmount";

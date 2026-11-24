@@ -242,9 +242,9 @@ export function DepositAccountViewModal({
                   }
                 />
                 <Fact label={t("view.balance")} value={money(active.td.currentBalance)} />
-                <Fact label={tTerm("columns.maturity")} value={date(active.td.maturityDate)} />
-                <Fact label={tTerm("maturityAmount")} value={money(active.td.maturityAmount)} />
-                <Fact label={tTerm("interest")} value={money(active.td.interestPayable)} />
+                <Fact label={tTerm("columns.maturity")} value={date(active.td.confirmedTerms?.maturity_date ?? active.td.maturityDate)} />
+                <Fact label={tTerm("maturityAmount")} value={money(active.td.confirmedTerms?.maturity_amount != null ? Number(active.td.confirmedTerms.maturity_amount) : active.td.maturityAmount)} />
+                <Fact label={tTerm("interest")} value={money(active.td.confirmedTerms?.total_interest != null ? Number(active.td.confirmedTerms.total_interest) : active.td.interestPayable)} />
                 <Fact
                   label={tTerm("instruction")}
                   value={active.td.maturityInstruction || dash}
@@ -668,7 +668,7 @@ export function DepositAccountViewModal({
                     {viewData?.misPayouts.map((row) => (
                       <tr key={row.payoutId} className="border-t border-border">
                         <td className="p-2.5">{date(row.dueDate)}</td>
-                        <td className="p-2.5 text-right tabular-nums">{money(row.dueAmount)}</td>
+                        <td className="p-2.5 text-right tabular-nums">{money(row.interestAmount != null ? Number(row.interestAmount) : row.dueAmount)}</td>
                         <td className="p-2.5">{date(row.paidDate)}</td>
                         <td className="p-2.5">{row.voucherNo || dash}</td>
                         <td className="p-2.5">

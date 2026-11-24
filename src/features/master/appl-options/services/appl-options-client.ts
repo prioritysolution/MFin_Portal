@@ -3,7 +3,6 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
-import { dedupeRequest } from "@/lib/client/request-dedupe";
 import type { ApplOption } from "../types/appl-options.types";
 
 export type ApplOptionsClientError = {
@@ -64,10 +63,6 @@ export async function fetchApplOptions(
   optGrpId: number,
   includeInactive = false,
 ): Promise<ApplOption[]> {
-  const cacheKey = `appl-options:${optGrpId}:${includeInactive}`;
-  return dedupeRequest(
-    cacheKey,
-    async () => {
       const url = new URL(endpoints.bff.applOptions, window.location.origin);
       url.searchParams.set("opt_grp_id", String(optGrpId));
       if (includeInactive) {
@@ -82,7 +77,16 @@ export async function fetchApplOptions(
       });
 
       return parseEnvelope<ApplOption[]>(response);
-    },
-    30_000,
-  );
+}
+
+export async function fetchApplOptionsBatch(ids: number[], includeInactive = false): Promise<Record<number, ApplOption[]>> {
+  const url = new URL(`${endpoints.bff.applOptions}/batch`, window.location.origin);
+  for (const id of ids) url.searchParams.append("opt_grp_ids[]", String(id));
+  if (includeInactive) url.searchParams.set("include_inactive", "true");
+  const response = await fetch(url.toString(), { method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin", cache: "no-store" });
+  const groups = await parseEnvelope<{ optGrpId: number; options: ApplOption[] }[]>(response);
+  if (!Array.isArray(groups) || groups.length !== ids.length || groups.some((group, index) => group?.optGrpId !== ids[index] || !Array.isArray(group.options))) {
+    throw { status: 502, code: "UNEXPECTED", message: "Invalid application options batch response" } satisfies ApplOptionsClientError;
+  }
+  return Object.fromEntries(groups.map((group) => [group.optGrpId, group.options]));
 }

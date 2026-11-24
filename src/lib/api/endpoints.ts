@@ -41,6 +41,7 @@ export const endpoints = {
     depositSchemes: "/api/master/deposit-schemes",
     depositSchemeCharges: "/api/master/deposit-schemes/charges",
     depositInterest: "/api/master/deposit-interest",
+    depositSlabCharges: "/api/master/deposit-interest/charges",
     depositCharges: "/api/master/deposit-charges",
     loanCharges: "/api/master/loan-charges",
     loanSchemes: "/api/master/loan-schemes",
@@ -54,6 +55,7 @@ export const endpoints = {
     depositAccountMembers: "/api/deposits/accounts/members",
     depositAccountNominees: "/api/deposits/accounts/nominees",
     depositAccountSignatories: "/api/deposits/accounts/signatories",
+    termDepositCalculate: "/api/deposits/accounts/term-calculate",
     depositSignatoryFile: "/api/deposits/accounts/signatories/file",
     depositProductSchemes: "/api/deposits/accounts/product-schemes",
     depositAccountView: "/api/deposits/accounts/view",
@@ -104,6 +106,7 @@ export const endpoints = {
   stateList: "/api/StateList",
   applOptions: {
     list: "/api/ApplOptionsList",
+    batch: "/api/ApplOptionsBatch",
   },
   depositScheme: {
     list: "/api/DepositSchemeList",
@@ -128,6 +131,7 @@ export const endpoints = {
     view: "/api/DepositAccountView",
     productSchemeList: "/api/DepositProductSchemeList",
     scheduleList: "/api/TermDepositScheduleList",
+    calculate: "/api/TermDepositCalculate",
     scheduleSync: "/api/TermDepositScheduleSync",
     payoutList: "/api/TermDepositPayoutList",
     payoutPay: "/api/TermDepositPayoutPay",
@@ -144,6 +148,12 @@ export const endpoints = {
     list: "/api/DepositSchemeSlabList",
     add: "/api/DepositSchemeSlabAdd",
     status: "/api/DepositSchemeSlabStatus",
+  },
+  depositSlabCharges: {
+    list: "/api/DepositSlabChargesList",
+    add: "/api/DepositSlabChargesAdd",
+    edit: "/api/DepositSlabChargesEdit",
+    status: "/api/DepositSlabChargesStatus",
   },
   depositCharges: {
     list: "/api/DepositChargesList",
@@ -468,6 +478,7 @@ export const endpoints = {
     banks: "/api/VirtualBankList",
     configs: "/api/VirtualBankConfigList",
     configEditDetails: "/api/VirtualBankConfigEditDetails",
+    configReveal: "/api/VirtualBankConfigReveal",
     configAdd: "/api/VirtualBankConfigAdd",
     configEdit: "/api/VirtualBankConfigEdit",
     qr: "/api/VirtualBankConfigQr",

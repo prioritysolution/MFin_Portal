@@ -22,6 +22,14 @@ export async function getVirtualConfigEditDetails(id: number) {
   });
 }
 
+export async function revealVirtualConfig(id: number, password: string) {
+  return fetch(joinApiUrl(env.NEXT_PUBLIC_API_BASE_URL, endpoints.virtualBank.configReveal), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await token()}`, Accept: "application/json", "Content-Type": "application/json", "Cache-Control": "no-store" },
+    body: JSON.stringify({ id, password }), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30000),
+  });
+}
+
 export async function listVirtualBank(kind: "banks" | "configs" | "mappings", page: number) {
   const payload = await api.get<{ success: boolean; data: unknown[]; meta?: { has_more?: boolean } }>(endpoints.virtualBank[kind], {
     accessToken: await token(), expectEnvelope: false,
@@ -64,7 +72,7 @@ export async function saveVirtualConfig(id: number | undefined, body: Record<str
   if (image) {
     const form = new FormData();
     for (const [key, value] of Object.entries(payload)) {
-      if (value === undefined) continue;
+      if (value === undefined || (value === null && !id)) continue;
       form.set(key, value === null ? "" : typeof value === "boolean" ? (value ? "1" : "0") : String(value));
     }
     form.set("qr_image", image);
