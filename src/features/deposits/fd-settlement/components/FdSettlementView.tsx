@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -44,7 +46,9 @@ import type {
   SettlementActionInput,
   SettlementRequest,
 } from "../types/fd-settlement.types";
-import { RejectSettlementModal, SettlementReceiptModal } from "./SettlementModals";
+
+const RejectSettlementModal = dynamic(() => import("./SettlementModals").then((mod) => mod.RejectSettlementModal));
+const SettlementReceiptModal = dynamic(() => import("./SettlementModals").then((mod) => mod.SettlementReceiptModal));
 
 type TabId = "search" | "pending" | "settled";
 
@@ -103,6 +107,8 @@ export function FdSettlementView({ canPickBranch }: FdSettlementViewProps) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [rejectId, setRejectId] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<SettlementRequest | null>(null);
+  const [settlementDialogsOpened, setSettlementDialogsOpened] = useState(false);
+  useEffect(() => { if (rejectId != null || receipt) setSettlementDialogsOpened(true); }, [rejectId, receipt]);
 
   useEffect(() => {
     if (!canPickBranch) return;
@@ -450,6 +456,7 @@ export function FdSettlementView({ canPickBranch }: FdSettlementViewProps) {
         />
       )}
 
+      {(rejectId != null || receipt != null || settlementDialogsOpened) && <>
       <RejectSettlementModal
         open={rejectId != null}
         busy={rejectId != null && busyId === rejectId}
@@ -458,8 +465,8 @@ export function FdSettlementView({ canPickBranch }: FdSettlementViewProps) {
           if (rejectId != null) void act({ action: "reject", settlementId: rejectId, reason }, t("notices.rejected"));
         }}
       />
-
       <SettlementReceiptModal request={receipt} onClose={() => setReceipt(null)} />
+      </>}
     </div>
   );
 }

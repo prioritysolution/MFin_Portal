@@ -1,3 +1,4 @@
+import { withRequestSessionCache } from "@/lib/auth/session";
 import { NextResponse } from "next/server";
 import {
   addSavingsTransaction,
@@ -19,6 +20,7 @@ function readOptionalText(raw: string | null): string | undefined {
 }
 
 export async function GET(request: Request) {
+  return withRequestSessionCache(async () => {
   try {
     const user = await requireSessionUser();
     const { searchParams } = new URL(request.url);
@@ -54,9 +56,12 @@ export async function GET(request: Request) {
   } catch (error) {
     return toBffErrorResponse(error);
   }
+
+  });
 }
 
 export async function POST(request: Request) {
+  return withRequestSessionCache(async () => {
   try {
     await requireSessionUser();
     const body = (await request.json()) as Record<string, unknown>;
@@ -72,4 +77,6 @@ export async function POST(request: Request) {
   } catch (error) {
     return toBffErrorResponse(error);
   }
+
+  });
 }

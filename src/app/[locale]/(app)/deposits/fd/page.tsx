@@ -3,6 +3,7 @@ import { DepositsSavingsView } from "@/features/deposits/components/DepositsSavi
 import { TERM_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
 import { savingsFiltersFromQuery } from "@/features/deposits/savings/savings-filters";
 import { getSessionUser } from "@/lib/auth/session";
+import { isHeadOfficeUser } from "@/lib/permissions";
 
 export async function generateMetadata() {
   const t = await getTranslations("deposits.term");
@@ -38,7 +39,7 @@ export default async function Page({ searchParams }: PageProps) {
 
   return (
     <DepositsSavingsView
-      isHead={user?.isHead ?? false}
+      isHead={user ? isHeadOfficeUser(user) : false}
       branchId={user?.branchId ?? null}
       branchName={user?.branchName ?? ""}
       initialFilters={savingsFiltersFromQuery(params)}

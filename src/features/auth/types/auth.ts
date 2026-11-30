@@ -6,7 +6,7 @@ import { z } from "zod";
  * `remember` stays on the BFF and is not forwarded upstream.
  */
 export const loginRequestSchema = z.object({
-  orgCode: z.number().int().min(0).max(999),
+  orgCode: z.number().int().min(1).max(127),
   login: z.string().trim().min(1),
   password: z.string().min(1),
   remember: z.boolean().optional(),
@@ -37,6 +37,8 @@ export type AuthUserDto = {
   mobile?: string | null;
   email?: string | null;
   joinDate?: string | null;
+  isFieldStaff?: boolean | null;
+  is_field_staff?: boolean | null;
   userPhone?: string | null;
   user_code?: string | null;
   user_mob?: string | null;
@@ -92,6 +94,7 @@ export type AuthUser = {
   mobile: string | null;
   email: string | null;
   joinDate: string | null;
+  isFieldStaff: boolean;
   userCode: string;
   userMob: string;
   userPhone: string | null;

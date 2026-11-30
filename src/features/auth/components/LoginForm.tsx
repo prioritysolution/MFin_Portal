@@ -9,6 +9,7 @@ import { CheckboxField, TextField } from "@/components/ui/Form";
 import { Link, useRouter } from "@/i18n/navigation";
 import { endpoints } from "@/lib/api/endpoints";
 import { clearMenuClientCache } from "@/features/navigation/services/menu-client";
+import { clearDedupe } from "@/lib/client/request-dedupe";
 import { storeAuthUser } from "@/features/auth/utils/auth-user-storage";
 import {
   readRememberedLogin,
@@ -99,6 +100,7 @@ export function LoginForm() {
       }
 
       saveRememberedLogin(remember, parsed.data.username, parsed.data.orgId);
+      clearDedupe();
       storeAuthUser(payload.data.user);
       clearMenuClientCache();
       router.replace("/dashboard");

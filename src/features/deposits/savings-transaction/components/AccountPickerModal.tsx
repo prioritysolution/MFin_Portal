@@ -57,7 +57,7 @@ export function AccountPickerModal({
   }
 
   const load = useCallback(
-    async (keyword: string, page: number, signal: { cancelled: boolean }) => {
+    async (keyword: string, page: number, signal: AbortSignal) => {
       setLoading(true);
       setError(null);
       try {
@@ -65,17 +65,17 @@ export function AccountPickerModal({
           keyword: keyword || undefined,
           page,
           perPage: PAGE_SIZE,
-        });
-        if (signal.cancelled) return;
+        }, signal);
+        if (signal.aborted) return;
         setCustomers(result.items);
         setTotal(result.meta?.total ?? result.items.length);
       } catch (err) {
-        if (signal.cancelled) return;
+        if (signal.aborted) return;
         setCustomers([]);
         setTotal(0);
         setError(isSavingsTransactionClientError(err) ? err.message : t("picker.loadError"));
       } finally {
-        if (!signal.cancelled) setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     },
     [t],
@@ -83,12 +83,12 @@ export function AccountPickerModal({
 
   useEffect(() => {
     if (!open || holder) return;
-    const signal = { cancelled: false };
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void load(query.keyword, query.page, signal);
+      void load(query.keyword, query.page, controller.signal);
     }, 0);
     return () => {
-      signal.cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [open, holder, query, load]);

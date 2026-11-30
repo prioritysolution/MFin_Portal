@@ -137,6 +137,11 @@ export const mainModules: NavItem[] = [
         icon: Receipt,
       },
       {
+        label: "Finance Approval",
+        href: "/approval",
+        icon: ShieldCheck,
+      },
+      {
         label: "Journal Adjustment",
         href: "/accounting/journal-adjustment",
         icon: BookOpen,

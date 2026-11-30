@@ -1,7 +1,7 @@
 import "server-only";
 
-import type { AuthUser } from "@/features/auth/types/auth";
-import { getSessionUser } from "@/lib/auth/session";
+import type { AuthSession, AuthUser } from "@/features/auth/types/auth";
+import { getAuthSession } from "@/lib/auth/session";
 import { ApiError } from "@/lib/api/errors";
 
 function forbidden(message = "Forbidden"): ApiError {
@@ -20,11 +20,16 @@ function unauthorized(): ApiError {
   });
 }
 
+/** Require an authenticated session for BFF handlers. */
+export async function requireAuthSession(): Promise<AuthSession> {
+  const session = await getAuthSession();
+  if (!session) throw unauthorized();
+  return session;
+}
+
 /** Require an authenticated session user for BFF handlers. */
 export async function requireSessionUser(): Promise<AuthUser> {
-  const user = await getSessionUser();
-  if (!user) throw unauthorized();
-  return user;
+  return (await requireAuthSession()).user;
 }
 
 /** Head-office (is_head) gate for sensitive master/security mutations. */

@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Banknote,
@@ -27,13 +29,14 @@ import {
   LmsDisbursementFilters,
   type LmsDisbursementFilterValues,
 } from "./LmsDisbursementFilters";
-import { LmsDisbursementModal } from "./LmsDisbursementModal";
-import { LmsDisbursementApproveModal } from "./LmsDisbursementApproveModal";
-import { LmsDisbursementDetailModal } from "./LmsDisbursementDetailModal";
 import type {
   LoanDisbursementAddResult,
   LoanDisbursementRow,
 } from "../types/disbursement.types";
+
+const LmsDisbursementModal = dynamic(() => import("./LmsDisbursementModal").then((mod) => mod.LmsDisbursementModal));
+const LmsDisbursementApproveModal = dynamic(() => import("./LmsDisbursementApproveModal").then((mod) => mod.LmsDisbursementApproveModal));
+const LmsDisbursementDetailModal = dynamic(() => import("./LmsDisbursementDetailModal").then((mod) => mod.LmsDisbursementDetailModal));
 
 function approvalTone(status: string): BadgeTone {
   const s = status.toLowerCase();
@@ -83,8 +86,14 @@ export function LmsDisbursementView({
   const [pageSize, setPageSize] = useState(20);
 
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addModalOpenEver, setAddModalOpenEver] = useState(false);
+  useEffect(() => { if (addModalOpen) setAddModalOpenEver(true); }, [addModalOpen]);
   const [approveModalOpen, setApproveModalOpen] = useState(false);
+  const [approveModalOpenEver, setApproveModalOpenEver] = useState(false);
+  useEffect(() => { if (approveModalOpen) setApproveModalOpenEver(true); }, [approveModalOpen]);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [detailModalOpenEver, setDetailModalOpenEver] = useState(false);
+  useEffect(() => { if (detailModalOpen) setDetailModalOpenEver(true); }, [detailModalOpen]);
   const [selectedDisbursement, setSelectedDisbursement] =
     useState<LoanDisbursementRow | null>(null);
 
@@ -417,7 +426,7 @@ export function LmsDisbursementView({
         }}
       />
 
-      <LmsDisbursementModal
+      {(addModalOpen || addModalOpenEver) && <LmsDisbursementModal
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
         onSuccess={(res: LoanDisbursementAddResult) => {
@@ -428,9 +437,9 @@ export function LmsDisbursementView({
               : t("toast.settled", { number: res.disbursement_no }),
           );
         }}
-      />
+      />}
 
-      <LmsDisbursementDetailModal
+      {(detailModalOpen || detailModalOpenEver) && <LmsDisbursementDetailModal
         disbursement={selectedDisbursement}
         open={detailModalOpen}
         onClose={() => setDetailModalOpen(false)}
@@ -438,9 +447,9 @@ export function LmsDisbursementView({
           setSelectedDisbursement(row);
           setApproveModalOpen(true);
         }}
-      />
+      />}
 
-      <LmsDisbursementApproveModal
+      {(approveModalOpen || approveModalOpenEver) && <LmsDisbursementApproveModal
         disbursement={selectedDisbursement}
         open={approveModalOpen}
         onClose={() => setApproveModalOpen(false)}
@@ -448,7 +457,7 @@ export function LmsDisbursementView({
           void load();
           setToastMessage(t("toast.decisionUpdated"));
         }}
-      />
+      />}
     </ModulePageShell>
   );
 }

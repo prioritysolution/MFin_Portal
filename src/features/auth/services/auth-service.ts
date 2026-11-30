@@ -3,6 +3,7 @@ import "server-only";
 import { api } from "@/lib/api/client";
 import { endpoints } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
+import { env } from "@/lib/config/env";
 import {
   clearAuthSession,
   getAccessToken,
@@ -10,17 +11,25 @@ import {
   setAuthSession,
 } from "@/lib/auth/session";
 import { mapAuthUserDto, mapLoginDataToSession } from "@/features/auth/mappers/auth-mapper";
+import {
+  parseLoginDataResponse,
+  parseMeDataResponse,
+} from "@/features/auth/schemas/auth-response.schema";
 import type {
   AuthUser,
-  AuthUserDto,
-  LoginDataDto,
   LoginRequest,
 } from "@/features/auth/types/auth";
 
 export type PublicAuthUser = AuthUser;
 
+function logAuthValidationFailure(path: string, issues: string[]) {
+  if (env.NEXT_PUBLIC_APP_ENV === "production") return;
+  console.error(`[auth] Unexpected response from ${path}: ${issues.join("; ")}`);
+}
+
 export async function loginWithLaravel(
   input: LoginRequest,
+  endpoint: string = endpoints.auth.login,
 ): Promise<PublicAuthUser> {
   const payload: Record<string, unknown> = {
     org_code: input.orgCode,
@@ -28,21 +37,29 @@ export async function loginWithLaravel(
     password: input.password,
   };
 
-  const data = await api.post<LoginDataDto>(
-    endpoints.auth.login,
+  const rawData = await api.post<unknown>(
+    endpoint,
     payload,
     { expectEnvelope: true },
   );
 
-  if (!data?.token || !data.user) {
+  const parsed = parseLoginDataResponse(rawData);
+  if (!parsed.ok) {
+    logAuthValidationFailure(endpoint, parsed.issues);
     throw new ApiError({
-      message: "Login response missing token or user",
+      message: "Unexpected login response shape",
       status: 500,
       code: "UNEXPECTED",
+      upstream: {
+        path: endpoint,
+        method: "POST",
+        status: 200,
+        message: parsed.issues.join("; "),
+      },
     });
   }
 
-  const session = mapLoginDataToSession(data);
+  const session = mapLoginDataToSession(parsed.data);
   await setAuthSession(session, { persist: input.remember !== false });
   return session.user;
 }
@@ -52,18 +69,28 @@ export async function fetchCurrentUserFromLaravel(): Promise<PublicAuthUser> {
   if (!session) {
     throw new ApiError({ message: "Unauthorized", status: 401, code: "UNAUTHORIZED" });
   }
-  const data = await api.get<{ user?: AuthUserDto }>(endpoints.auth.me, {
+  const rawData = await api.get<unknown>(endpoints.auth.me, {
     accessToken: session.token,
     expectEnvelope: true,
   });
-  const raw = data?.user;
-  if (!raw) {
+
+  const parsed = parseMeDataResponse(rawData);
+  if (!parsed.ok) {
+    logAuthValidationFailure(endpoints.auth.me, parsed.issues);
     throw new ApiError({
-      message: "Current user response is missing",
+      message: "Unexpected current user response shape",
       status: 500,
       code: "UNEXPECTED",
+      upstream: {
+        path: endpoints.auth.me,
+        method: "GET",
+        status: 200,
+        message: parsed.issues.join("; "),
+      },
     });
   }
+
+  const raw = parsed.userRaw;
   const user = mapAuthUserDto(raw);
   if (user.userId !== session.user.userId || user.orgId !== session.user.orgId) {
     await clearAuthSession();
@@ -75,8 +102,11 @@ export async function fetchCurrentUserFromLaravel(): Promise<PublicAuthUser> {
       "short_name" in raw || "shortName" in raw
         ? user.shortName
         : session.user.shortName || user.shortName,
-    orgSchema: user.orgSchema || session.orgSchema,
-    passwordExpired: session.user.passwordExpired,
+    orgSchema: parsed.orgSchema || user.orgSchema || session.orgSchema,
+    passwordExpired:
+      typeof parsed.passwordExpired === "boolean"
+        ? parsed.passwordExpired
+        : session.user.passwordExpired,
   };
   await setAuthSession({ ...session, user: refreshedUser }, { persist: session.persist });
   return refreshedUser;
@@ -99,4 +129,18 @@ export async function logoutFromLaravel(): Promise<void> {
   } finally {
     await clearAuthSession();
   }
+}
+
+export type ChangePasswordInput = {
+  current_password: string;
+  new_password: string;
+  new_password_confirmation: string;
+};
+
+export async function changePasswordWithLaravel(input: ChangePasswordInput): Promise<void> {
+  const token = await getAccessToken();
+  if (!token) {
+    throw new ApiError({ message: "Unauthorized", status: 401, code: "UNAUTHORIZED" });
+  }
+  await api.post<null>(endpoints.auth.changePassword, input, { accessToken: token });
 }

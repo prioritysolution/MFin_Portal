@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -8,7 +10,6 @@ import { useRouter } from "@/i18n/navigation";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { DepositAccountFilters } from "@/features/deposits/savings/components/DepositAccountFilters";
 import { DepositAccountTable } from "@/features/deposits/savings/components/DepositAccountTable";
-import { DepositAccountViewModal } from "@/features/deposits/savings/components/DepositAccountViewModal";
 import { useDepositAccountActions } from "@/features/deposits/savings/components/useDepositAccountActions";
 import { SAVINGS_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
 import { depositAccountHref } from "@/features/deposits/savings/deposit-account.rules";
@@ -27,6 +28,8 @@ import type {
   DepositAccount,
   PaginationMeta,
 } from "@/features/deposits/savings/types/deposit-account.types";
+
+const DepositAccountViewModal = dynamic(() => import("@/features/deposits/savings/components/DepositAccountViewModal").then((mod) => mod.DepositAccountViewModal));
 
 const SEARCH_DEBOUNCE_MS = 350;
 
@@ -84,6 +87,8 @@ export function DepositsSavingsView({
     isTerm ? initialAccountId : null,
   );
   const [viewing, setViewing] = useState<DepositAccount | null>(null);
+  const [viewOpened, setViewOpened] = useState(false);
+  useEffect(() => { if (viewingId != null) setViewOpened(true); }, [viewingId]);
   const [successMessage, setSuccessMessage] = useToastText();
   const [actionError, setActionError] = useToastText();
 
@@ -147,6 +152,7 @@ export function DepositsSavingsView({
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     async function load() {
       setLoading(true);
       setError(false);
@@ -170,7 +176,7 @@ export function DepositsSavingsView({
           toDate: appliedFilters.toDate || undefined,
           memberId: optionalNumber(appliedFilters.memberId),
           groupId: optionalNumber(appliedFilters.groupId),
-        });
+        }, controller.signal);
         if (cancelled) return;
         setItems(result.items);
         setMeta(result.meta);
@@ -187,6 +193,7 @@ export function DepositsSavingsView({
     void load();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [appliedFilters, depositTypeCd, page, pageSize, reloadKey, scopedBranchId, tErrors]);
 
@@ -201,7 +208,8 @@ export function DepositsSavingsView({
       return;
     }
     let cancelled = false;
-    fetchDepositAccounts({ accountId: viewingId, perPage: 1, depositTypeCd })
+    const controller = new AbortController();
+    fetchDepositAccounts({ accountId: viewingId, perPage: 1, depositTypeCd }, controller.signal)
       .then((result) => {
         if (!cancelled) setViewing(result.items[0] ?? null);
       })
@@ -210,6 +218,7 @@ export function DepositsSavingsView({
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [depositTypeCd, items, viewingId]);
 
@@ -278,7 +287,7 @@ export function DepositsSavingsView({
         }
       />
 
-      {isTerm ? (
+      {isTerm && (viewingId != null || viewOpened) ? (
         <DepositAccountViewModal account={viewing} onClose={() => setViewingId(null)} />
       ) : null}
 

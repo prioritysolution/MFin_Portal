@@ -39,6 +39,7 @@ function readUserFields(raw: AuthUserDto & Record<string, unknown>) {
     mobile: asText(raw.mobile as string | null | undefined) || null,
     email: asText(raw.email as string | null | undefined) || null,
     joinDate: asText((raw.join_date ?? raw.joinDate) as string | null | undefined) || null,
+    isFieldStaff: asBoolean(raw.isFieldStaff) || asBoolean(raw.is_field_staff),
     userPhone: asText((raw.user_phone ?? raw.userPhone) as string | null | undefined) || null,
     userCode: asText(
       (raw.user_code as string | null | undefined) ??
@@ -161,6 +162,7 @@ export function mapAuthUserDto(dto: AuthUserDto): AuthUser {
     mobile: fields.mobile,
     email: fields.email,
     joinDate: fields.joinDate,
+    isFieldStaff: fields.isFieldStaff,
     userCode: fields.userCode,
     userMob: fields.userMob,
     userPhone: fields.userPhone,
@@ -187,7 +189,12 @@ export function mapLoginDataToSession(dto: LoginDataDto): {
   orgSchema: string;
   user: AuthUser;
 } {
-  const orgSchema = dto.org_schema ?? dto.orgSchema ?? dto.user.org_schema ?? "";
+  const orgSchema =
+    dto.org_schema ??
+    dto.orgSchema ??
+    dto.user.org_schema ??
+    (dto.user as { orgSchema?: string }).orgSchema ??
+    "";
   return {
     token: dto.token,
     tokenType: dto.token_type ?? (dto as { tokenType?: string }).tokenType ?? "Bearer",

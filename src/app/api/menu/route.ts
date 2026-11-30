@@ -6,7 +6,8 @@ import {
   toMenuLang,
 } from "@/features/navigation/utils/menu-lang";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
-import { requireSessionUser } from "@/lib/auth/bff-scope";
+import { requireAuthSession } from "@/lib/auth/bff-scope";
+import type { AuthUser } from "@/features/auth/types/auth";
 
 /**
  * Resolve MenuTree `role_id` for Laravel.
@@ -14,7 +15,7 @@ import { requireSessionUser } from "@/lib/auth/bff-scope";
  * otherwise use the primary role from the login session.
  */
 function resolveMenuRoleId(
-  user: Awaited<ReturnType<typeof requireSessionUser>>,
+  user: AuthUser,
   requestedRaw: string | null,
 ): number | undefined {
   const roleIds = [
@@ -36,7 +37,8 @@ function resolveMenuRoleId(
 
 export async function GET(request: Request) {
   try {
-    const user = await requireSessionUser();
+    const session = await requireAuthSession();
+    const user = session.user;
     const { searchParams } = new URL(request.url);
     const statusParam = searchParams.get("status");
     const roleId = resolveMenuRoleId(user, searchParams.get("role_id"));
@@ -52,7 +54,7 @@ export async function GET(request: Request) {
       status: statusParam ? Number(statusParam) : 1,
       roleId,
       lang,
-    });
+    }, session.token);
 
     return NextResponse.json({
       success: true,

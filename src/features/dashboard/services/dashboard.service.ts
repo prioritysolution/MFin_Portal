@@ -22,8 +22,8 @@ import {
 } from "../schemas/dashboard.schema";
 import type { DashboardSnapshot } from "../types/dashboard.types";
 
-async function withToken<T>(run: (token: string) => Promise<T>): Promise<T> {
-  const token = await getAccessToken();
+async function withToken<T>(run: (token: string) => Promise<T>, accessToken?: string): Promise<T> {
+  const token = accessToken ?? await getAccessToken();
   if (!token) {
     throw new ApiError({ message: "Unauthorized. Bearer token required.", status: 401, code: "UNAUTHORIZED" });
   }
@@ -45,7 +45,7 @@ function validationError(error: { flatten: () => unknown; issues: { message: str
 }
 
 /** Laravel: GET /api/DashboardGet */
-export async function getDashboard(input: unknown): Promise<DashboardSnapshot> {
+export async function getDashboard(input: unknown, accessToken?: string): Promise<DashboardSnapshot> {
   const parsed = dashboardQuerySchema.safeParse(input);
   if (!parsed.success) throw validationError(parsed.error);
   const query = parsed.data;
@@ -93,5 +93,5 @@ export async function getDashboard(input: unknown): Promise<DashboardSnapshot> {
         return parsed.success ? [mapDashboardLoan(parsed.data)] : [];
       }),
     };
-  });
+  }, accessToken);
 }

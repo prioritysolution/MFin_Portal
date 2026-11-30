@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { LosTrackingView } from "@/features/los/components/LosTrackingView";
 import { getSessionUser } from "@/lib/auth/session";
+import { isHeadOfficeUser } from "@/lib/permissions";
 
 export async function generateMetadata() {
   const t = await getTranslations("loanModule.screens.tracking");
@@ -15,7 +16,7 @@ export default async function Page() {
 
   return (
     <LosTrackingView
-      isHead={user?.isHead ?? false}
+      isHead={user ? isHeadOfficeUser(user) : false}
       branchId={user?.branchId ?? null}
       branchName={user?.branchName ?? ""}
     />

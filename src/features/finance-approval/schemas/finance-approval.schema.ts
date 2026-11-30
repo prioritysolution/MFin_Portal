@@ -1,0 +1,63 @@
+import { z } from "zod";
+import { FINANCE_APPROVAL_ITEM_TYPES } from "../types/finance-approval.types";
+
+const booleanDto = z
+  .union([z.boolean(), z.literal(0), z.literal(1)])
+  .transform((value) => value === true || value === 1);
+
+export const financeApprovalListQuerySchema = z.object({
+  itemType: z.enum(FINANCE_APPROVAL_ITEM_TYPES).optional(),
+  branchId: z.number().int().positive().optional(),
+  keyword: z.string().trim().max(100).optional(),
+  page: z.number().int().min(1).optional(),
+  perPage: z.number().int().min(1).max(200).optional(),
+});
+
+export const financeApprovalItemDtoSchema = z.object({
+  item_type: z.enum(FINANCE_APPROVAL_ITEM_TYPES),
+  record_id: z.coerce.number().int().positive(),
+  reference_no: z.string().nullish().transform((value) => value ?? ""),
+  title: z.string().nullish().transform((value) => value ?? ""),
+  party_name: z.string().nullish().transform((value) => value ?? ""),
+  amount: z.coerce.number().finite().nullable(),
+  branch_id: z.coerce.number().int().positive(),
+  branch_name: z.string().nullish().transform((value) => value ?? ""),
+  status_cd: z.coerce.number().int(),
+  status_desc: z.string().nullish().transform((value) => value ?? ""),
+  requested_by: z.coerce.number().int().positive().nullable(),
+  requested_by_name: z.string().nullish().transform((value) => value ?? ""),
+  requested_at: z.string().nullish().transform((value) => value ?? ""),
+  can_approve: booleanDto,
+});
+
+export const financeApprovalMetaDtoSchema = z.object({
+  total: z.coerce.number().int().min(0),
+  page: z.coerce.number().int().min(1),
+  per_page: z.coerce.number().int().min(1),
+  last_page: z.coerce.number().int().min(1),
+  has_more: booleanDto.optional(),
+});
+
+export const financeApprovalActionSchema = z
+  .object({
+    itemType: z.enum(FINANCE_APPROVAL_ITEM_TYPES),
+    recordId: z.number().int().positive(),
+    approve: z.boolean(),
+    remarks: z.string().trim().max(500).optional(),
+  })
+  .superRefine((value, context) => {
+    if (!value.approve && !value.remarks) {
+      context.addIssue({
+        code: "custom",
+        path: ["remarks"],
+        message: "Remarks are required when rejecting an item.",
+      });
+    }
+    if (value.itemType === "deposit_account" && !value.approve) {
+      context.addIssue({
+        code: "custom",
+        path: ["approve"],
+        message: "Deposit accounts support approval only.",
+      });
+    }
+  });

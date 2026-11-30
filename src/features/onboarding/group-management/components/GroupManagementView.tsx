@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { useEffect, useState, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
@@ -36,10 +38,12 @@ import type { Staff } from "@/features/master/staff/types/staff.types";
 import type { ApplOption } from "@/features/master/appl-options/types/appl-options.types";
 import { GroupManagementFilters } from "./GroupManagementFilters";
 import { GroupManagementTable } from "./GroupManagementTable";
-import { GroupManagementDrawer } from "./GroupManagementDrawer";
-import { GroupManagementForm, type GroupFormState } from "./GroupManagementForm";
+import type { GroupFormState } from "./GroupManagementForm";
 import { GroupStatusConfirmDialog } from "./GroupStatusConfirmDialog";
 import { GroupKycModal } from "@/features/onboarding/group-kyc";
+
+const GroupManagementDrawer = dynamic(() => import("./GroupManagementDrawer").then((mod) => mod.GroupManagementDrawer));
+const GroupManagementForm = dynamic(() => import("./GroupManagementForm").then((mod) => mod.GroupManagementForm));
 
 const DEFAULT_FILTERS: GroupFilterValues = {
   keyword: "",

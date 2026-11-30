@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { Button } from "@/components/ui/Button";
 import { DateField, SelectField } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
-import { fetchApplOptions, type ApplOption } from "@/features/master/appl-options";
+import { fetchApplOptions, fetchApplOptionsBatch, type ApplOption } from "@/features/master/appl-options";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
 import type { BranchListResult } from "@/features/master/branch/types/branch.types";
 import {
@@ -52,11 +52,10 @@ export function DepositAccountFilters({
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      const [productResult, branchResult, statusOptions, customerOptions]: [
+      const [productResult, branchResult, optionGroups]: [
         DepositProductType[],
         BranchListResult | null,
-        ApplOption[],
-        ApplOption[],
+        [ApplOption[], ApplOption[]],
       ] = await Promise.all([
           fetchDepositProducts({
             depositTypeCd,
@@ -65,10 +64,12 @@ export function DepositAccountFilters({
           isHead
             ? fetchBranchList({ perPage: 200, isActive: 1 }).catch(() => null)
             : Promise.resolve(null),
-          fetchApplOptions(OPT_STATUS).catch(() => []),
-          fetchApplOptions(OPT_CUST_TYPE).catch(() => []),
+          fetchApplOptionsBatch([OPT_STATUS, OPT_CUST_TYPE])
+            .then((groups): [ApplOption[], ApplOption[]] => [groups[OPT_STATUS] ?? [], groups[OPT_CUST_TYPE] ?? []])
+            .catch(() => Promise.all([fetchApplOptions(OPT_STATUS).catch(() => []), fetchApplOptions(OPT_CUST_TYPE).catch(() => [])])),
         ]);
       if (cancelled) return;
+      const [statusOptions, customerOptions] = optionGroups;
       setProducts(productResult);
       setBranches(
         branchResult?.items.map((branch) => ({
@@ -97,7 +98,7 @@ export function DepositAccountFilters({
     };
   }, [depositTypeCd, isHead]);
 
-  const schemes = products
+  const schemes = useMemo(() => products
     .filter(
       (product) =>
         values.prodTypeCd === "" || String(product.prodTypeCd) === values.prodTypeCd,
@@ -108,7 +109,7 @@ export function DepositAccountFilters({
       label: scheme.schemeCode
         ? t("filters.schemeOption", { code: scheme.schemeCode, name: scheme.schemeName })
         : scheme.schemeName,
-    }));
+    })), [products, values.prodTypeCd, t]);
 
   const scope =
     values.memberId !== ""

@@ -74,10 +74,11 @@ function queryString(query: SavingsTransactionListQuery): string {
 
 export async function fetchSavingsTransactions(
   query: SavingsTransactionListQuery = {},
+  signal?: AbortSignal,
 ): Promise<SavingsTransactionListResult> {
   const response = await fetch(
     `${endpoints.bff.savingsTransactions}${queryString(query)}`,
-    { method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin" },
+    { method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin", signal },
   );
   const payload = await readEnvelope<SavingsTransactionListResult>(response);
   return payload.data ?? { items: [], meta: null };
@@ -103,7 +104,7 @@ export async function fetchSavingsCustomers(query: {
   keyword?: string;
   page?: number;
   perPage?: number;
-} = {}): Promise<SavingsCustomerListResult> {
+} = {}, signal?: AbortSignal): Promise<SavingsCustomerListResult> {
   const params = new URLSearchParams();
   if (query.keyword) params.set("keyword", query.keyword);
   if (query.page != null) params.set("page", String(query.page));
@@ -111,7 +112,7 @@ export async function fetchSavingsCustomers(query: {
   const text = params.toString();
   const response = await fetch(
     `${endpoints.bff.savingsTransactionCustomers}${text ? `?${text}` : ""}`,
-    { method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin" },
+    { method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin", signal },
   );
   const payload = await readEnvelope<SavingsCustomerListResult>(response);
   return payload.data ?? { items: [], meta: null };

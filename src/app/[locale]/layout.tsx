@@ -26,8 +26,7 @@ export default async function LocaleLayout({
   }
 
   setRequestLocale(locale);
-  const messages = await getMessages();
-  const cookieStore = await cookies();
+  const [messages, cookieStore] = await Promise.all([getMessages(), cookies()]);
   const storedTheme = cookieStore.get(THEME_COOKIE)?.value;
   const theme = isThemeMode(storedTheme) ? storedTheme : "light";
 

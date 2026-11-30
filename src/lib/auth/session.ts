@@ -1,5 +1,7 @@
 import "server-only";
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { cookies } from "next/headers";
 import { isProductionEnv, getAuthSessionSecret } from "@/lib/config/env";
 import type { AuthRole, AuthSession, AuthUser } from "@/features/auth/types/auth";
@@ -10,6 +12,19 @@ import {
   unsealSessionPayload,
   type SealedSessionPayload,
 } from "@/lib/auth/session-seal";
+
+type SessionCache = { value?: Promise<AuthSession | null> };
+const requestSessionCache = new AsyncLocalStorage<SessionCache>();
+
+/** Share one session lookup only within a single BFF request. */
+export function withRequestSessionCache<T>(work: () => Promise<T>): Promise<T> {
+  return requestSessionCache.run({}, work);
+}
+
+function invalidateRequestSession(): void {
+  const cache = requestSessionCache.getStore();
+  if (cache) cache.value = undefined;
+}
 
 function cookieOptions(maxAge: number) {
   return {
@@ -33,7 +48,7 @@ function normalizeSessionUser(user: SealedSessionPayload["user"]): AuthUser {
   return {
     userId: user.userId,
     orgId: user.orgId,
-    branchId: user.branchId,
+    branchId: typeof user.branchId === "number" ? user.branchId : null,
     userName: user.userName,
     shortName: user.shortName ?? null,
     staffId: user.staffId ?? null,
@@ -45,6 +60,7 @@ function normalizeSessionUser(user: SealedSessionPayload["user"]): AuthUser {
     mobile: user.mobile ?? null,
     email: user.email ?? null,
     joinDate: user.joinDate ?? null,
+    isFieldStaff: user.isFieldStaff === true,
     userCode: user.userCode,
     userMob: user.userMob,
     userPhone: user.userPhone ?? null,
@@ -54,8 +70,8 @@ function normalizeSessionUser(user: SealedSessionPayload["user"]): AuthUser {
     orgDisplayName: user.orgDisplayName,
     legalName: user.legalName,
     orgSchema: user.orgSchema,
-    branchCode: user.branchCode,
-    branchName: user.branchName,
+    branchCode: typeof user.branchCode === "string" ? user.branchCode : null,
+    branchName: typeof user.branchName === "string" ? user.branchName : null,
     isHead: user.isHead,
     roleId: typeof user.roleId === "number" ? user.roleId : (roles[0]?.roleId ?? null),
     roleName:
@@ -72,6 +88,7 @@ export async function setAuthSession(
   session: AuthSession,
   options: { persist?: boolean } = {},
 ): Promise<void> {
+  invalidateRequestSession();
   const store = await cookies();
   const persist = options.persist !== false;
   const sealed = await sealSessionPayload({ ...session, persist }, getAuthSessionSecret());
@@ -94,11 +111,19 @@ export async function setAuthSession(
 }
 
 export async function clearAuthSession(): Promise<void> {
+  invalidateRequestSession();
   const store = await cookies();
   store.set(AUTH_SESSION_COOKIE, "", cookieOptions(0));
 }
 
 export async function getAuthSession(): Promise<AuthSession | null> {
+  const cache = requestSessionCache.getStore();
+  if (!cache) return readAuthSession();
+  if (!cache.value) cache.value = readAuthSession();
+  return cache.value;
+}
+
+async function readAuthSession(): Promise<AuthSession | null> {
   const store = await cookies();
   const raw = store.get(AUTH_SESSION_COOKIE)?.value;
   if (!raw) return null;

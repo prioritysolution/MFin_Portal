@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -21,12 +23,6 @@ import { fetchCenterList } from "@/features/master/center/services/center-client
 import { fetchGroups } from "@/features/onboarding/group-management/services/group-client";
 import type { Group } from "@/features/onboarding/group-management/types/group.types";
 import {
-  AssignMembersModal,
-  EditMembershipModal,
-  ExitMemberModal,
-  MoveMemberModal,
-} from "@/features/onboarding/group-member-mapping/components/GroupMemberDialogs";
-import {
   fetchMemberGroupCheck,
   fetchMemberships,
   isMemberGroupClientError,
@@ -38,6 +34,11 @@ import {
   normalizeRole,
 } from "@/features/onboarding/group-member-mapping/lib/group-rules";
 import { MIN_GROUP_MEMBERS } from "@/features/onboarding/group-member-mapping/types/member-group.types";
+
+const AssignMembersModal = dynamic(() => import("@/features/onboarding/group-member-mapping/components/GroupMemberDialogs").then((mod) => mod.AssignMembersModal));
+const EditMembershipModal = dynamic(() => import("@/features/onboarding/group-member-mapping/components/GroupMemberDialogs").then((mod) => mod.EditMembershipModal));
+const ExitMemberModal = dynamic(() => import("@/features/onboarding/group-member-mapping/components/GroupMemberDialogs").then((mod) => mod.ExitMemberModal));
+const MoveMemberModal = dynamic(() => import("@/features/onboarding/group-member-mapping/components/GroupMemberDialogs").then((mod) => mod.MoveMemberModal));
 
 type DialogKind = "assign" | "move" | "edit" | "exit" | null;
 
@@ -65,6 +66,8 @@ export function GroupMemberMappingView() {
   const [rosterError, setRosterError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [dialog, setDialog] = useState<DialogKind>(null);
+  const [dialogsOpened, setDialogsOpened] = useState(false);
+  useEffect(() => { if (dialog != null) setDialogsOpened(true); }, [dialog]);
   const [activeRow, setActiveRow] = useState<GroupMembership | null>(null);
   const [loanMessage, setLoanMessage] = useState("");
 
@@ -467,6 +470,7 @@ export function GroupMemberMappingView() {
         </section>
       </div>
 
+      {(dialog != null || dialogsOpened) && <>
       <AssignMembersModal
         open={dialog === "assign"}
         group={selected}
@@ -498,6 +502,7 @@ export function GroupMemberMappingView() {
         onSaved={saved}
         onWarning={setLoanMessage}
       />
+      </>}
       <ConfirmDialog
         open={loanMessage !== ""}
         onClose={() => setLoanMessage("")}

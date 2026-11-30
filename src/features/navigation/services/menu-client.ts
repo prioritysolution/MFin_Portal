@@ -25,6 +25,14 @@ type MenuEnvelope = {
 };
 
 const inflightByKey = new Map<string, Promise<MenuClientResult>>();
+const recentByKey = new Map<string, { result: MenuClientResult; until: number }>();
+let cacheGeneration = 0;
+
+export function invalidateMenuRequestCache(): void {
+  cacheGeneration += 1;
+  recentByKey.clear();
+  inflightByKey.clear();
+}
 
 let menuSnapshot: { key: string; items: MenuTreeNode[] | null } = {
   key: "",
@@ -58,7 +66,7 @@ function notifyStoredMenu(): void {
 export function clearMenuClientCache(): void {
   clearStoredMenu();
   notifyStoredMenu();
-  inflightByKey.clear();
+  invalidateMenuRequestCache();
 }
 
 export function getStoredMenuForUser(
@@ -157,14 +165,24 @@ export async function fetchMenuClient(options?: {
   lang?: string | null;
 }): Promise<MenuClientResult> {
   const key = menuRequestKey(options);
+  const scoped = options?.userId != null && options.orgId != null;
+  const cached = recentByKey.get(key);
+  if (scoped && cached && cached.until > Date.now()) return cached.result;
   const existing = inflightByKey.get(key);
   if (existing) return existing;
 
-  const request = fetchMenuOnce(options).finally(() => {
-    inflightByKey.delete(key);
+  const generation = cacheGeneration;
+  const request = fetchMenuOnce(options).then((result) => {
+    if (scoped && result.ok && generation === cacheGeneration) {
+      recentByKey.set(key, { result, until: Date.now() + 5_000 });
+    }
+    return result;
+  }).finally(() => {
+    if (inflightByKey.get(key) === request) inflightByKey.delete(key);
   });
   inflightByKey.set(key, request);
   return request;
+
 }
 
 export { menusEqual };

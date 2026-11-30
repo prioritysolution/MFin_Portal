@@ -3,6 +3,7 @@
  */
 
 import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import { invalidateMenuRequestCache } from "@/features/navigation/services/menu-client";
 import type {
   Role,
   RoleCreateInput,
@@ -78,7 +79,7 @@ export async function fetchRoleList(
   query: RoleListQuery = {},
 ): Promise<RoleListResult> {
   const qs = listQueryKey(query);
-  return dedupeRequest(
+  return structuredClone(await dedupeRequest(
     `master:roles:${qs}`,
     async () => {
       const response = await fetch(
@@ -91,8 +92,8 @@ export async function fetchRoleList(
       );
       return parseEnvelope<RoleListResult>(response);
     },
-    0,
-  );
+    5_000,
+  ));
 }
 
 export async function createRole(input: RoleCreateInput): Promise<Role> {
@@ -107,6 +108,7 @@ export async function createRole(input: RoleCreateInput): Promise<Role> {
   });
   const data = await parseEnvelope<Role>(response);
   clearDedupe();
+  invalidateMenuRequestCache();
   return data;
 }
 
@@ -122,6 +124,7 @@ export async function updateRole(input: RoleUpdateInput): Promise<Role> {
   });
   const data = await parseEnvelope<Role>(response);
   clearDedupe();
+  invalidateMenuRequestCache();
   return data;
 }
 

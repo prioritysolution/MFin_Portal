@@ -1,3 +1,4 @@
+import { clearDedupe } from "@/lib/client/request-dedupe";
 import type { AuthUser } from "@/features/auth/types/auth";
 
 const AUTH_USER_STORAGE_KEY = "mfin.auth.user.v1";
@@ -34,6 +35,7 @@ export function getStoredAuthUser(): AuthUser | null {
 }
 
 export function clearStoredAuthUser(): void {
+  clearDedupe();
   if (!canUseStorage()) return;
   try {
     window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);

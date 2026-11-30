@@ -1,3 +1,4 @@
+import { withRequestSessionCache } from "@/lib/auth/session";
 import { resolveBranchFilter as scopedBranch } from "@/lib/auth/bff-scope";
 import { NextResponse } from "next/server";
 import { listGroups } from "@/features/onboarding/group-management/services/group.service";
@@ -49,6 +50,7 @@ async function assertGroupBranch(groupId: number, branchId: number | undefined) 
 }
 
 export async function GET(request: Request) {
+  return withRequestSessionCache(async () => {
   try {
     const user = await requireSessionUser();
     const params = new URL(request.url).searchParams;
@@ -96,9 +98,12 @@ export async function GET(request: Request) {
   } catch (error) {
     return toBffErrorResponse(error);
   }
+
+  });
 }
 
 export async function POST(request: Request) {
+  return withRequestSessionCache(async () => {
   try {
     const user = await requireSessionUser();
     const body = (await request.json()) as Record<string, unknown>;
@@ -186,4 +191,6 @@ export async function POST(request: Request) {
   } catch (error) {
     return loanWarning(error) ?? toBffErrorResponse(error);
   }
+
+  });
 }

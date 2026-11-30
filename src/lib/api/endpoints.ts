@@ -8,11 +8,14 @@
 export const endpoints = {
   auth: {
     login: "/api/auth/login",
+    fieldAgentLogin: "/api/auth/field-agent/login",
+    changePassword: "/api/auth/change-password",
     logout: "/api/auth/logout",
     me: "/api/auth/me",
   },
   /** Same-origin BFF routes (browser → Next → Laravel). */
   bff: {
+    financeApproval: "/api/finance-approval",
     virtualBank: "/api/master/virtual-ac-config",
     openingDeposits: "/api/opening/deposits",
     openingDepositCustomers: "/api/opening/deposits/customers",
@@ -245,6 +248,10 @@ export const endpoints = {
   loanApproval: {
     list: "/api/LoanApprovalList",
     add: "/api/LoanApprovalAdd",
+  },
+  financeApproval: {
+    list: "/api/FinanceApprovalList",
+    action: "/api/FinanceApprovalAction",
   },
   loanDisbursement: {
     list: "/api/LoanDisbursementList",

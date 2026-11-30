@@ -1,3 +1,4 @@
+import { withRequestSessionCache } from "@/lib/auth/session";
 import { NextResponse } from "next/server";
 import {
   changeMemberStatus,
@@ -58,6 +59,7 @@ function parseNominees(value: unknown): MemberNomineeInput[] | undefined | "inva
 }
 
 export async function GET(request: Request) {
+  return withRequestSessionCache(async () => {
   try {
     const user = await requireSessionUser();
     const params = new URL(request.url).searchParams;
@@ -84,9 +86,12 @@ export async function GET(request: Request) {
   } catch (error) {
     return toBffErrorResponse(error);
   }
+
+  });
 }
 
 export async function POST(request: Request) {
+  return withRequestSessionCache(async () => {
   try {
     const user = await requireSessionUser();
     const body = (await request.json()) as Record<string, unknown> & {
@@ -188,4 +193,6 @@ export async function POST(request: Request) {
   } catch (error) {
     return toBffErrorResponse(error);
   }
+
+  });
 }

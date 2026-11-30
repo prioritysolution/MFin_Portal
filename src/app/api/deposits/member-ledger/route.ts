@@ -1,3 +1,4 @@
+import { withRequestSessionCache } from "@/lib/auth/session";
 import { NextResponse } from "next/server";
 import { getMemberLedger } from "@/features/deposits/member-ledger/services/member-ledger.service";
 import { listMembers } from "@/features/onboarding/member-registration/services/member.service";
@@ -20,6 +21,7 @@ async function assertMember(memberId: number) {
 
 /** Laravel: GET /api/MemberLedger */
 export async function GET(request: Request) {
+  return withRequestSessionCache(async () => {
   try {
     const memberId = Number(new URL(request.url).searchParams.get("member_id"));
     if (!Number.isInteger(memberId) || memberId <= 0) {
@@ -35,4 +37,6 @@ export async function GET(request: Request) {
   } catch (error) {
     return toBffErrorResponse(error);
   }
+
+  });
 }

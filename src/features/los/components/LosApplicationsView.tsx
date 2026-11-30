@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Eye, History, Pencil, Plus, RotateCw, ShieldAlert, Sparkles } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -22,13 +24,14 @@ import {
   LosApplicationsFilters,
   type LosApplicationFilterValues,
 } from "./LosApplicationsFilters";
-import { LosApplicationDrawer } from "./LosApplicationDrawer";
-import { LosApplicationFormModal } from "./LosApplicationFormModal";
 import { LosApplicationStatusModal } from "./LosApplicationStatusModal";
 import type {
   LoanApplicationRow,
   LoanApplicationSummary,
 } from "../types/los.types";
+
+const LosApplicationDrawer = dynamic(() => import("./LosApplicationDrawer").then((mod) => mod.LosApplicationDrawer));
+const LosApplicationFormModal = dynamic(() => import("./LosApplicationFormModal").then((mod) => mod.LosApplicationFormModal));
 
 function stageTone(stage: string): BadgeTone {
   if (stage === "disbursed") return "success";
@@ -80,6 +83,10 @@ export function LosApplicationsView({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<"overview" | "timeline" | "eligibility">("overview");
   const [formModalOpen, setFormModalOpen] = useState(false);
+  const [drawerOpened, setDrawerOpened] = useState(false);
+  const [formOpened, setFormOpened] = useState(false);
+  useEffect(() => { if (drawerOpen) setDrawerOpened(true); }, [drawerOpen]);
+  useEffect(() => { if (formModalOpen) setFormOpened(true); }, [formModalOpen]);
   const [editingApp, setEditingApp] = useState<LoanApplicationRow | null>(null);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [statusApp, setStatusApp] = useState<LoanApplicationRow | null>(null);
@@ -480,7 +487,7 @@ export function LosApplicationsView({
       />
 
       {/* Full Record Drawer with Child Records & Timeline */}
-      <LosApplicationDrawer
+      {(drawerOpen || drawerOpened) && <LosApplicationDrawer
         applicationId={selectedAppId}
         open={drawerOpen}
         initialTab={drawerInitialTab}
@@ -489,10 +496,10 @@ export function LosApplicationsView({
           void load();
           setSuccessMessage("Application updated");
         }}
-      />
+      />}
 
       {/* Create / Edit Modal */}
-      <LosApplicationFormModal
+      {(formModalOpen || formOpened) && <LosApplicationFormModal
         open={formModalOpen}
         editingApp={editingApp}
         onClose={() => setFormModalOpen(false)}
@@ -500,7 +507,7 @@ export function LosApplicationsView({
           void load();
           setSuccessMessage(editingApp ? "Application updated successfully" : "Application created successfully");
         }}
-      />
+      />}
 
       {/* Status Modal */}
       <LosApplicationStatusModal

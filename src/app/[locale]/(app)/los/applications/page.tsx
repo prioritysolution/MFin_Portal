@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { LosApplicationsView } from "@/features/los/components/LosApplicationsView";
 import { getSessionUser } from "@/lib/auth/session";
+import { isHeadOfficeUser } from "@/lib/permissions";
 
 export async function generateMetadata() {
   const t = await getTranslations("los.applications");
@@ -15,7 +16,7 @@ export default async function Page() {
 
   return (
     <LosApplicationsView
-      isHead={user?.isHead ?? false}
+      isHead={user ? isHeadOfficeUser(user) : false}
       branchId={user?.branchId ?? null}
       branchName={user?.branchName ?? ""}
     />

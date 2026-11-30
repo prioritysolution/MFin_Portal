@@ -157,6 +157,7 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const navScrollRef = useRef<HTMLDivElement>(null);
   const pendingToggleRef = useRef<{ key: string; top: number; opening: boolean } | null>(null);
+  const lastRevealRef = useRef<{ key: string; hasCurrent: boolean } | null>(null);
 
   useLayoutEffect(() => {
     if (shownMenu.status !== "ready") return;
@@ -223,12 +224,42 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
     return active ? String(active.id) : null;
   }, [shownMenu, pathname]);
 
+  const menuReady = shownMenu.status === "ready";
+  const hasMenuOverride =
+    menuOverride?.pathname === pathname &&
+    menuOverride.userId === user.userId &&
+    menuOverride.orgId === user.orgId;
+  const hasMenuOverrideRef = useRef(hasMenuOverride);
+  hasMenuOverrideRef.current = hasMenuOverride;
+  const expandedKey = hasMenuOverride ? menuOverride.key : activeNodeKey;
+
   useEffect(() => {
-    if (shownMenu.status !== "ready") return;
+    setMenuOverride((current) =>
+      current &&
+      (current.pathname !== pathname ||
+        current.userId !== user.userId ||
+        current.orgId !== user.orgId)
+        ? null
+        : current,
+    );
+  }, [pathname, user.userId, user.orgId]);
+
+  useEffect(() => {
+    if (!menuReady || hasMenuOverride) return;
     const scroller = navScrollRef.current;
     if (!scroller) return;
 
-    const reveal = () => {
+    const revealKey = `${user.userId}:${user.orgId}:${pathname}:${activeNodeKey ?? ""}`;
+    const hasCurrent = Boolean(scroller.querySelector("[data-menu-current='true']"));
+    if (
+      lastRevealRef.current?.key === revealKey &&
+      lastRevealRef.current.hasCurrent === hasCurrent
+    ) {
+      return;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      if (hasMenuOverrideRef.current) return;
       const current = scroller.querySelector<HTMLElement>(
         "[data-menu-current='true']",
       );
@@ -239,19 +270,15 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
         : null;
       const target =
         current && current.getBoundingClientRect().height > 8 ? current : group;
+      lastRevealRef.current = { key: revealKey, hasCurrent: Boolean(current) };
       if (!target) return;
       revealMenuItem(scroller, target);
-    };
+    });
 
-    const frame = window.requestAnimationFrame(reveal);
-    const timer = window.setTimeout(reveal, 240);
     return () => {
       window.cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
     };
-  }, [activeNodeKey, shownMenu, pathname]);
-
-  const expandedKey = menuOverride?.pathname === pathname && menuOverride.userId === user.userId && menuOverride.orgId === user.orgId ? menuOverride.key : activeNodeKey;
+  }, [activeNodeKey, hasMenuOverride, menuReady, pathname, user.orgId, user.userId]);
 
   useLayoutEffect(() => {
     const pending = pendingToggleRef.current;
@@ -277,13 +304,20 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
   }, [expandedKey]);
 
   function toggleNode(key: string) {
-    const next = expandedKey === key ? (key === activeNodeKey ? null : activeNodeKey) : key;
+    const next = expandedKey === key ? null : key;
     const group = Array.from(navScrollRef.current?.querySelectorAll<HTMLElement>("[data-menu-group]") ?? [])
       .find((element) => element.dataset.menuGroup === key);
     if (group) {
       pendingToggleRef.current = { key, top: group.getBoundingClientRect().top, opening: next === key };
     }
     setMenuOverride({ pathname, userId: user.userId, orgId: user.orgId, key: next });
+  }
+
+  function handleLinkClick(href: string) {
+    if (href === pathname) {
+      setMenuOverride(null);
+    }
+    onClose();
   }
 
   async function handleLogout() {
@@ -341,7 +375,7 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
         >
           <Link
             href={primaryNav.href}
-            onClick={onClose}
+            onClick={() => handleLinkClick(primaryNav.href)}
             data-menu-current={pathname === primaryNav.href ? "true" : undefined}
             aria-current={pathname === primaryNav.href ? "page" : undefined}
             className={`mb-5 flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-semibold transition ${
@@ -410,7 +444,8 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
                       {leafHref ? (
                         <Link
                           href={leafHref}
-                          onClick={onClose}
+                          prefetch={false}
+                          onClick={() => handleLinkClick(leafHref)}
                           data-menu-current={active ? "true" : undefined}
                           aria-current={active ? "page" : undefined}
                           className={`flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left text-sm transition ${
@@ -485,7 +520,8 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
                                   {childHref ? (
                                     <Link
                                       href={childHref}
-                                      onClick={() => { setMenuOverride(null); onClose(); }}
+                                      prefetch={false}
+                                      onClick={() => handleLinkClick(childHref)}
                                       data-menu-current={
                                         childActive ? "true" : undefined
                                       }

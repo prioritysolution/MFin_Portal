@@ -51,8 +51,7 @@ type RootLayoutProps = {
  * Locale is resolved via next-intl for the lang attribute.
  */
 export default async function RootLayout({ children }: RootLayoutProps) {
-  const locale = await getLocale();
-  const cookieStore = await cookies();
+  const [locale, cookieStore] = await Promise.all([getLocale(), cookies()]);
   const storedTheme = cookieStore.get(THEME_COOKIE)?.value;
   const theme = isThemeMode(storedTheme) ? storedTheme : "light";
 

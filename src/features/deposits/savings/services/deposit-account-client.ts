@@ -161,11 +161,10 @@ function listQueryKey(query: DepositAccountListQuery): string {
 
 export async function fetchDepositAccounts(
   query: DepositAccountListQuery = {},
+  signal?: AbortSignal,
 ): Promise<DepositAccountListResult> {
   const qs = listQueryKey(query);
-  return dedupeRequest(
-    `deposits:accounts:${qs}`,
-    async () => {
+  const load = async () => {
       const response = await fetch(
         `${endpoints.bff.depositAccounts}${qs === "default" ? "" : `?${qs}`}`,
         {
@@ -173,12 +172,12 @@ export async function fetchDepositAccounts(
           headers: { Accept: "application/json" },
           credentials: "same-origin",
           cache: "no-store",
+          signal,
         },
       );
       return parseEnvelope<DepositAccountListResult>(response);
-    },
-    0,
-  );
+    };
+  return signal ? load() : dedupeRequest(`deposits:accounts:${qs}`, load, 0);
 }
 
 async function postAccount<T>(body: unknown): Promise<T> {

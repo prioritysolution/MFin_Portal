@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import dynamic from "next/dynamic";
 
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { Plus } from "lucide-react";
@@ -37,11 +38,13 @@ import type { ApplOption } from "@/features/master/appl-options/types/appl-optio
 import type { Group } from "@/features/onboarding/group-management/types/group.types";
 import { MemberRegistrationFilters } from "./MemberRegistrationFilters";
 import { MemberRegistrationTable } from "./MemberRegistrationTable";
-import { MemberRegistrationDrawer } from "./MemberRegistrationDrawer";
-import { MemberRegistrationForm, type MemberFormState } from "./MemberRegistrationForm";
+import type { MemberFormState } from "./MemberRegistrationForm";
 import { MemberStatusConfirmDialog } from "./MemberStatusConfirmDialog";
-import { MemberKycModal } from "@/features/onboarding/member-kyc";
-import { MemberLocationModal } from "@/features/onboarding/member-location";
+
+const MemberKycModal = dynamic(() => import("@/features/onboarding/member-kyc/components/MemberKycModal").then((mod) => mod.MemberKycModal));
+const MemberLocationModal = dynamic(() => import("@/features/onboarding/member-location/components/MemberLocationModal").then((mod) => mod.MemberLocationModal));
+const MemberRegistrationDrawer = dynamic(() => import("./MemberRegistrationDrawer").then((mod) => mod.MemberRegistrationDrawer));
+const MemberRegistrationForm = dynamic(() => import("./MemberRegistrationForm").then((mod) => mod.MemberRegistrationForm));
 
 const DEFAULT_FILTERS: MemberFilterValues = {
   keyword: "",
@@ -231,6 +234,10 @@ export function MemberRegistrationView() {
   const [viewingMember, setViewingMember] = useState<Member | null>(null);
   const [kycMember, setKycMember] = useState<Member | null>(null);
   const [locationMember, setLocationMember] = useState<Member | null>(null);
+  const [kycOpened, setKycOpened] = useState(false);
+  const [locationOpened, setLocationOpened] = useState(false);
+  useEffect(() => { if (kycMember) setKycOpened(true); }, [kycMember]);
+  useEffect(() => { if (locationMember) setLocationOpened(true); }, [locationMember]);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -308,6 +315,7 @@ export function MemberRegistrationView() {
   useEffect(() => {
     if (!initialized) return;
     let active = true;
+    const controller = new AbortController();
 
     async function loadData() {
       setLoading(true);
@@ -327,7 +335,7 @@ export function MemberRegistrationView() {
             genderCd: filters.genderCd ? Number(filters.genderCd) : undefined,
             statusCd: filters.statusCd ? (Number(filters.statusCd) as MemberStatus) : undefined,
           },
-          { generation: reloadKey, replace: true },
+          { generation: reloadKey, replace: true, signal: controller.signal },
         );
         if (!active) return;
 
@@ -363,6 +371,7 @@ export function MemberRegistrationView() {
     loadData();
     return () => {
       active = false;
+      controller.abort();
     };
   }, [
     page,
@@ -550,8 +559,8 @@ export function MemberRegistrationView() {
         }
       />
 
-      <MemberKycModal member={kycMember} open={kycMember != null} onClose={() => setKycMember(null)} />
-      <MemberLocationModal
+      {(kycMember != null || kycOpened) && <MemberKycModal member={kycMember} open={kycMember != null} onClose={() => setKycMember(null)} />}
+      {(locationMember != null || locationOpened) && <MemberLocationModal
         member={locationMember}
         open={locationMember != null}
         onClose={() => {
@@ -562,7 +571,7 @@ export function MemberRegistrationView() {
             if (fresh) setViewingMember((current) => current?.memberId === memberId ? fresh : current);
           }).catch(() => showToast("Could not refresh member details.", "error"));
         }}
-      />
+      />}
 
       {/* View Drawer (Read-only Slide-over) */}
       {viewingMember ? (

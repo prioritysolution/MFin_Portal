@@ -50,8 +50,9 @@ function parseMenuNode(row: unknown): MenuTreeNode | null {
 
 export async function fetchMenuTree(
   params: FetchMenuTreeParams = {},
+  accessToken?: string,
 ): Promise<MenuTreeNode[]> {
-  const token = await getAccessToken();
+  const token = accessToken ?? await getAccessToken();
   if (!token) {
     throw new ApiError({
       message: "Unauthorized. Bearer token required.",

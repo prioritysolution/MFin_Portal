@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { useEffect, useMemo, useState } from "react";
 import { BookMarked, Landmark, PiggyBank, Printer, Search, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -32,8 +34,9 @@ import {
   type TransMode,
 } from "@/features/deposits/savings-transaction/savings-transaction.constants";
 import type { SavingsTransaction } from "@/features/deposits/savings-transaction/types/savings-transaction.types";
-import { MemberLedgerPrintPreview } from "./MemberLedgerPrintPreview";
 import { useMemberLedgerPrint } from "./useMemberLedgerPrint";
+
+const MemberLedgerPrintPreview = dynamic(() => import("./MemberLedgerPrintPreview").then((mod) => mod.MemberLedgerPrintPreview));
 
 type LedgerTab = "savings" | "term";
 
@@ -75,6 +78,7 @@ export function DepositsMemberLedgerView() {
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setAccountsLoading(true);
       setAccountsError(null);
@@ -83,7 +87,7 @@ export function DepositsMemberLedgerView() {
         perPage: 50,
         depositTypeCd,
         search: keyword.trim() || undefined,
-      })
+      }, controller.signal)
         .then((result) => {
           if (cancelled) return;
           const items = result.items ?? [];
@@ -111,6 +115,7 @@ export function DepositsMemberLedgerView() {
     }, keyword.trim() ? 350 : 0);
     return () => {
       cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [depositTypeCd, keyword, t, tab]);
@@ -123,6 +128,7 @@ export function DepositsMemberLedgerView() {
       return;
     }
     let cancelled = false;
+    const controller = new AbortController();
     setTxnLoading(true);
     setTxnError(null);
     fetchSavingsTransactions({
@@ -133,7 +139,7 @@ export function DepositsMemberLedgerView() {
       fromDate: fromDate || undefined,
       toDate: toDate || undefined,
       statusCd: includePending ? undefined : STATUS_POSTED,
-    })
+    }, controller.signal)
       .then((result) => {
         if (cancelled) return;
         setRows(result.items ?? []);
@@ -152,6 +158,7 @@ export function DepositsMemberLedgerView() {
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [accountId, dateError, depositTypeCd, fromDate, includePending, page, pageSize, t, toDate]);
 

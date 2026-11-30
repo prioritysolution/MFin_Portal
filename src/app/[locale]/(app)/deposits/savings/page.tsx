@@ -6,6 +6,7 @@ import { recordPath } from "@/lib/navigation/record-code";
 import { resolveRecordPage } from "@/lib/navigation/record-page";
 import { redirect } from "@/i18n/navigation";
 import { getSessionUser } from "@/lib/auth/session";
+import { isHeadOfficeUser } from "@/lib/permissions";
 
 export async function generateMetadata() {
   const t = await getTranslations("deposits.savings");
@@ -39,7 +40,7 @@ export default async function Page({ searchParams }: PageProps) {
 
   return (
     <DepositsSavingsView
-      isHead={user?.isHead ?? false}
+      isHead={user ? isHeadOfficeUser(user) : false}
       branchId={user?.branchId ?? null}
       branchName={user?.branchName ?? ""}
       initialFilters={savingsFiltersFromQuery(params)}

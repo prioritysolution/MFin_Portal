@@ -24,6 +24,7 @@ export type SealedSessionPayload = {
     mobile?: string | null;
     email?: string | null;
     joinDate?: string | null;
+    isFieldStaff?: boolean;
     userCode: string;
     userMob: string;
     userPhone?: string | null;
@@ -123,6 +124,9 @@ export async function unsealSessionPayload(
       return null;
     }
     // Backfill role fields for sessions sealed before role_id was stored.
+    parsed.user.branchId =
+      typeof parsed.user.branchId === "number" ? parsed.user.branchId : null;
+    parsed.user.isFieldStaff = parsed.user.isFieldStaff === true;
     parsed.user.roleId =
       typeof parsed.user.roleId === "number" ? parsed.user.roleId : null;
     parsed.user.roleName =

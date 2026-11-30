@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Printer, Search, Send, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -10,7 +12,7 @@ import { PageToast, useToastNotice, useToastText } from "@/components/ui/PageToa
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
-import { fetchApplOptions } from "@/features/master/appl-options";
+import { fetchApplOptions, fetchApplOptionsBatch } from "@/features/master/appl-options";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import { OPT_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
 import { parseYmd, todayYmd } from "@/features/deposits/savings/deposit-account.rules";
@@ -28,8 +30,6 @@ import {
   WITHDRAWAL_BLOCKED,
   type TransMode,
 } from "../savings-transaction.constants";
-import { AccountPickerModal } from "./AccountPickerModal";
-import { SavingsTransactionPrintReport } from "./SavingsTransactionPrintReport";
 import { useSavingsTransactionLabels } from "./useSavingsTransactionLabels";
 import { useSavingsTransactionPrint } from "./useSavingsTransactionPrint";
 import {
@@ -45,6 +45,9 @@ import type {
   SavingsTransaction,
   SavingsTransactionReportContext,
 } from "../types/savings-transaction.types";
+
+const AccountPickerModal = dynamic(() => import("./AccountPickerModal").then((mod) => mod.AccountPickerModal));
+const SavingsTransactionPrintReport = dynamic(() => import("./SavingsTransactionPrintReport").then((mod) => mod.SavingsTransactionPrintReport));
 
 type Filters = {
   search: string;
@@ -133,6 +136,8 @@ export function SavingsTransactionView({
   const [accounts, setAccounts] = useState<SavingsCustomerAccount[]>([]);
   const [balance, setBalance] = useState<SavingsAccountBalance | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerOpened, setPickerOpened] = useState(false);
+  useEffect(() => { if (pickerOpen) setPickerOpened(true); }, [pickerOpen]);
   const [postingVouchers, setPostingVouchers] = useState(false);
   const [accountId, setAccountId] = useState("");
   const [transTypeCd, setTransTypeCd] = useState(String(TRANS_DEPOSIT));
@@ -245,10 +250,9 @@ export function SavingsTransactionView({
   useEffect(() => {
     let cancelled = false;
     async function loadOptions() {
-      const [types, depositTypes] = await Promise.all([
-        fetchApplOptions(OPT_TRANS_TYPE).catch(() => []),
-        fetchApplOptions(OPT_DEPOSIT_TYPE).catch(() => []),
-      ]);
+      const [types, depositTypes] = await fetchApplOptionsBatch([OPT_TRANS_TYPE, OPT_DEPOSIT_TYPE])
+        .then((groups) => [groups[OPT_TRANS_TYPE] ?? [], groups[OPT_DEPOSIT_TYPE] ?? []])
+        .catch(() => Promise.all([fetchApplOptions(OPT_TRANS_TYPE).catch(() => []), fetchApplOptions(OPT_DEPOSIT_TYPE).catch(() => [])]));
       if (cancelled) return;
       const mappedTypes = types
         .filter(
@@ -744,12 +748,12 @@ export function SavingsTransactionView({
         </div>
       </form>
 
-      <AccountPickerModal
+      {(pickerOpen || pickerOpened) && <AccountPickerModal
         open={pickerOpen}
         selectedAccountId={accountId ? Number(accountId) : null}
         onClose={() => setPickerOpen(false)}
         onSelect={pickAccount}
-      />
+      />}
 
       {scopeAccountId != null ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2 text-sm">

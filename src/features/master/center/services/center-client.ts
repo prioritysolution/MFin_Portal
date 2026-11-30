@@ -81,7 +81,7 @@ export async function fetchCenterList(
   query: CenterListQuery = {},
 ): Promise<CenterListResult> {
   const qs = listQueryKey(query);
-  return dedupeRequest(
+  return structuredClone(await dedupeRequest(
     `master:center:${qs}`,
     async () => {
       const response = await fetch(
@@ -95,8 +95,8 @@ export async function fetchCenterList(
       );
       return parseEnvelope<CenterListResult>(response);
     },
-    0,
-  );
+     5_000,
+  ));
 }
 
 export async function createCenter(

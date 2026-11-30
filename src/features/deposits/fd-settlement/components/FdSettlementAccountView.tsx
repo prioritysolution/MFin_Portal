@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -23,8 +25,10 @@ import type {
   SettlementRequest,
 } from "../types/fd-settlement.types";
 import { SettlementDetailView } from "./SettlementDetailView";
-import { RejectSettlementModal, SettlementReceiptModal } from "./SettlementModals";
 import { SettlementWorkspace, type SettlementSaveRequest } from "./SettlementWorkspace";
+
+const RejectSettlementModal = dynamic(() => import("./SettlementModals").then((mod) => mod.RejectSettlementModal));
+const SettlementReceiptModal = dynamic(() => import("./SettlementModals").then((mod) => mod.SettlementReceiptModal));
 
 type FdSettlementAccountViewProps = {
   accountId: number;
@@ -45,6 +49,8 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
   const [successMessage, setSuccessMessage] = useToastText();
   const [rejectOpen, setRejectOpen] = useState(false);
   const [receipt, setReceipt] = useState<SettlementRequest | null>(null);
+  const [settlementDialogsOpened, setSettlementDialogsOpened] = useState(false);
+  useEffect(() => { if (rejectOpen || receipt) setSettlementDialogsOpened(true); }, [rejectOpen, receipt]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -181,6 +187,7 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
         />
       ) : null}
 
+      {(rejectOpen || receipt != null || settlementDialogsOpened) && <>
       <RejectSettlementModal
         open={rejectOpen && openRequest != null}
         busy={busy}
@@ -191,8 +198,8 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
           }
         }}
       />
-
       <SettlementReceiptModal request={receipt} onClose={() => setReceipt(null)} />
+      </>}
     </div>
   );
 }

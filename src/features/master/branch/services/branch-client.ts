@@ -80,7 +80,7 @@ export async function fetchBranchList(
   query: BranchListQuery = {},
 ): Promise<BranchListResult> {
   const qs = listQueryKey(query);
-  return dedupeRequest(
+  return structuredClone(await dedupeRequest(
     `master:branch:${qs}`,
     async () => {
       const response = await fetch(
@@ -93,8 +93,8 @@ export async function fetchBranchList(
       );
       return parseEnvelope<BranchListResult>(response);
     },
-    0,
-  );
+    5_000,
+  ));
 }
 
 export async function fetchHeadOfficeExists(): Promise<boolean> {

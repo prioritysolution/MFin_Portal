@@ -3,6 +3,7 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
+import { dedupeRequest } from "@/lib/client/request-dedupe";
 import type { ApplOption } from "../types/appl-options.types";
 
 export type ApplOptionsClientError = {
@@ -69,24 +70,29 @@ export async function fetchApplOptions(
         url.searchParams.set("include_inactive", "true");
       }
 
-      const response = await fetch(url.toString(), {
+      const options = await dedupeRequest(`master:appl-options:${url.searchParams}`, async () => {
+        const response = await fetch(url.toString(), {
         method: "GET",
         headers: { Accept: "application/json" },
         credentials: "same-origin",
         cache: "no-store",
       });
 
-      return parseEnvelope<ApplOption[]>(response);
+        return parseEnvelope<ApplOption[]>(response);
+      }, 5_000);
+      return options.map((option) => ({ ...option }));
 }
 
 export async function fetchApplOptionsBatch(ids: number[], includeInactive = false): Promise<Record<number, ApplOption[]>> {
   const url = new URL(`${endpoints.bff.applOptions}/batch`, window.location.origin);
   for (const id of ids) url.searchParams.append("opt_grp_ids[]", String(id));
   if (includeInactive) url.searchParams.set("include_inactive", "true");
-  const response = await fetch(url.toString(), { method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin", cache: "no-store" });
-  const groups = await parseEnvelope<{ optGrpId: number; options: ApplOption[] }[]>(response);
+  const groups = await dedupeRequest(`master:appl-options-batch:${url.searchParams}`, async () => {
+    const response = await fetch(url.toString(), { method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin", cache: "no-store" });
+    return parseEnvelope<{ optGrpId: number; options: ApplOption[] }[]>(response);
+  }, 5_000);
   if (!Array.isArray(groups) || groups.length !== ids.length || groups.some((group, index) => group?.optGrpId !== ids[index] || !Array.isArray(group.options))) {
     throw { status: 502, code: "UNEXPECTED", message: "Invalid application options batch response" } satisfies ApplOptionsClientError;
   }
-  return Object.fromEntries(groups.map((group) => [group.optGrpId, group.options]));
+  return Object.fromEntries(groups.map((group) => [group.optGrpId, group.options.map((option) => ({ ...option }))]));
 }

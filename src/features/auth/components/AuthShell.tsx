@@ -4,10 +4,7 @@ import type { ComponentType, ReactNode, SVGProps } from "react";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
-import { StickyNotePlus } from "lucide-react";
-import { BiSolidCoinStack } from "react-icons/bi";
-import { BsBarChartLineFill } from "react-icons/bs";
-import { FaUserFriends } from "react-icons/fa";
+import { StickyNotePlus, Coins, ChartColumnIncreasing, UsersRound } from "lucide-react";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { Select } from "@/components/ui/Select";
 import { isAppLocale } from "@/i18n/routing";
@@ -84,12 +81,12 @@ export function AuthShell({
 
   const features = [
     {
-      icon: FaUserFriends,
+      icon: UsersRound,
       label: t("featureMemberManagement"),
       tone: "bg-[#DCEBFF] text-[#2B7DE9]",
     },
     {
-      icon: BiSolidCoinStack,
+      icon: Coins,
       label: t("featureLoanManagement"),
       tone: "bg-[#D8F5F0] text-[#00A88E]",
     },
@@ -99,7 +96,7 @@ export function AuthShell({
       tone: "bg-[#EDE4FF] text-[#8B5CF6]",
     },
     {
-      icon: BsBarChartLineFill,
+      icon: ChartColumnIncreasing,
       label: t("featureReportsAnalytics"),
       tone: "bg-[#DCEBFF] text-[#2B7DE9]",
     },

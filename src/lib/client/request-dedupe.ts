@@ -15,10 +15,26 @@ export function dedupeRequest<T>(
   factory: () => Promise<T>,
   ttlMs = 5_000,
 ): Promise<T> {
-  let entry = stores.get(key) as StoreEntry<T> | undefined;
+  // Master data is tenant and permission scoped. Do not retain it without a
+  // known identity, and do not reuse it after a user or role changes.
+  let scope = "";
+  if (key.startsWith("master:")) {
+    try {
+      const user = JSON.parse(window.localStorage.getItem("mfin.auth.user.v1") ?? "null");
+      if (user && typeof user.userId === "number" && typeof user.orgId === "number") {
+        scope = JSON.stringify([user.orgId, user.userId, user.branchId, user.roleId, user.isAdmin, user.isHead, user.roles]);
+      } else {
+        ttlMs = 0;
+      }
+    } catch {
+      ttlMs = 0;
+    }
+  }
+  const scopedKey = scope ? scope + ":" + key : key;
+  let entry = stores.get(scopedKey) as StoreEntry<T> | undefined;
   if (!entry) {
     entry = { inflight: null, cache: null };
-    stores.set(key, entry as StoreEntry<unknown>);
+    stores.set(scopedKey, entry as StoreEntry<unknown>);
   }
 
   if (entry.cache && Date.now() - entry.cache.at < ttlMs) {
@@ -45,7 +61,9 @@ export function dedupeRequest<T>(
 
 export function clearDedupe(key?: string): void {
   if (key) {
-    stores.delete(key);
+    for (const storedKey of stores.keys()) {
+      if (storedKey === key || storedKey.endsWith(":" + key)) stores.delete(storedKey);
+    }
     return;
   }
   stores.clear();

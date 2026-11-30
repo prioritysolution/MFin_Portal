@@ -90,7 +90,7 @@ export async function fetchDepositSchemeSetups(
   query: DepositSchemeListQuery = {},
 ): Promise<DepositSchemeListResult> {
   const qs = listQueryKey(query);
-  return dedupeRequest(
+  return structuredClone(await dedupeRequest(
     `master:deposit-schemes:${qs}`,
     async () => {
       const response = await fetch(
@@ -104,8 +104,8 @@ export async function fetchDepositSchemeSetups(
       );
       return parseEnvelope<DepositSchemeListResult>(response);
     },
-    0,
-  );
+    5_000,
+  ));
 }
 
 export async function getAllDepositSchemeSetups(): Promise<
@@ -135,7 +135,9 @@ export async function saveDepositSchemeSetup(
       ...input,
     }),
   });
-  return parseEnvelope<DepositSchemeSetup>(response);
+  const result = await parseEnvelope<DepositSchemeSetup>(response);
+  clearDedupe();
+  return result;
 }
 
 export async function toggleDepositSchemeStatus(
@@ -155,7 +157,9 @@ export async function toggleDepositSchemeStatus(
       isActive,
     }),
   });
-  return parseEnvelope<DepositSchemeSetup>(response);
+  const result = await parseEnvelope<DepositSchemeSetup>(response);
+  clearDedupe();
+  return result;
 }
 
 function chargesQueryKey(query: DepositSchemeChargeListQuery): string {

@@ -1,3 +1,4 @@
+import { withRequestSessionCache } from "@/lib/auth/session";
 import { resolveBranchFilter as scopedBranch } from "@/lib/auth/bff-scope";
 import { NextResponse } from "next/server";
 import { SAVINGS_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
@@ -33,6 +34,7 @@ function readClosed(raw: string | null): boolean | undefined {
 }
 
 export async function GET(request: Request) {
+  return withRequestSessionCache(async () => {
   try {
     const user = await requireSessionUser();
     const { searchParams } = new URL(request.url);
@@ -77,9 +79,12 @@ export async function GET(request: Request) {
   } catch (error) {
     return toBffErrorResponse(error);
   }
+
+  });
 }
 
 export async function POST(request: Request) {
+  return withRequestSessionCache(async () => {
   try {
     const user = await requireSessionUser();
     const body = (await request.json()) as Record<string, unknown>;
@@ -142,4 +147,6 @@ export async function POST(request: Request) {
   } catch (error) {
     return toBffErrorResponse(error);
   }
+
+  });
 }

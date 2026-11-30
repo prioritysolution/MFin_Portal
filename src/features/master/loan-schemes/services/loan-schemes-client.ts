@@ -92,7 +92,7 @@ export async function fetchLoanSchemeSetups(
   query: LoanSchemeListQuery = {},
 ): Promise<LoanSchemeListResult> {
   const qs = listQueryKey(query);
-  return dedupeRequest(
+  return structuredClone(await dedupeRequest(
     `master:loan-schemes:${qs}`,
     async () => {
       const response = await fetch(
@@ -106,8 +106,8 @@ export async function fetchLoanSchemeSetups(
       );
       return parseEnvelope<LoanSchemeListResult>(response);
     },
-    0,
-  );
+    5_000,
+  ));
 }
 
 export async function getAllLoanSchemeSetups(): Promise<
@@ -147,7 +147,9 @@ export async function saveLoanSchemeSetup(
       ...input,
     }),
   });
-  return parseEnvelope<LoanSchemeSetup>(response);
+  const result = await parseEnvelope<LoanSchemeSetup>(response);
+  clearDedupe();
+  return result;
 }
 
 export async function toggleLoanSchemeStatus(
@@ -167,7 +169,9 @@ export async function toggleLoanSchemeStatus(
       isActive,
     }),
   });
-  return parseEnvelope<LoanSchemeSetup>(response);
+  const result = await parseEnvelope<LoanSchemeSetup>(response);
+  clearDedupe();
+  return result;
 }
 
 function chargesQueryKey(query: LoanSchemeChargeListQuery): string {

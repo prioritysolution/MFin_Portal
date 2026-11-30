@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
-import { fetchApplOptions } from "@/features/master/appl-options";
+import { fetchApplOptions, fetchApplOptionsBatch } from "@/features/master/appl-options";
 import { todayYmd } from "@/features/deposits/savings/deposit-account.rules";
 import { SubscriberPickerModal, type Subscriber } from "./SubscriberPickerModal";
 import { ShareSubscriptionEditModal } from "./ShareSubscriptionEditModal";
@@ -148,10 +148,9 @@ export function ShareSubscriptionView() {
   useEffect(() => {
     let cancelled = false;
     async function loadOptions() {
-      const [custTypes, paymentModes] = await Promise.all([
-        fetchApplOptions(OPT_CUST_TYPE).catch(() => []),
-        fetchApplOptions(OPT_PAYMENT_MODE).catch(() => []),
-      ]);
+      const [custTypes, paymentModes] = await fetchApplOptionsBatch([OPT_CUST_TYPE, OPT_PAYMENT_MODE])
+        .then((groups) => [groups[OPT_CUST_TYPE] ?? [], groups[OPT_PAYMENT_MODE] ?? []])
+        .catch(() => Promise.all([fetchApplOptions(OPT_CUST_TYPE).catch(() => []), fetchApplOptions(OPT_PAYMENT_MODE).catch(() => [])]));
       if (cancelled) return;
       const custTypeCodes = new Set<number>(CUST_TYPES);
       const mappedCustTypes = custTypes

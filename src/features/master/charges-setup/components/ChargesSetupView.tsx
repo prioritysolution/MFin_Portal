@@ -8,7 +8,7 @@ import { SectionTabs } from "@/components/shared/SectionTabs";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { fetchAcctLedgerList } from "@/features/master/acct-ledger";
 import { fetchAcctCategoryList } from "@/features/master/acct-category/services/acct-category-client";
-import { fetchApplOptions } from "@/features/master/appl-options";
+import { fetchApplOptions, fetchApplOptionsBatch } from "@/features/master/appl-options";
 import type { ApplOption } from "@/features/master/appl-options";
 import type { AcctLedger } from "@/features/master/acct-ledger/types/acct-ledger.types";
 import { masterModulePages } from "@/lib/modules/module.types";
@@ -73,11 +73,20 @@ export function ChargesSetupView({
     let cancelled = false;
 
     async function loadOptions() {
+      const groupedOptions = fetchApplOptionsBatch([
+        CHARGE_FIGURE_OPT_GRP_ID,
+        DEPOSIT_CHARGES_DURING_OPT_GRP_ID,
+        LOAN_CHARGES_DURING_OPT_GRP_ID,
+      ]);
+      const loadGroup = (id: number) => groupedOptions.then(
+        (groups) => groups[id]?.length ? groups[id] : fetchApplOptions(id),
+        () => fetchApplOptions(id),
+      );
       const [figure, depositDuring, loanDuring, ledgerResult, categoryResult] =
         await Promise.allSettled([
-          fetchApplOptions(CHARGE_FIGURE_OPT_GRP_ID),
-          fetchApplOptions(DEPOSIT_CHARGES_DURING_OPT_GRP_ID),
-          fetchApplOptions(LOAN_CHARGES_DURING_OPT_GRP_ID),
+          loadGroup(CHARGE_FIGURE_OPT_GRP_ID),
+          loadGroup(DEPOSIT_CHARGES_DURING_OPT_GRP_ID),
+          loadGroup(LOAN_CHARGES_DURING_OPT_GRP_ID),
           loadActiveLedgers(),
           loadCreditCategoryIds(),
         ]);
