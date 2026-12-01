@@ -164,6 +164,7 @@ function ChargesSetupFormBody({
   const t = useTranslations("master.chargesSetup");
   const tUi = useTranslations("ui");
   const [form, setForm] = useState<FormState>(() => toFormState(charge));
+  const [editPricing, setEditPricing] = useState(kind === "deposit");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [chargeType, setChargeType] = useState(
     () => charge?.chargeType != null ? String(charge.chargeType) : "",
@@ -249,11 +250,12 @@ function ChargesSetupFormBody({
       ...(kind === "deposit" && (mode === "create" ? chargeType !== "" : chargeTypeChanged)
         ? { chargeType: chargeType !== "" ? Number(chargeType) : null }
         : {}),
-      chargeRate:
-        form.chargeRate !== "" ? Number(form.chargeRate) : Number.NaN,
-      figureCd: form.figureCd !== "" ? Number(form.figureCd) : 0,
-      maxAmount: !hideMaxAmount && form.maxAmount !== "" ? Number(form.maxAmount) : null,
-      taxPercent: form.taxPercent !== "" ? Number(form.taxPercent) : 0,
+      ...(editPricing ? {
+        chargeRate: form.chargeRate !== "" ? Number(form.chargeRate) : Number.NaN,
+        figureCd: form.figureCd !== "" ? Number(form.figureCd) : 0,
+        maxAmount: !hideMaxAmount && form.maxAmount !== "" ? Number(form.maxAmount) : null,
+        taxPercent: form.taxPercent !== "" ? Number(form.taxPercent) : 0,
+      } : {}),
       duringCd: form.duringCd !== "" ? Number(form.duringCd) : 0,
       chargesGl: form.chargesGl !== "" ? Number(form.chargesGl) : null,
       ...(kind === "loan" ? { isRefundable: form.isRefundable } : {}),
@@ -303,6 +305,8 @@ function ChargesSetupFormBody({
       onSubmit={(event) => void handleSubmit(event)}
     >
       <PageToast message={errorMessage ?? null} tone="error" />
+      {kind === "loan" ? <CheckboxField label={t("catalogPricingLabel")} checked={editPricing} onChange={setEditPricing} /> : null}
+      {kind === "loan" ? <p className="text-xs text-muted">{t("catalogPricingHint")}</p> : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField
@@ -339,6 +343,7 @@ function ChargesSetupFormBody({
             }}
           />
         ) : null}
+        {editPricing ? <>
         <TextField
           label={t("fields.chargeRate")}
           value={form.chargeRate}
@@ -389,6 +394,7 @@ function ChargesSetupFormBody({
           error={fieldErrors.taxPercent || undefined}
           onChange={(value) => updateField("taxPercent", value)}
         />
+        </> : null}
         <SelectField
           label={duringLabel}
           value={form.duringCd}

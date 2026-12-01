@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
 import { KycImageField } from "@/features/onboarding/member-kyc/components/KycImageField";
+import { RequiredKycSettings } from "@/features/onboarding/member-kyc/components/RequiredKycSettings";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { showToast } from "@/components/ui/toast";
 import { fetchApplOptions } from "@/features/master/appl-options/services/appl-options-client";
@@ -228,6 +229,7 @@ export function MemberKycModal({
         }
       >
         <div className="space-y-4">
+          <RequiredKycSettings open={open} />
           {locked ? <p className="text-sm text-amber-800">{t("memberLocked")}</p> : null}
           <div className="flex justify-end">
             <Button type="button" icon={Plus} disabled={locked} onClick={() => { setForm(emptyForm()); setFieldError(""); }}>

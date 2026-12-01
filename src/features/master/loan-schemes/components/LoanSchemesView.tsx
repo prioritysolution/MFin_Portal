@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Banknote, FileText, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { DataPage } from "@/components/shared/DataPage";
-import { SectionTabs } from "@/components/shared/SectionTabs";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
@@ -36,16 +35,7 @@ import type {
   PaginationMeta,
 } from "../types/loan-schemes.types";
 
-type PanelId = "setup" | "charges";
-
-const TAB_IDS: PanelId[] = ["setup", "charges"];
 const SEARCH_DEBOUNCE_MS = 350;
-
-function normalizeTab(value: string | null | undefined): PanelId | null {
-  if (!value) return null;
-  if (TAB_IDS.includes(value as PanelId)) return value as PanelId;
-  return null;
-}
 
 const DEFAULT_SETUP_FILTERS: LoanSchemeSetupFilterValues = {
   search: "",
@@ -60,55 +50,11 @@ const DEFAULT_CHARGES_FILTERS: LoanSchemeChargesFilterValues = {
   isActive: "",
 };
 
-export function LoanSchemesView({
-  initialTab = "setup",
-}: {
-  initialTab?: string;
-}) {
-  const t = useTranslations("master.loanSchemes");
+export function LoanSchemesView() {
   const pageMeta = masterModulePages.loanSchemes.toJSON();
-  const [activeTab, setActiveTab] = useState<PanelId>(
-    () => normalizeTab(initialTab) ?? "setup",
-  );
-
-  const tabs = useMemo(
-    () => [
-      { id: "setup" as const, title: t("tabs.setup"), description: t("tabHints.setup"), icon: FileText },
-      { id: "charges" as const, title: t("tabs.charges"), description: t("tabHints.charges"), icon: Banknote },
-    ],
-    [t],
-  );
-
-  useEffect(() => {
-    function onPopState() {
-      const tabParam = new URLSearchParams(window.location.search).get("tab");
-      const next = normalizeTab(tabParam);
-      if (next) setActiveTab(next);
-    }
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
-  function handleSelectTab(id: PanelId) {
-    setActiveTab(id);
-    const url = new URL(window.location.href);
-    url.searchParams.set("tab", id);
-    window.history.replaceState(null, "", url.toString());
-  }
-
   return (
     <DataPage page={pageMeta}>
-      <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-        <SectionTabs
-          tabs={tabs}
-          activeId={activeTab}
-          onChange={handleSelectTab}
-          label={t("title")}
-        />
-
-        {activeTab === "setup" ? <SetupSection /> : null}
-        {activeTab === "charges" ? <ChargesSection /> : null}
-      </div>
+      <SetupSection />
     </DataPage>
   );
 }
@@ -318,15 +264,15 @@ function SetupSection() {
   );
 }
 
-function ChargesSection() {
+export function LoanSchemeChargesSection({ initialSchemeId }: { initialSchemeId?: number }) {
   const t = useTranslations("master.loanSchemes.charges");
   const tGlobal = useTranslations("master.loanSchemes");
   const tErrors = useTranslations("errors");
 
   const [filters, setFilters] =
-    useState<LoanSchemeChargesFilterValues>(DEFAULT_CHARGES_FILTERS);
+    useState<LoanSchemeChargesFilterValues>({ ...DEFAULT_CHARGES_FILTERS, schemeId: initialSchemeId ? String(initialSchemeId) : "" });
   const [appliedFilters, setAppliedFilters] =
-    useState<LoanSchemeChargesFilterValues>(DEFAULT_CHARGES_FILTERS);
+    useState<LoanSchemeChargesFilterValues>({ ...DEFAULT_CHARGES_FILTERS, schemeId: initialSchemeId ? String(initialSchemeId) : "" });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [items, setItems] = useState<LoanSchemeCharge[]>([]);
@@ -416,9 +362,10 @@ function ChargesSection() {
           });
           if (cancelled) return;
           collected.push(...result.items);
+          if (!result.meta && result.items.length === 200) throw new Error("Charge mapping pagination is missing");
           lastPage = result.meta?.lastPage ?? 1;
           pageNo += 1;
-        } while (pageNo <= lastPage && pageNo <= 20);
+        } while (pageNo <= lastPage);
         if (cancelled) return;
         setItems(collected);
       } catch (err) {
@@ -583,8 +530,9 @@ async function loadActiveMasterCharges(): Promise<
     for (const charge of result.items) {
       items.push({ chargeId: charge.chargeId, chargeName: charge.chargeName });
     }
+    if (!result.meta && result.items.length === 200) throw new Error("Charge pagination is missing");
     lastPage = result.meta?.lastPage ?? 1;
     page += 1;
-  } while (page <= lastPage && page <= 10);
+  } while (page <= lastPage);
   return items;
 }

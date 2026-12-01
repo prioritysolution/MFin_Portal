@@ -31,6 +31,7 @@ import {
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
 import type {
   LoanApprovalRow,
+  LoanApprovalAddResult,
   LoanSanctionPreviewResult,
 } from "../types/los.types";
 
@@ -61,6 +62,7 @@ export function LosApprovalView() {
   // Committee Sanction & Decision Drawer/Modal
   const [sanctionModalOpen, setSanctionModalOpen] = useState(false);
   const [activeApp, setActiveApp] = useState<LoanApprovalRow | null>(null);
+  const [chargeResult, setChargeResult] = useState<LoanApprovalAddResult | null>(null);
 
   // Sanction parameters for KFS live preview
   const [sanctionedAmount, setSanctionedAmount] = useState("");
@@ -215,6 +217,7 @@ export function LosApprovalView() {
       });
 
       setSanctionModalOpen(false);
+      if (Array.isArray(res.slab_charges) && res.total_slab_charges != null) setChargeResult(res);
       setToastMessage(
         decisionCd === 1
           ? `Loan sanctioned! Account ${res.loan_account?.loan_account_no || ""} opened.`
@@ -318,6 +321,12 @@ export function LosApprovalView() {
   return (
     <ModulePageShell page={pageMeta}>
       <PageToast message={toastMessage} />
+      <Modal open={chargeResult !== null} onClose={() => setChargeResult(null)} title="Sanctioned slab charges">
+        {chargeResult ? <div className="space-y-3">
+          <p className="text-sm font-semibold">Total slab charges: {money(chargeResult.total_slab_charges)} <span className="font-normal text-muted">(stages 2–5, full sanctioned amount)</span></p>
+          <div className="divide-y divide-border">{chargeResult.slab_charges?.map((row, index) => <div key={`${row.member_id}-${row.slab_id}-${row.charge_id}-${index}`} className="flex justify-between gap-3 py-2 text-sm"><span>{row.charge_name}{row.member_id != null ? ` · Member #${row.member_id}` : ""} · Slab #{row.slab_id}</span><span>{money(row.net_amount)}</span></div>)}</div>
+        </div> : null}
+      </Modal>
 
       {/* TOP TABS: WAITING FOR COMMITTEE VS DECIDED */}
       <div className="flex border-b border-slate-200 bg-white px-2 mb-2 rounded-t-xl">
@@ -537,12 +546,13 @@ export function LosApprovalView() {
               {/* Upfront Deductions List */}
               {preview.upfront_deductions.length > 0 && (
                 <div className="rounded-xl border border-slate-200 p-3 bg-white">
-                  <h5 className="text-xs font-bold text-slate-700 mb-2">Upfront Scheme Charges & Deductions</h5>
+                  <h5 className="text-xs font-bold text-slate-700 mb-2">Upfront Charges & Deductions</h5>
                   <div className="divide-y divide-slate-100 text-xs">
                     {preview.upfront_deductions.map((d, i) => (
                       <div key={i} className="flex justify-between py-1.5">
                         <span className="text-slate-600">
-                          {d.charge_name} <span className="text-[10px] text-slate-400">({d.deduct_during})</span>
+                          {d.charge_name} <span className="text-[10px] text-slate-400">({d.deduct_during || `Stage ${d.deduct_during_cd}`})</span>
+                          {d.source === "slab" && d.member_id != null ? <span className="text-[10px] text-slate-400"> · Member #{d.member_id}</span> : null}
                         </span>
                         <span className="font-semibold text-slate-900">{money(d.net_amount)}</span>
                       </div>

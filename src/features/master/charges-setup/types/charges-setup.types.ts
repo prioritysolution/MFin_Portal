@@ -51,8 +51,8 @@ export type ChargeSetupSaveInput = {
   chargeId?: number;
   chargeName: string;
   chargeType?: number | null;
-  chargeRate: number;
-  figureCd: number;
+  chargeRate?: number;
+  figureCd?: number;
   maxAmount?: number | null;
   taxPercent?: number | null;
   duringCd: number;

@@ -111,12 +111,17 @@ export async function fetchDepositSchemeSetups(
 export async function getAllDepositSchemeSetups(): Promise<
   { id: number; schemeName: string }[]
 > {
-  try {
-    const result = await fetchDepositSchemeSetups({ perPage: 200, isActive: 1 });
-    return result.items.map((s) => ({ id: s.id, schemeName: s.schemeName }));
-  } catch {
-    return [];
-  }
+  const items: { id: number; schemeName: string }[] = [];
+  let page = 1;
+  let lastPage = 1;
+  do {
+    const result = await fetchDepositSchemeSetups({ page, perPage: 200, isActive: 1 });
+    items.push(...result.items.map((s) => ({ id: s.id, schemeName: s.schemeName })));
+    if (!result.meta && result.items.length === 200) throw new Error("Scheme list pagination is missing");
+    lastPage = result.meta?.lastPage ?? 1;
+    page += 1;
+  } while (page <= lastPage);
+  return items;
 }
 
 export async function saveDepositSchemeSetup(

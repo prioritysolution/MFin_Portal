@@ -33,10 +33,12 @@ export async function POST(request: Request) {
 
     if (body?.action === "bulk") {
       const rawIds = Array.isArray(body.ids) ? body.ids : [];
-      const ids = [...new Set(rawIds.map(Number))];
+      const ids = rawIds.map(Number);
       if (
         ids.length === 0 ||
         ids.length > MAX_BULK_IDS ||
+        new Set(ids).size !== ids.length ||
+        rawIds.some((value) => typeof value !== "number") ||
         ids.some((value) => !Number.isInteger(value) || value <= 0) ||
         typeof isActive !== "boolean"
       ) {

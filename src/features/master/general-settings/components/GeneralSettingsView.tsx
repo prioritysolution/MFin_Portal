@@ -196,11 +196,11 @@ export function GeneralSettingsView({ canEdit }: GeneralSettingsViewProps) {
         prev.map((item) => saved.get(item.id) ?? (ids.includes(item.id) ? { ...item, isActive } : item)),
       );
       setSelected(new Set());
-      showToast(
+      showToast(result.message || (
         isActive
           ? t("bulk.activatedCount", { count: ids.length })
-          : t("bulk.deactivatedCount", { count: ids.length }),
-      );
+          : t("bulk.deactivatedCount", { count: ids.length })
+      ));
     } catch (err) {
       showToast(isGeneralSettingsClientError(err) ? err.message : t("updateError"), "error");
     } finally {
@@ -388,6 +388,11 @@ export function GeneralSettingsView({ canEdit }: GeneralSettingsViewProps) {
                             <div className="min-w-0">
                               <p className="text-sm font-medium text-slate-800">{setting.purpose}</p>
                               <p className="mt-0.5 font-mono text-xs text-muted">{setting.code}</p>
+                              {setting.code === "FinApprv" ? (
+                                <p className="mt-1 max-w-3xl text-xs leading-5 text-amber-800">
+                                  {t("financeApprovalImpact")}
+                                </p>
+                              ) : null}
                             </div>
                           </div>
                           <div className="flex shrink-0 items-center gap-3 ps-7 sm:ps-0">

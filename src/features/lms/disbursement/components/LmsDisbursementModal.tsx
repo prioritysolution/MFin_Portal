@@ -524,9 +524,10 @@ export function LmsDisbursementModal({
                       <tr key={`${ch.charge_id}-${idx}`}>
                         <td className="px-3 py-1.5 font-medium text-slate-800">
                           {ch.charge_name}
+                          {ch.source === "slab" && ch.member_id != null ? <span className="block text-[10px] text-slate-500">Member #{ch.member_id}</span> : null}
                         </td>
                         <td className="px-3 py-1.5 text-[11px] text-slate-500">
-                          {ch.deduct_during}
+                          {ch.deduct_during || `Stage ${ch.deduct_during_cd}`}
                         </td>
                         <td className="px-3 py-1.5 text-end text-slate-700">
                           {money(ch.charge_amount)}

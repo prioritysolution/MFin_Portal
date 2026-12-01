@@ -127,6 +127,9 @@ export function DepositSchemeChargesForm({
     value: String(scheme.id),
     label: scheme.schemeName,
   }));
+  if (charge && !schemeOptions.some((option) => option.value === String(charge.schemeId))) {
+    schemeOptions.push({ value: String(charge.schemeId), label: charge.schemeName });
+  }
 
   return (
     <Modal

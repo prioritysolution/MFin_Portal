@@ -406,30 +406,30 @@ export async function changeDepositSignatoryStatus(
 
 export async function fetchDepositCustomers(
   query: DepositCustomerQuery,
+  signal?: AbortSignal,
 ): Promise<DepositCustomer[]> {
   const params = new URLSearchParams();
   params.set("kind", query.kind);
   if (query.keyword) params.set("keyword", query.keyword);
+  if (query.customerId != null) params.set("customer_id", String(query.customerId));
   if (query.branchId != null) params.set("branch_id", String(query.branchId));
   if (query.page != null) params.set("page", String(query.page));
   if (query.perPage != null) params.set("per_page", String(query.perPage));
   const qs = params.toString();
-  return dedupeRequest(
-    `deposits:customers:${qs}`,
-    async () => {
-      const response = await fetch(
-        `${endpoints.bff.depositAccountCustomers}?${qs}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        },
-      );
-      return parseEnvelope<DepositCustomer[]>(response);
-    },
-    0,
-  );
+  const load = async () => {
+    const response = await fetch(
+      `${endpoints.bff.depositAccountCustomers}?${qs}`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
+        signal,
+      },
+    );
+    return parseEnvelope<DepositCustomer[]>(response);
+  };
+  return signal ? load() : dedupeRequest(`deposits:customers:${qs}`, load, 0);
 }
 
 export async function fetchDepositProductSchemes(

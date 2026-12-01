@@ -174,7 +174,7 @@ export type LoanApplicationCharge = {
   figure: string;
   charge_rate: number;
   deduct_during_cd: number;
-  deduct_during: string;
+  deduct_during?: string;
   is_refundable: boolean;
   charge_amount: number;
   tax_amount: number;
@@ -464,6 +464,8 @@ export type LoanInspectionEditInput = Partial<LoanInspectionAddInput> & {
 };
 
 export type LoanSanctionPreviewUpfrontDeduction = {
+  member_id?: number | null;
+  slab_id?: number | null;
   charge_id: number;
   charge_name: string;
   deduct_during_cd: number;
@@ -583,6 +585,18 @@ export type LoanApprovalAddInput = {
 };
 
 export type LoanApprovalAddResult = {
+  total_slab_charges?: number;
+  slab_charges?: Array<{
+    member_id: number | null;
+    slab_id: number;
+    charge_id: number;
+    charge_name: string;
+    deduct_during_cd: number;
+    sanctioned_amount: number;
+    charge_amount: number;
+    tax_amount: number;
+    net_amount: number;
+  }>;
   loan_approval_id: number;
   loan_application_id: number;
   approval_status_cd: number;

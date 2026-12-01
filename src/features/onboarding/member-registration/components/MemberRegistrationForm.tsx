@@ -38,6 +38,7 @@ import type { Staff } from "@/features/master/staff/types/staff.types";
 import type { ApplOption } from "@/features/master/appl-options/types/appl-options.types";
 import { fetchCenterList } from "@/features/master/center/services/center-client";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
+import { RequiredKycSettings } from "@/features/onboarding/member-kyc/components/RequiredKycSettings";
 
 export type MemberFormState = {
   // 1. Basic Details
@@ -802,6 +803,7 @@ export function MemberRegistrationForm({
         }
       >
         <form id="member-registration-form" autoComplete="off" onSubmit={handleSubmit} className="space-y-6">
+          <RequiredKycSettings open={open} />
           {/* Section 1: Basic & Demographic Details */}
           <section className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-4">
             <div className="mb-3 flex items-center gap-2 text-xs font-bold tracking-wider text-slate-800 uppercase">

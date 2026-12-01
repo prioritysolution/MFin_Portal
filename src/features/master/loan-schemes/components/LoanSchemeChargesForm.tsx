@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Save } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PageToast } from "@/components/ui/PageToast";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -29,7 +30,6 @@ type LoanSchemeChargesFormProps = {
   onSubmit: (input: LoanSchemeChargeSaveInput) => Promise<void> | void;
 };
 
-const MAX_PAGES = 10;
 
 export function LoanSchemeChargesForm({
   open,
@@ -42,6 +42,7 @@ export function LoanSchemeChargesForm({
   onSubmit,
 }: LoanSchemeChargesFormProps) {
   const t = useTranslations("master.loanSchemes.charges");
+  const tClear = useTranslations("master.loanRoiSlabs");
   const tUi = useTranslations("ui");
   const tErrors = useTranslations("errors");
   const formKey = mode === "edit" ? `edit-${charge?.schemeId ?? 0}` : "create";
@@ -51,6 +52,7 @@ export function LoanSchemeChargesForm({
   const [masterCharges, setMasterCharges] = useState<ChargeSetup[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [optionsError, setOptionsError] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
     schemeId?: string;
     chargeIds?: string;
@@ -74,7 +76,8 @@ export function LoanSchemeChargesForm({
           const mappedIds = await loadActiveSchemeChargeIds(charge.schemeId);
           if (cancelled) return;
           const allowed = new Set(charges.map((item) => item.chargeId));
-          setSelectedIds(mappedIds.filter((id) => allowed.has(id)));
+          if (mappedIds.some((id) => !allowed.has(id))) throw new Error("Active charge mapping is missing from the charge catalog");
+          setSelectedIds(mappedIds);
         }
       } catch {
         if (!cancelled) setOptionsError(tErrors("generic"));
@@ -101,7 +104,7 @@ export function LoanSchemeChargesForm({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loadingOptions || saving) return;
+    if (loadingOptions || saving || optionsError) return;
 
     const parsed = loanSchemeChargeSaveInputSchema.safeParse({
       schemeId: schemeId ? Number(schemeId) : 0,
@@ -119,6 +122,10 @@ export function LoanSchemeChargesForm({
     }
 
     setFieldErrors({});
+    if (parsed.data.mode === "edit" && parsed.data.chargeIds.length === 0) {
+      setConfirmClear(true);
+      return;
+    }
     void onSubmit(parsed.data);
   }
 
@@ -137,6 +144,7 @@ export function LoanSchemeChargesForm({
   }
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -156,7 +164,7 @@ export function LoanSchemeChargesForm({
             type="submit"
             form="loan-scheme-charges-form"
             icon={Save}
-            disabled={saving || loadingOptions}
+            disabled={saving || loadingOptions || Boolean(optionsError)}
           >
             {saving ? t("saving") : t("save")}
           </Button>
@@ -222,6 +230,20 @@ export function LoanSchemeChargesForm({
         </div>
       </form>
     </Modal>
+    <ConfirmDialog
+      open={open && confirmClear}
+      onClose={() => setConfirmClear(false)}
+      onConfirm={() => {
+        setConfirmClear(false);
+        void onSubmit({ schemeId: Number(schemeId), chargeIds: [], mode: "edit" });
+      }}
+      actionType="custom"
+      variant="warning"
+      title={tClear("clearChargesTitle")}
+      description={tClear("clearChargesDescription")}
+      confirmLabel={tClear("clearChargesConfirm")}
+    />
+    </>
   );
 }
 
@@ -245,9 +267,10 @@ async function loadActiveMasterCharges(): Promise<ChargeSetup[]> {
       perPage: 200,
     });
     items.push(...result.items);
+    if (!result.meta && result.items.length === 200) throw new Error("Charge pagination is missing");
     lastPage = result.meta?.lastPage ?? 1;
     page += 1;
-  } while (page <= lastPage && page <= MAX_PAGES);
+  } while (page <= lastPage);
   return items;
 }
 
@@ -263,8 +286,9 @@ async function loadActiveSchemeChargeIds(schemeId: number): Promise<number[]> {
       perPage: 200,
     });
     for (const item of result.items) ids.push(item.chargeId);
+    if (!result.meta && result.items.length === 200) throw new Error("Charge mapping pagination is missing");
     lastPage = result.meta?.lastPage ?? 1;
     page += 1;
-  } while (page <= lastPage && page <= MAX_PAGES);
+  } while (page <= lastPage);
   return [...new Set(ids)];
 }

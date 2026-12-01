@@ -19,6 +19,7 @@ export async function GET(request: Request) {
     const items = await listDepositCustomers({
       kind,
       keyword,
+      customerId: readOptionalNumber(searchParams.get("customer_id")),
       branchId: readOptionalNumber(searchParams.get("branch_id")),
       page: readOptionalNumber(searchParams.get("page")),
       perPage: readOptionalNumber(searchParams.get("per_page")) ?? 50,

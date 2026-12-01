@@ -2,7 +2,7 @@
 
 import { useMemo, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Ban, CircleCheck, Pencil } from "lucide-react";
+import { Ban, CircleCheck, Pencil, Banknote } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
 import type { DataTableColumn } from "@/components/shared/DataTable";
 import { Badge } from "@/components/ui/Badge";
@@ -26,6 +26,8 @@ type LoanRoiSlabsTableProps = {
   onPageSizeChange: (pageSize: number) => void;
   onEdit: (row: LoanSchemeSlab) => void;
   onToggleActive: (row: LoanSchemeSlab) => void;
+  onSchemeCharges: (row: LoanSchemeSlab) => void;
+  chargeMode: boolean;
   headerActions?: ReactNode;
 };
 
@@ -63,6 +65,8 @@ export function LoanRoiSlabsTable({
   onPageSizeChange,
   onEdit,
   onToggleActive,
+  onSchemeCharges,
+  chargeMode,
   statusBusyId = null,
   headerActions,
 }: LoanRoiSlabsTableProps) {
@@ -145,7 +149,7 @@ export function LoanRoiSlabsTable({
 
   return (
     <DataTable<LoanSchemeSlab>
-      title={t("tableCaption")}
+      title={chargeMode ? t("slabChargesTab") : t("tableCaption")}
       description=""
       actions={headerActions}
       data={items}
@@ -164,6 +168,7 @@ export function LoanRoiSlabsTable({
         header: tCommon("actions"),
         render: (row) => (
           <div className="inline-flex items-center gap-1.5">
+            {chargeMode ? <Button type="button" variant="secondary" size="sm" icon={Banknote} onClick={() => onSchemeCharges(row)}>{t("slabChargesTitle")}</Button> : <>
             <Button
               type="button"
               variant="secondary"
@@ -181,6 +186,7 @@ export function LoanRoiSlabsTable({
               disabled={statusBusyId === row.id}
               onClick={() => onToggleActive(row)}
             />
+            </>}
           </div>
         ),
       }}

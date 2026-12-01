@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import {
+  createDepositSchemeCharge,
   listDepositSchemeCharges,
+  updateDepositSchemeCharge,
+  toggleDepositSchemeChargeStatus,
 } from "@/features/master/deposit-schemes/services/deposit-schemes.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { assertHeadOffice, requireSessionUser } from "@/lib/auth/bff-scope";
@@ -44,11 +47,25 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
     const user = await requireSessionUser();
     assertHeadOffice(user);
-    return NextResponse.json({ success: false, message: "Scheme-level charge changes are disabled. Slab charge assignment requires backend support." }, { status: 409 });
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || !["create", "update", "status"].includes(String(body.action))) {
+      return NextResponse.json({ success: false, message: "Invalid action" }, { status: 422 });
+    }
+    if (body.action === "status") {
+      if (typeof body.id !== "number" || !Number.isInteger(body.id) || body.id <= 0 || typeof body.isActive !== "boolean") {
+        return NextResponse.json({ success: false, message: "Invalid status request" }, { status: 422 });
+      }
+      const item = await toggleDepositSchemeChargeStatus(body.id, body.isActive);
+      return NextResponse.json({ success: true, data: item });
+    }
+    const item = body.action === "update"
+      ? await updateDepositSchemeCharge(body)
+      : await createDepositSchemeCharge(body);
+    return NextResponse.json({ success: true, data: item }, { status: body.action === "create" ? 201 : 200 });
   } catch (error) {
     return toBffErrorResponse(error);
   }

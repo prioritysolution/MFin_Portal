@@ -125,9 +125,10 @@ export async function getAllLoanSchemeSetups(): Promise<
     for (const scheme of result.items) {
       items.push({ id: scheme.id, schemeName: scheme.schemeName });
     }
+    if (!result.meta && result.items.length === 200) throw new Error("Scheme pagination is missing");
     lastPage = result.meta?.lastPage ?? 1;
     page += 1;
-  } while (page <= lastPage && page <= 10);
+  } while (page <= lastPage);
   return items;
 }
 

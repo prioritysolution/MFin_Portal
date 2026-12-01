@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Printer, Search, Send, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -35,6 +35,7 @@ import { useSavingsTransactionPrint } from "./useSavingsTransactionPrint";
 import {
   addSavingsTransaction,
   fetchSavingsAccountBalance,
+  fetchSavingsCustomers,
   fetchSavingsTransactions,
   isSavingsTransactionClientError,
   postMissingVouchers,
@@ -95,6 +96,51 @@ function cents(value: number): number {
   return Math.round(value * 100);
 }
 
+type AccountLookupState = "idle" | "loading" | "notFound" | "ambiguous" | "error";
+
+function formatAccountLabel(account: SavingsCustomerAccount): string {
+  return [account.fullAccountNo || account.applNo, account.holderName]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function matchesAccountDirectly(account: SavingsCustomerAccount, keyword: string): boolean {
+  const normalized = keyword.trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    account.fullAccountNo.trim().toLowerCase() === normalized ||
+    account.applNo.trim().toLowerCase() === normalized
+  );
+}
+
+async function findExactAccountMatches(
+  keyword: string,
+  signal: AbortSignal,
+): Promise<SavingsCustomerAccount[]> {
+  const exact = new Map<number, SavingsCustomerAccount>();
+  let current = 1;
+  while (true) {
+    const result = await fetchSavingsCustomers(
+      { keyword, page: current, perPage: 20 },
+      signal,
+    );
+    if (signal.aborted) return [];
+    for (const customer of result.items) {
+      for (const account of customer.accounts) {
+        if (matchesAccountDirectly(account, keyword)) {
+          exact.set(account.accountId, account);
+        }
+      }
+    }
+    const lastPage = result.meta?.lastPage ?? 1;
+    if (exact.size > 1 || current >= Math.min(lastPage, 5) || result.items.length === 0) {
+      break;
+    }
+    current += 1;
+  }
+  return Array.from(exact.values());
+}
+
 type SavingsTransactionViewProps = {
   /** Preselects this account in the form and scopes the list to it. */
   initialAccountId?: number | null;
@@ -135,9 +181,14 @@ export function SavingsTransactionView({
 
   const [accounts, setAccounts] = useState<SavingsCustomerAccount[]>([]);
   const [balance, setBalance] = useState<SavingsAccountBalance | null>(null);
+  const [accountQuery, setAccountQuery] = useState("");
+  const [accountLookup, setAccountLookup] = useState<AccountLookupState>("idle");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerOpened, setPickerOpened] = useState(false);
+  const [pickerKeyword, setPickerKeyword] = useState("");
+  const directLookupAbortRef = useRef<AbortController | null>(null);
   useEffect(() => { if (pickerOpen) setPickerOpened(true); }, [pickerOpen]);
+  useEffect(() => () => directLookupAbortRef.current?.abort(), []);
   const [postingVouchers, setPostingVouchers] = useState(false);
   const [accountId, setAccountId] = useState("");
   const [transTypeCd, setTransTypeCd] = useState(String(TRANS_DEPOSIT));
@@ -218,26 +269,27 @@ export function SavingsTransactionView({
       .then((result) => {
         const account = result.items[0];
         if (cancelled || !account) return;
+        const mapped: SavingsCustomerAccount = {
+          accountId: account.accountId,
+          fullAccountNo: account.fullAccountNo ?? "",
+          applNo: account.applNo,
+          holderName: account.holderName || account.primaryName,
+          depositTypeCd: account.depositTypeCd,
+          depositTypeDesc: account.depositTypeDesc,
+          schemeCode: account.schemeCode,
+          schemeName: account.schemeName,
+          branchId: account.branchId,
+          branchName: account.branchName,
+          statusCd: account.statusCd,
+          statusDesc: account.statusDesc,
+          currentBalance: account.currentBalance,
+          availableBalance: account.availableBalance,
+        };
         setScopeAccount(account);
-        setAccounts([
-          {
-            accountId: account.accountId,
-            fullAccountNo: account.fullAccountNo ?? "",
-            applNo: account.applNo,
-            holderName: account.holderName || account.primaryName,
-            depositTypeCd: account.depositTypeCd,
-            depositTypeDesc: account.depositTypeDesc,
-            schemeCode: account.schemeCode,
-            schemeName: account.schemeName,
-            branchId: account.branchId,
-            branchName: account.branchName,
-            statusCd: account.statusCd,
-            statusDesc: account.statusDesc,
-            currentBalance: account.currentBalance,
-            availableBalance: account.availableBalance,
-          },
-        ]);
+        setAccounts([mapped]);
         setAccountId(String(account.accountId));
+        setAccountQuery(formatAccountLabel(mapped));
+        setAccountLookup("idle");
       })
       .catch(() => {
         if (!cancelled) setScopeAccount(null);
@@ -346,12 +398,92 @@ export function SavingsTransactionView({
     }
   }, [depositBlocked, transTypeCd, withdrawalBlocked]);
 
-  function pickAccount(account: SavingsCustomerAccount) {
+  const pickAccount = useCallback((account: SavingsCustomerAccount) => {
+    directLookupAbortRef.current?.abort();
     setAccounts([account]);
     setAccountId(String(account.accountId));
+    setAccountQuery(formatAccountLabel(account));
+    setAccountLookup("idle");
     setBalance(null);
     setFormError(null);
     setPickerOpen(false);
+  }, [setFormError]);
+
+  function clearAccount() {
+    directLookupAbortRef.current?.abort();
+    setAccountQuery("");
+    setAccountId("");
+    setAccounts([]);
+    setBalance(null);
+    setAccountLookup("idle");
+    setFormError(null);
+  }
+
+  function handleAccountInputChange(next: string) {
+    directLookupAbortRef.current?.abort();
+    setAccountQuery(next);
+    setAccountLookup("idle");
+    setFormError(null);
+    if (accountId) {
+      setAccountId("");
+      setAccounts([]);
+      setBalance(null);
+    }
+  }
+
+  function openPicker(keyword = "") {
+    directLookupAbortRef.current?.abort();
+    setAccountLookup("idle");
+    setPickerKeyword(keyword.trim());
+    setPickerOpen(true);
+  }
+
+  useEffect(() => {
+    const trimmed = accountQuery.trim();
+    if (accountId || pickerOpen || !trimmed) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setAccountLookup("loading");
+      try {
+        const matches = await findExactAccountMatches(trimmed, controller.signal);
+        if (controller.signal.aborted) return;
+        if (matches.length === 1) {
+          pickAccount(matches[0]!);
+        } else {
+          setAccountLookup(matches.length > 1 ? "ambiguous" : "notFound");
+        }
+      } catch {
+        if (!controller.signal.aborted) setAccountLookup("error");
+      }
+    }, 400);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [accountId, accountQuery, pickerOpen, pickAccount]);
+
+  async function submitDirectAccountLookup() {
+    if (selected) return;
+    const trimmed = accountQuery.trim();
+    if (!trimmed) {
+      openPicker("");
+      return;
+    }
+    directLookupAbortRef.current?.abort();
+    const controller = new AbortController();
+    directLookupAbortRef.current = controller;
+    setAccountLookup("loading");
+    try {
+      const matches = await findExactAccountMatches(trimmed, controller.signal);
+      if (controller.signal.aborted) return;
+      if (matches.length === 1) {
+        pickAccount(matches[0]!);
+      } else {
+        openPicker(trimmed);
+      }
+    } catch {
+      if (!controller.signal.aborted) setAccountLookup("error");
+    }
   }
 
   async function postVouchers() {
@@ -559,34 +691,53 @@ export function SavingsTransactionView({
             <div className="grid w-full max-w-2xl grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
               <TextField
                 label={t("form.accountSearch")}
-                value={
-                  selected
-                    ? [selected.fullAccountNo || selected.applNo, selected.holderName]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : ""
-                }
+                value={accountQuery}
                 required
-                readOnly
-                placeholder={t("form.accountEmpty")}
-                inputClassName="cursor-pointer"
-                onClick={() => setPickerOpen(true)}
+                maxLength={150}
+                placeholder={t("form.accountPlaceholder")}
+                onChange={handleAccountInputChange}
                 onKeyDown={(event) => {
-                  if (event.key !== "Enter" && event.key !== " ") return;
+                  if (event.key !== "Enter") return;
                   event.preventDefault();
-                  setPickerOpen(true);
+                  void submitDirectAccountLookup();
                 }}
+                trailing={
+                  accountQuery ? (
+                    <button
+                      type="button"
+                      onClick={clearAccount}
+                      aria-label={t("form.accountClear")}
+                      className="rounded-md p-1 text-muted hover:bg-surface-muted hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  ) : undefined
+                }
               />
               <Button
                 type="button"
                 variant="secondary"
                 icon={Search}
                 className="w-full sm:w-auto"
-                onClick={() => setPickerOpen(true)}
+                onClick={() => openPicker(selected ? "" : accountQuery)}
               >
                 {t("form.search")}
               </Button>
             </div>
+            {accountLookup !== "idle" ? (
+              <p
+                role={accountLookup === "error" ? "alert" : "status"}
+                className="mt-1 text-xs text-muted"
+              >
+                {accountLookup === "loading"
+                  ? t("form.accountLookupLoading")
+                  : accountLookup === "ambiguous"
+                    ? t("form.accountLookupAmbiguous")
+                    : accountLookup === "error"
+                      ? t("form.accountLookupError")
+                      : t("form.accountLookupNotFound")}
+              </p>
+            ) : null}
           </div>
           {selected ? (
             <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background p-3 text-sm sm:col-span-2 sm:grid-cols-4">
@@ -751,6 +902,7 @@ export function SavingsTransactionView({
       {(pickerOpen || pickerOpened) && <AccountPickerModal
         open={pickerOpen}
         selectedAccountId={accountId ? Number(accountId) : null}
+        initialKeyword={pickerKeyword}
         onClose={() => setPickerOpen(false)}
         onSelect={pickAccount}
       />}

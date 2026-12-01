@@ -357,6 +357,7 @@ export type DepositCustomer = {
 export type DepositCustomerQuery = {
   kind: DepositCustomerKind;
   keyword?: string;
+  customerId?: number;
   branchId?: number;
   page?: number;
   perPage?: number;

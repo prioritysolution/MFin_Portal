@@ -1,9 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  createLoanSchemeCharge,
   listLoanSchemeCharges,
-  toggleLoanSchemeChargeStatus,
-  updateLoanSchemeCharge,
 } from "@/features/master/loan-schemes/services/loan-schemes.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { assertHeadOffice, requireSessionUser } from "@/lib/auth/bff-scope";
@@ -45,60 +42,11 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST() {
   try {
     const user = await requireSessionUser();
     assertHeadOffice(user);
-    const body = (await request.json()) as Record<string, unknown>;
-
-    if (body.action === "status") {
-      const id = typeof body.id === "number" ? body.id : undefined;
-      const isActive =
-        typeof body.isActive === "boolean"
-          ? body.isActive
-          : typeof body.is_active === "boolean"
-            ? body.is_active
-            : false;
-
-      if (!id) {
-        return NextResponse.json(
-          { success: false, message: "id is required" },
-          { status: 422 },
-        );
-      }
-
-      const item = await toggleLoanSchemeChargeStatus(id, isActive);
-      return NextResponse.json({
-        success: true,
-        message: isActive
-          ? "Loan scheme charge activated successfully"
-          : "Loan scheme charge deactivated successfully",
-        data: item,
-      });
-    }
-
-    const isUpdate = body.action === "update";
-    const payload = { ...body };
-    delete payload.action;
-
-    if (isUpdate) {
-      const item = await updateLoanSchemeCharge(payload);
-      return NextResponse.json({
-        success: true,
-        message: "Loan scheme charges updated successfully",
-        data: item,
-      });
-    }
-
-    const item = await createLoanSchemeCharge(payload);
-    return NextResponse.json(
-      {
-        success: true,
-        message: "Loan scheme charges assigned successfully",
-        data: item,
-      },
-      { status: 201 },
-    );
+    return NextResponse.json({ success: false, message: "Scheme charge updates are unavailable. Use the slab charge setup." }, { status: 409 });
   } catch (error) {
     return toBffErrorResponse(error);
   }

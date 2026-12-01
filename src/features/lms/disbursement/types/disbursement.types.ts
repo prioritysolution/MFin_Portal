@@ -61,8 +61,10 @@ export type DisbursementChargeItem = {
   charge_id: number;
   charge_name: string;
   deduct_during_cd: number;
-  deduct_during: string;
-  source: "application" | "scheme";
+  deduct_during?: string;
+  source: "application" | "scheme" | "slab";
+  member_id?: number | null;
+  slab_id?: number | null;
   charge_amount: number;
   tax_amount: number;
   waived_amount: number;
@@ -103,6 +105,7 @@ export type LoanDisbursementAddInput = {
 };
 
 export type LoanDisbursementAddResult = LoanDisbursementRow & {
+  charges?: DisbursementChargeItem[];
   savings_transaction?: {
     trans_id: number;
     trans_no: string;

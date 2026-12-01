@@ -37,7 +37,7 @@ function mapSetting(row: unknown): GeneralSetting | null {
     groupNo: toNumber(field(raw, "grp_no", "GrpNo", "group_no")) ?? 0,
     code: String(field(raw, "code", "Code") ?? "").trim(),
     purpose: String(field(raw, "purpose", "Purpose") ?? "").trim(),
-    isActive: toNumber(field(raw, "status", "Status")) === 1,
+    isActive: toNumber(field(raw, "status", "Status", "setting_status", "Setting_Status")) === 1,
   };
 }
 

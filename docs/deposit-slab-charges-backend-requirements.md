@@ -2,7 +2,7 @@
 
 ## Current behavior and requested change
 
-The current `DepositSchemeChargesList`, `DepositSchemeChargesAdd`, `DepositSchemeChargesEdit` and `DepositSchemeChargesStatus` contracts identify charge assignments by scheme. The client now wants deposit charges assigned to a specific deposit interest slab instead. The frontend can list the existing `DepositSchemeSlabList` data and active deposit charge catalog, but it cannot save or read slab assignments until the backend supplies a slab-specific contract. No slab assignments have been created or inferred from scheme assignments.
+Historical request: charge assignments were moved toward slab-specific configuration. The latest user instruction restores scheme-level charge setup using `DepositSchemeChargesList`, `DepositSchemeChargesAdd`, `DepositSchemeChargesEdit` and `DepositSchemeChargesStatus`. The supplied slab contract says the amount-band backend rollback and staged financial routines are not yet completed; this frontend change does not establish that financial cutover.
 
 Current documented consumers include savings charge calculation/posting in `docs/savings-charges-api.md` and the premature-withdrawal penalty in `docs/fd-settlement-api.md`. Those documents describe existing behavior; verify the actual deployed routines and every other consumer before implementation. A UI change alone does not change their calculations.
 

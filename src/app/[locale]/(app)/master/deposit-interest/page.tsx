@@ -1,6 +1,10 @@
 import { DepositInterestView } from "@/features/master/deposit-interest";
+import { getLocale } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const params = await searchParams;
-  return <DepositInterestView initialTab={params.tab} />;
+  if ((await searchParams).tab === "charges") {
+    redirect({ href: "/master/deposit-schemes?tab=charges", locale: await getLocale() });
+  }
+  return <DepositInterestView />;
 }

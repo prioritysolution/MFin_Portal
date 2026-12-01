@@ -63,10 +63,13 @@ export function mapChargeSetupSaveToDto(
   const isUpdate = input.chargeId != null;
   const body: Record<string, unknown> = {
     charge_name: input.chargeName.trim(),
-    charge_rate: input.chargeRate,
-    figure_cd: input.figureCd,
-    tax_prcent: input.taxPercent ?? 0,
   };
+  if (input.chargeRate !== undefined && input.figureCd !== undefined) {
+    body.charge_rate = input.chargeRate;
+    body.figure_cd = input.figureCd;
+    body.tax_prcent = input.taxPercent ?? 0;
+    body.max_amount = input.maxAmount ?? null;
+  }
 
   if (kind === "deposit") {
     body.charges_during_cd = input.duringCd;
@@ -79,7 +82,6 @@ export function mapChargeSetupSaveToDto(
 
   if (isUpdate) {
     body.charge_id = input.chargeId;
-    body.max_amount = input.maxAmount ?? null;
     body.charges_gl = input.chargesGl ?? null;
     if (input.isActive != null) body.is_active = input.isActive;
   } else {

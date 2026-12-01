@@ -21,8 +21,8 @@ export const chargeSetupSaveInputSchema = z
     chargeId: z.number().int().positive().optional(),
     chargeName: z.string().trim().min(1).max(100),
     chargeType: z.number().int().nullable().optional(),
-    chargeRate: moneySchema,
-    figureCd: z.number().int().positive(),
+    chargeRate: moneySchema.optional(),
+    figureCd: z.number().int().positive().optional(),
     maxAmount: moneySchema.nullable().optional(),
     taxPercent: z
       .number()
@@ -38,7 +38,7 @@ export const chargeSetupSaveInputSchema = z
   })
   .refine(
     (data) =>
-      data.figureCd !== FIGURE_PERCENT_OPT_CODE || data.chargeRate <= 100,
+      data.figureCd !== FIGURE_PERCENT_OPT_CODE || data.chargeRate == null || data.chargeRate <= 100,
     {
       message: "Percentage rate cannot exceed 100",
       path: ["chargeRate"],
@@ -48,12 +48,12 @@ export const chargeSetupSaveInputSchema = z
     (data) =>
       data.figureCd !== FIGURE_FIXED_OPT_CODE ||
       data.maxAmount == null ||
-      data.maxAmount >= data.chargeRate,
+      data.chargeRate == null || data.maxAmount >= data.chargeRate,
     {
       message: "Max amount cannot be less than the fixed charge rate",
       path: ["maxAmount"],
     },
-  );
+  ).refine((data) => (data.chargeRate == null) === (data.figureCd == null), { path: ["chargeRate"], message: "Rate and figure are required together" });
 
 export const paginationMetaDtoSchema = z.object({
   total: z.number().optional(),

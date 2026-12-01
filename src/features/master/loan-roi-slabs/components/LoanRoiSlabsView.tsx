@@ -2,8 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Plus } from "lucide-react";
+import { Plus, FileText, Banknote } from "lucide-react";
 import { ModulePageShell } from "@/components/shared/ModulePageShell";
+import { SectionTabs } from "@/components/shared/SectionTabs";
+import { Alert } from "@/components/ui/Alert";
+import { SlabChargesModal } from "./SlabChargesModal";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
@@ -63,10 +66,39 @@ function readFilterAmount(value: string): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
-export function LoanRoiSlabsView() {
+export function LoanRoiSlabsView({ initialTab, chargesEnabled, termsEnabled }: { initialTab?: string; chargesEnabled: boolean; termsEnabled: boolean }) {
+  const t = useTranslations("master.loanRoiSlabs");
+  const pageMeta = useMemo(() => masterModulePages.loanRoiSlabs.toJSON(), []);
+  const [selectedSlab, setSelectedSlab] = useState<LoanSchemeSlab | null>(null);
+  const [tab, setTab] = useState<"slabs" | "charges">(initialTab === "charges" ? "charges" : "slabs");
+  useEffect(() => {
+    const sync = () => setTab(new URLSearchParams(window.location.search).get("tab") === "charges" ? "charges" : "slabs");
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+  function selectTab(next: "slabs" | "charges") {
+    setTab(next);
+    const url = new URL(window.location.href);
+    if (next === "charges") url.searchParams.set("tab", "charges");
+    else url.searchParams.delete("tab");
+    window.history.replaceState(null, "", url.toString());
+  }
+  return (
+    <ModulePageShell page={pageMeta}>
+      <SectionTabs tabs={[
+        { id: "slabs" as const, title: t("tableCaption"), description: t("slabsTabHint"), icon: FileText },
+        { id: "charges" as const, title: t("slabChargesTab"), description: t("slabChargesTabHint"), icon: Banknote },
+      ]} activeId={tab} onChange={selectTab} label={t("tableCaption")} />
+      {tab === "charges" && !chargesEnabled ? <Alert tone="warning">{t("slabChargesNotice")}</Alert> : null}
+      <LoanRoiSlabSection chargeMode={tab === "charges"} onSchemeCharges={setSelectedSlab} />
+      {selectedSlab ? <SlabChargesModal key={selectedSlab.id} slab={selectedSlab} chargesEnabled={chargesEnabled} termsEnabled={termsEnabled} onClose={() => setSelectedSlab(null)} /> : null}
+    </ModulePageShell>
+  );
+}
+
+function LoanRoiSlabSection({ onSchemeCharges, chargeMode }: { onSchemeCharges: (slab: LoanSchemeSlab) => void; chargeMode: boolean }) {
   const t = useTranslations("master.loanRoiSlabs");
   const tErrors = useTranslations("errors");
-  const pageMeta = useMemo(() => masterModulePages.loanRoiSlabs.toJSON(), []);
 
   const [filters, setFilters] = useState<LoanRoiSlabFilterValues>(DEFAULT_FILTERS);
   const [appliedFilters, setAppliedFilters] =
@@ -113,9 +145,10 @@ export function LoanRoiSlabsView() {
               isActive: scheme.isActive,
             });
           }
+          if (!result.meta && result.items.length === 200) throw new Error("Loan scheme pagination is missing");
           lastPage = result.meta?.lastPage ?? nextPage;
           nextPage += 1;
-        } while (nextPage <= lastPage && nextPage <= 10);
+        } while (nextPage <= lastPage);
         if (!cancelled) setSchemes(choices);
       } catch {
         if (!cancelled) setSchemes([]);
@@ -226,7 +259,7 @@ export function LoanRoiSlabsView() {
   }
 
   return (
-    <ModulePageShell page={pageMeta}>
+    <>
       <PageToast message={successMessage} />
       <PageToast message={actionError} tone="error" />
 
@@ -259,10 +292,12 @@ export function LoanRoiSlabsView() {
         }}
         onEdit={openEdit}
         onToggleActive={setStatusConfirmTarget}
+        onSchemeCharges={onSchemeCharges}
+        chargeMode={chargeMode}
         headerActions={
-          <Button type="button" icon={Plus} onClick={openCreate}>
+          !chargeMode ? <Button type="button" icon={Plus} onClick={openCreate}>
             {t("add")}
-          </Button>
+          </Button> : null
         }
       />
 
@@ -301,6 +336,6 @@ export function LoanRoiSlabsView() {
         }
         itemType={t("confirmItemType")}
       />
-    </ModulePageShell>
+    </>
   );
 }

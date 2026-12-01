@@ -250,11 +250,15 @@ export async function listLoanSchemeCharges(
       payload,
       "Failed to load loan scheme charges",
     );
-    const rows = Array.isArray(body.data) ? body.data : [];
+    if (!Array.isArray(body.data)) {
+      throw new ApiError({ message: "Loan scheme charge response shape was unexpected", status: 500, code: "UNEXPECTED" });
+    }
+    const rows = body.data;
     return {
-      items: rows.flatMap((row) => {
+      items: rows.map((row) => {
         const item = parseLoanSchemeChargeRow(row);
-        return item ? [item] : [];
+        if (!item) throw new ApiError({ message: "Loan scheme charge response shape was unexpected", status: 500, code: "UNEXPECTED" });
+        return item;
       }),
       meta: readMeta(body.meta),
     };

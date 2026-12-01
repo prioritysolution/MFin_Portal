@@ -154,10 +154,11 @@ export async function listCharges(
       });
     }
 
-    const rows = Array.isArray(payload.data) ? payload.data : [];
-    const items = rows.flatMap((row) => {
+    if (!Array.isArray(payload.data)) throw new ApiError({ message: "Charge list response was unexpected", status: 500, code: "UNEXPECTED" });
+    const items = payload.data.map((row) => {
       const item = parseRow(kind, row);
-      return item ? [item] : [];
+      if (!item) throw new ApiError({ message: "Charge list response was unexpected", status: 500, code: "UNEXPECTED" });
+      return item;
     });
 
     return { items, meta: readMeta(payload.meta, items.length) };
@@ -189,6 +190,10 @@ export async function createCharge(
       code: "VALIDATION",
       details: validated.error.flatten(),
     });
+  }
+
+  if (kind === "deposit" && (validated.data.chargeRate == null || validated.data.figureCd == null)) {
+    throw new ApiError({ message: "Charge rate and figure are required", status: 422, code: "VALIDATION" });
   }
 
   return withUnauthorizedClear(async () => {
@@ -229,6 +234,9 @@ export async function updateCharge(
       status: 422,
       code: "VALIDATION",
     });
+  }
+  if (kind === "deposit" && (validated.data.chargeRate == null || validated.data.figureCd == null)) {
+    throw new ApiError({ message: "Charge rate and figure are required", status: 422, code: "VALIDATION" });
   }
 
   return withUnauthorizedClear(async () => {

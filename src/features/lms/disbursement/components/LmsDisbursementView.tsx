@@ -18,6 +18,7 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { ModulePageShell } from "@/components/shared/ModulePageShell";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { loanModulePage } from "@/features/loan/loan-screen.data";
 import {
@@ -98,6 +99,7 @@ export function LmsDisbursementView({
     useState<LoanDisbursementRow | null>(null);
 
   const [toastMessage, setToastMessage] = useToastText();
+  const [chargeResult, setChargeResult] = useState<LoanDisbursementAddResult | null>(null);
 
   const pageMeta = useMemo(
     () => loanModulePage("/lms/disbursement", "loanModule.screens.disbursement"),
@@ -430,6 +432,7 @@ export function LmsDisbursementView({
         open={addModalOpen}
         onClose={() => setAddModalOpen(false)}
         onSuccess={(res: LoanDisbursementAddResult) => {
+          if (Array.isArray(res.charges)) setChargeResult(res);
           void load();
           setToastMessage(
             res.approval_status?.toLowerCase() === "pending"
@@ -453,11 +456,18 @@ export function LmsDisbursementView({
         disbursement={selectedDisbursement}
         open={approveModalOpen}
         onClose={() => setApproveModalOpen(false)}
-        onSuccess={() => {
+        onSuccess={(res) => {
+          if (Array.isArray(res.charges)) setChargeResult(res);
           void load();
           setToastMessage(t("toast.decisionUpdated"));
         }}
       />}
+      <Modal open={chargeResult !== null} onClose={() => setChargeResult(null)} title={t("modal.chargesTitle")}>
+        {chargeResult ? <div className="space-y-3">
+          <p className="text-sm font-semibold">{t("modal.chargesTotal", { amount: money(chargeResult.charge_deduction) })} · {t("modal.netLabel")} {money(chargeResult.net_amount)}</p>
+          <div className="divide-y divide-border">{chargeResult.charges?.map((charge, index) => <div key={`${charge.charge_id}-${charge.member_id ?? ""}-${index}`} className="flex justify-between gap-3 py-2 text-sm"><span>{charge.charge_name}{charge.source === "slab" && charge.member_id != null ? ` · Member #${charge.member_id}` : ""}</span><span>{money(charge.net_amount)}</span></div>)}</div>
+        </div> : null}
+      </Modal>
     </ModulePageShell>
   );
 }

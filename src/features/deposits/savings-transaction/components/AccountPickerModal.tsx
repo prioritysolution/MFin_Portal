@@ -21,6 +21,7 @@ import type {
 type AccountPickerModalProps = {
   open: boolean;
   selectedAccountId: number | null;
+  initialKeyword?: string;
   onClose: () => void;
   onSelect: (account: SavingsCustomerAccount) => void;
 };
@@ -30,14 +31,16 @@ const PAGE_SIZE = 20;
 export function AccountPickerModal({
   open,
   selectedAccountId,
+  initialKeyword = "",
   onClose,
   onSelect,
 }: AccountPickerModalProps) {
   const t = useTranslations("deposits.savingsTransaction");
   const format = useFormatter();
 
-  const [draft, setDraft] = useState("");
-  const [query, setQuery] = useState({ keyword: "", page: 1 });
+  const trimmedInitial = initialKeyword.trim();
+  const [draft, setDraft] = useState(trimmedInitial);
+  const [query, setQuery] = useState({ keyword: trimmedInitial, page: 1 });
   const [customers, setCustomers] = useState<SavingsCustomer[]>([]);
   const [holder, setHolder] = useState<SavingsCustomer | null>(null);
   const [total, setTotal] = useState(0);
@@ -48,10 +51,12 @@ export function AccountPickerModal({
   if (open !== seenOpen) {
     setSeenOpen(open);
     if (open) {
-      setDraft("");
+      setDraft(trimmedInitial);
       setHolder(null);
       setQuery((current) =>
-        current.keyword === "" && current.page === 1 ? current : { keyword: "", page: 1 },
+        current.keyword === trimmedInitial && current.page === 1
+          ? current
+          : { keyword: trimmedInitial, page: 1 },
       );
     }
   }

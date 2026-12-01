@@ -669,6 +669,8 @@ export async function listDepositCustomers(
         per_page: clampPerPage(query.perPage),
         status_cd: 1,
         keyword: query.keyword,
+        member_id: query.kind === "member" ? query.customerId : undefined,
+        group_id: query.kind === "group" ? query.customerId : undefined,
         branch_id: query.branchId,
       },
     });

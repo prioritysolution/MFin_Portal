@@ -2,7 +2,7 @@
 
 Screen: `/master/general-settings`. It lists every row of `mst_settings_general`, grouped by `GrpNo`, and lets a **head office** user switch rows between Active (`Status = 1`) and Inactive (`Status = 0`). This works one row at a time with the switch, or for many rows at once with the checkboxes and the Activate / Deactivate bar.
 
-**Nothing existing changes.** The table structure, its 27 rows, the `Code` values and every procedure that reads them stay as they are. These include the `HolidDue` check in the schedule procedure, and the `AllowPrev`, `DayEnd` and `FieldWith` checks in the savings and share procedures. The backend only needs three new endpoints, which read the table and update the `Status` column.
+**Nothing existing changes.** The table structure, its 28 rows, the `Code` values and every procedure that reads them stay as they are. These include the `HolidDue` check in the schedule procedure, and the `AllowPrev`, `DayEnd` and `FieldWith` checks in the savings and share procedures. The backend only needs three new endpoints, which read the table and update the `Status` column.
 
 Portal chain: browser → `GET|POST /api/master/general-settings` (BFF) → Laravel endpoints below.
 
@@ -28,7 +28,9 @@ CREATE TABLE `mst_settings_general` (
 | 3 | Registration KYC | PanReq, UidReq, VoterReq |
 | 4 | Customer Notifications | SMSSend, WappSend, MsgOnbrd, MsgLnSanc, MsgLnDisb, MsgColl, MsgDue, MsgDeflt |
 | 5 | Period Closing | DayEnd, MonthEnd |
-| 6 | Loans & Transactions | ChkCibil, AllowPnlty, AllowPrev, GrpIndvLn, GrpIndvSb |
+| 6 | Loans & Transactions | ChkCibil, AllowPnlty, AllowPrev, GrpIndvLn, GrpIndvSb, FinApprv |
+
+`FinApprv` is setting id `28` and is inactive by default. When active, every new regular savings / term-deposit account and ordinary deposit into an SB / TD account is pending approval. Withdrawals are not forced into approval by this switch; existing maker-checker rules remain authoritative.
 
 The headings are translated in the portal (`master.generalSettings.groups.*`), so the database needs no group table. A new `GrpNo` shows as "Group 7" and so on until a heading is added.
 
@@ -379,7 +381,7 @@ VALUES (2, NULL, <next SubMenu_Id>, 'General Settings', 'ToggleRight', '/master/
 
 ## 5. Test checklist
 
-- [ ] The list returns all 27 rows, grouped 1–6 and ordered by `GrpNo`, then `Id`.
+- [ ] The list returns all 28 rows, grouped 1–6 and ordered by `GrpNo`, then `Id`.
 - [ ] A `Status` of NULL in the database comes back as `0` (Inactive).
 - [ ] A head office user switches `DayEnd` on: the database `Status` becomes 1, a toast shows, and an audit row is written.
 - [ ] Switching the same value again changes nothing and adds no audit row.
