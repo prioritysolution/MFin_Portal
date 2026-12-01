@@ -98,6 +98,14 @@ export function AccountPickerModal({
     };
   }, [open, holder, query, load]);
 
+  useEffect(() => {
+    if (!open || holder) return;
+    const keyword = draft.trim();
+    if (keyword === query.keyword) return;
+    const timer = window.setTimeout(() => setQuery({ keyword, page: 1 }), 350);
+    return () => window.clearTimeout(timer);
+  }, [draft, open, holder, query.keyword]);
+
   function submitSearch(event?: FormEvent) {
     event?.preventDefault();
     setHolder(null);

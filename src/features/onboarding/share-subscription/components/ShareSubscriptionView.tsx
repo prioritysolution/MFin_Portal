@@ -1,58 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Eye, Pencil, Search, Send, ShieldCheck, X } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Search, Send } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { FilterPanel } from "@/components/shared/FilterPanel";
-import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Alert } from "@/components/ui/Alert";
 import { PageToast, useToastNotice, useToastText } from "@/components/ui/PageToast";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
-import { Modal } from "@/components/ui/Modal";
 import { fetchApplOptions, fetchApplOptionsBatch } from "@/features/master/appl-options";
 import { todayYmd } from "@/features/deposits/savings/deposit-account.rules";
 import { SubscriberPickerModal, type Subscriber } from "./SubscriberPickerModal";
-import { ShareSubscriptionEditModal } from "./ShareSubscriptionEditModal";
-import { ShareSubscriptionDetailModal } from "./ShareSubscriptionDetailModal";
-import { cents, moneyAmount, statusTone, wholeNumber } from "../share-subscription.utils";
+import { cents, moneyAmount, wholeNumber } from "../share-subscription.utils";
 import {
-  CUST_TYPE_GROUP,
   CUST_TYPE_INDIVIDUAL,
   CUST_TYPES,
   OPT_CUST_TYPE,
   OPT_PAYMENT_MODE,
   PAYMENT_MODE_CASH,
   PAYMENT_MODES,
-  STATUS_CODES,
   STATUS_ENTERED,
 } from "../share-subscription.constants";
 import {
   addShareSubscription,
-  approveShareSubscription,
   fetchShareHolding,
-  fetchShareSubscriptions,
   isShareSubscriptionClientError,
 } from "../services/share-subscription-client";
-import type { ShareHolding, ShareSubscription } from "../types/share-subscription.types";
-
-type Filters = {
-  search: string;
-  custTypeCd: string;
-  statusCd: string;
-  fromDate: string;
-  toDate: string;
-};
-
-const emptyFilters: Filters = {
-  search: "",
-  custTypeCd: "",
-  statusCd: "",
-  fromDate: "",
-  toDate: "",
-};
+import type { ShareHolding } from "../types/share-subscription.types";
 
 type Option = { value: string; label: string };
 
@@ -61,14 +35,6 @@ export function ShareSubscriptionView() {
   const format = useFormatter();
   const today = todayYmd();
 
-  const [filters, setFilters] = useState<Filters>(emptyFilters);
-  const [applied, setApplied] = useState<Filters>(emptyFilters);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-  const [rows, setRows] = useState<ShareSubscription[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useToastNotice();
 
   const [custTypeOptions, setCustTypeOptions] = useState<Option[]>([]);
@@ -91,16 +57,6 @@ export function ShareSubscriptionView() {
   const [formError, setFormError] = useToastText();
   const [saving, setSaving] = useState(false);
 
-  const [decision, setDecision] = useState<{
-    row: ShareSubscription;
-    approve: boolean;
-  } | null>(null);
-  const [decisionRemarks, setDecisionRemarks] = useState("");
-  const [decisionError, setDecisionError] = useState<string | null>(null);
-  const [deciding, setDeciding] = useState(false);
-  const [editing, setEditing] = useState<ShareSubscription | null>(null);
-  const [viewing, setViewing] = useState<ShareSubscription | null>(null);
-
   const selected = subscribers.find((item) => String(item.id) === customerId) ?? null;
   const shareCount = wholeNumber(shares);
   const subscriptionAmount =
@@ -116,34 +72,6 @@ export function ShareSubscriptionView() {
       value == null ? "—" : format.number(value, { style: "currency", currency: "INR" }),
     [format],
   );
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const result = await fetchShareSubscriptions({
-        page,
-        perPage: pageSize,
-        search: applied.search || undefined,
-        custTypeCd: applied.custTypeCd ? Number(applied.custTypeCd) : undefined,
-        statusCd: applied.statusCd ? Number(applied.statusCd) : undefined,
-        fromDate: applied.fromDate || undefined,
-        toDate: applied.toDate || undefined,
-      });
-      setRows(result.items ?? []);
-      setTotal(result.meta?.total ?? result.items?.length ?? 0);
-    } catch (error) {
-      setLoadError(
-        isShareSubscriptionClientError(error) ? error.message : t("table.loadError"),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [applied, page, pageSize, t]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   useEffect(() => {
     let cancelled = false;
@@ -304,8 +232,7 @@ export function ShareSubscriptionView() {
       setRefNo("");
       setRemarks("");
       setSubscriptionDate(today);
-      setPage(1);
-      await Promise.all([load(), loadHolding(Number(custTypeCd), selected.id)]);
+      await loadHolding(Number(custTypeCd), selected.id);
     } catch (caught) {
       setNotice({
         tone: "error",
@@ -318,161 +245,6 @@ export function ShareSubscriptionView() {
     }
   }
 
-  async function confirmDecision() {
-    if (!decision) return;
-    if (!decision.approve && !decisionRemarks.trim()) {
-      setDecisionError(t("approval.remarksRequired"));
-      return;
-    }
-    setDeciding(true);
-    setDecisionError(null);
-    try {
-      const result = await approveShareSubscription({
-        subscriptionId: decision.row.subscriptionId,
-        approve: decision.approve,
-        remarks: decisionRemarks.trim() || null,
-      });
-      setNotice({ tone: "success", text: result.message });
-      setDecision(null);
-      setDecisionRemarks("");
-      await load();
-      if (
-        holding &&
-        holding.customerId === decision.row.customerId &&
-        holding.custTypeCd === decision.row.custTypeCd
-      ) {
-        await loadHolding(holding.custTypeCd, holding.customerId);
-      }
-    } catch (caught) {
-      setDecisionError(
-        isShareSubscriptionClientError(caught)
-          ? caught.message
-          : t("approval.failed"),
-      );
-    } finally {
-      setDeciding(false);
-    }
-  }
-
-  async function afterEdit(message: string) {
-    const row = editing;
-    setEditing(null);
-    setNotice({ tone: "success", text: message });
-    await load();
-    if (
-      row &&
-      holding &&
-      holding.customerId === row.customerId &&
-      holding.custTypeCd === row.custTypeCd
-    ) {
-      await loadHolding(holding.custTypeCd, holding.customerId);
-    }
-  }
-
-  const statusLabel = useCallback(
-    (row: ShareSubscription) =>
-      row.statusDesc ||
-      ((STATUS_CODES as readonly number[]).includes(row.statusCd)
-        ? t(`statuses.${row.statusCd as (typeof STATUS_CODES)[number]}`)
-        : "—"),
-    [t],
-  );
-
-  const typeLabel = useCallback(
-    (row: ShareSubscription) =>
-      row.custTypeDesc ||
-      (row.custTypeCd === CUST_TYPE_GROUP ? t("custTypes.1") : t("custTypes.2")),
-    [t],
-  );
-
-  const modeLabel = useCallback(
-    (row: ShareSubscription) =>
-      row.paymentModeDesc ||
-      ((PAYMENT_MODES as readonly number[]).includes(row.paymentModeCd ?? 0)
-        ? t(`paymentModes.${row.paymentModeCd as (typeof PAYMENT_MODES)[number]}`)
-        : "—"),
-    [t],
-  );
-
-  const columns = useMemo<DataTableColumn<ShareSubscription>[]>(
-    () => [
-      {
-        id: "subscriptionNo",
-        header: t("table.subscriptionNo"),
-        cell: (row) => row.subscriptionNo || String(row.subscriptionId),
-      },
-      {
-        id: "subscriber",
-        header: t("table.subscriber"),
-        cell: (row) => (
-          <span className="block min-w-0">
-            <span className="block truncate font-medium text-slate-900">
-              {row.customerName || "—"}
-            </span>
-            <span className="block truncate text-xs text-muted">
-              {[row.customerCode, typeLabel(row)].filter(Boolean).join(" · ")}
-            </span>
-          </span>
-        ),
-      },
-      {
-        id: "date",
-        header: t("table.date"),
-        cell: (row) => row.subscriptionDate || "—",
-      },
-      {
-        id: "shares",
-        header: t("table.shares"),
-        align: "end",
-        cell: (row) => (
-          <span className="block">
-            <span className="block">{format.number(row.noOfShares)}</span>
-            <span className="block text-xs text-muted">
-              {t("table.atFaceValue", { value: money(row.faceValue) })}
-            </span>
-          </span>
-        ),
-      },
-      {
-        id: "amount",
-        header: t("table.amount"),
-        align: "end",
-        cell: (row) => money(row.subscriptionAmount),
-      },
-      {
-        id: "paid",
-        header: t("table.paid"),
-        align: "end",
-        cell: (row) => money(row.paidAmount),
-      },
-      {
-        id: "outstanding",
-        header: t("table.outstanding"),
-        align: "end",
-        cell: (row) => money(row.outstandingAmount),
-      },
-      {
-        id: "mode",
-        header: t("table.mode"),
-        cell: (row) => modeLabel(row),
-      },
-      {
-        id: "status",
-        header: t("table.status"),
-        cell: (row) => (
-          <Badge tone={statusTone(row.statusCd)} caps={false}>
-            {statusLabel(row)}
-          </Badge>
-        ),
-      },
-    ],
-    [format, modeLabel, money, statusLabel, t, typeLabel],
-  );
-
-  const statusOptions = STATUS_CODES.map((code) => ({
-    value: String(code),
-    label: t(`statuses.${code}`),
-  }));
   const isCash = Number(paymentModeCd) === PAYMENT_MODE_CASH;
   const sharesHint =
     holding?.minShares != null || holding?.maxShares != null
@@ -654,200 +426,6 @@ export function ShareSubscriptionView() {
         onSelect={pickSubscriber}
       />
 
-      <FilterPanel
-        onReset={() => {
-          setFilters(emptyFilters);
-          setApplied(emptyFilters);
-          setPage(1);
-        }}
-      >
-        <TextField
-          label={t("filters.search")}
-          value={filters.search}
-          onChange={(value) => setFilters((current) => ({ ...current, search: value }))}
-          placeholder={t("filters.searchPlaceholder")}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            setApplied(filters);
-            setPage(1);
-          }}
-        />
-        <SelectField
-          label={t("filters.type")}
-          value={filters.custTypeCd}
-          onChange={(value) => setFilters((current) => ({ ...current, custTypeCd: value }))}
-          options={custTypeOptions}
-          placeholder={t("filters.all")}
-        />
-        <SelectField
-          label={t("filters.status")}
-          value={filters.statusCd}
-          onChange={(value) => setFilters((current) => ({ ...current, statusCd: value }))}
-          options={statusOptions}
-          placeholder={t("filters.all")}
-        />
-        <DateField
-          label={t("filters.from")}
-          value={filters.fromDate}
-          max={filters.toDate || today}
-          onChange={(value) => setFilters((current) => ({ ...current, fromDate: value }))}
-        />
-        <DateField
-          label={t("filters.to")}
-          value={filters.toDate}
-          min={filters.fromDate || undefined}
-          max={today}
-          onChange={(value) => setFilters((current) => ({ ...current, toDate: value }))}
-        />
-        <Button
-          type="button"
-          icon={Search}
-          onClick={() => {
-            setApplied(filters);
-            setPage(1);
-          }}
-        >
-          {t("filters.apply")}
-        </Button>
-      </FilterPanel>
-
-      <DataTable
-        data={rows}
-        columns={columns}
-        getRowKey={(row) => String(row.subscriptionId)}
-        loading={loading}
-        error={loadError != null}
-        errorMessage={loadError ?? undefined}
-        onRetry={() => void load()}
-        emptyTitle={t("table.empty")}
-        minWidth="1040px"
-        pagination={{
-          page,
-          pageSize,
-          total,
-          onPageChange: setPage,
-          onPageSizeChange: (size) => {
-            setPageSize(size);
-            setPage(1);
-          },
-        }}
-        rowActions={{
-          header: t("table.actions"),
-          render: (row) => (
-            <div className="inline-flex items-center justify-end gap-1.5">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                icon={Eye}
-                tooltip={t("table.view")}
-                onClick={() => setViewing(row)}
-              />
-              {row.statusCd === STATUS_ENTERED ? (
-                <>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="success"
-                  icon={ShieldCheck}
-                  tooltip={t("table.verify")}
-                  onClick={() => {
-                    setDecision({ row, approve: true });
-                    setDecisionRemarks("");
-                    setDecisionError(null);
-                  }}
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  icon={Pencil}
-                  tooltip={t("table.edit")}
-                  onClick={() => setEditing(row)}
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="danger"
-                  icon={X}
-                  tooltip={t("table.reject")}
-                  onClick={() => {
-                    setDecision({ row, approve: false });
-                    setDecisionRemarks("");
-                    setDecisionError(null);
-                  }}
-                />
-                </>
-              ) : null}
-            </div>
-          ),
-        }}
-      />
-
-      <ShareSubscriptionDetailModal
-        row={viewing}
-        statusLabel={statusLabel}
-        modeLabel={modeLabel}
-        typeLabel={typeLabel}
-        onClose={() => setViewing(null)}
-      />
-
-      <ShareSubscriptionEditModal
-        row={editing}
-        today={today}
-        paymentModeOptions={paymentModeOptions}
-        onClose={() => setEditing(null)}
-        onSaved={(message) => void afterEdit(message)}
-      />
-
-      <Modal
-        open={decision != null}
-        size="sm"
-        title={decision?.approve ? t("approval.verifyTitle") : t("approval.rejectTitle")}
-        onClose={() => {
-          if (deciding) return;
-          setDecision(null);
-        }}
-        footer={
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={deciding}
-              onClick={() => setDecision(null)}
-            >
-              {t("approval.cancel")}
-            </Button>
-            <Button
-              type="button"
-              variant={decision?.approve ? "success" : "danger"}
-              icon={decision?.approve ? ShieldCheck : X}
-              loading={deciding}
-              onClick={() => void confirmDecision()}
-            >
-              {decision?.approve ? t("approval.confirmVerify") : t("approval.confirmReject")}
-            </Button>
-          </div>
-        }
-      >
-        {decision ? (
-          <p className="mb-3 text-sm text-slate-700">
-            {t("approval.summary", {
-              shares: format.number(decision.row.noOfShares),
-              name: decision.row.customerName || decision.row.customerCode,
-              amount: money(decision.row.subscriptionAmount),
-            })}
-          </p>
-        ) : null}
-        <TextField
-          label={t("approval.remarks")}
-          value={decisionRemarks}
-          required={decision?.approve === false}
-          error={decisionError ?? undefined}
-          onChange={(value) => setDecisionRemarks(value.slice(0, 200))}
-        />
-      </Modal>
     </div>
   );
 }

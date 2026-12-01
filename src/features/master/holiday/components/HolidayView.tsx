@@ -23,12 +23,20 @@ import {
   fetchFinYearList,
   isFinYearClientError,
 } from "@/features/master/fin-year/services/fin-year-client";
+import {
+  fetchApplOptions,
+  isApplOptionsClientError,
+  type ApplOption,
+} from "@/features/master/appl-options";
 import type {
   Holiday,
   HolidaySaveInput,
   PaginationMeta,
 } from "@/features/master/holiday/types/holiday.types";
-import { HOLIDAY_DEFAULT_PER_PAGE } from "@/features/master/holiday/types/holiday.types";
+import {
+  HOLIDAY_DEFAULT_PER_PAGE,
+  HOLIDAY_TYPE_OPT_GRP_ID,
+} from "@/features/master/holiday/types/holiday.types";
 import type { FinYear } from "@/features/master/fin-year/types/fin-year.types";
 
 const DEFAULT_FILTERS: HolidayFilterValues = {
@@ -70,6 +78,7 @@ export function HolidayView() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const [finYears, setFinYears] = useState<FinYear[]>([]);
+  const [holiTypeOptionsRaw, setHoliTypeOptionsRaw] = useState<ApplOption[]>([]);
 
   const [formOpen, setFormOpen] = useState(false);
   const [formMode, setFormMode] = useState<"create" | "edit">("create");
@@ -87,23 +96,73 @@ export function HolidayView() {
     [finYears],
   );
 
+  const sortedHoliTypes = useMemo(
+    () =>
+      [...holiTypeOptionsRaw].sort(
+        (left, right) => left.srlNo - right.srlNo || left.optCode - right.optCode,
+      ),
+    [holiTypeOptionsRaw],
+  );
+
+  const activeTypeOptions = useMemo(
+    () =>
+      sortedHoliTypes
+        .filter((option) => option.isActive)
+        .map((option) => ({
+          value: String(option.optCode),
+          label: option.optDescription,
+        })),
+    [sortedHoliTypes],
+  );
+
+  const allTypeOptions = useMemo(
+    () =>
+      sortedHoliTypes.map((option) => ({
+        value: String(option.optCode),
+        label: option.optDescription,
+      })),
+    [sortedHoliTypes],
+  );
+
+  const typeLabels = useMemo(
+    () =>
+      Object.fromEntries(
+        sortedHoliTypes.map((option) => [option.optCode, option.optDescription]),
+      ) as Record<number, string>,
+    [sortedHoliTypes],
+  );
+
   useEffect(() => {
     let cancelled = false;
 
-    async function loadYears() {
-      try {
-        const result = await fetchFinYearList({ perPage: 200 });
-        if (cancelled) return;
-        setFinYears(result.items);
-      } catch (err) {
-        if (cancelled) return;
-        if (isFinYearClientError(err) && err.status === 401) {
-          router.replace("/login");
-        }
+    async function loadLookups() {
+      const [yearsResult, typesResult] = await Promise.allSettled([
+        fetchFinYearList({ perPage: 200 }),
+        fetchApplOptions(HOLIDAY_TYPE_OPT_GRP_ID, true),
+      ]);
+      if (cancelled) return;
+
+      if (yearsResult.status === "fulfilled") {
+        setFinYears(yearsResult.value.items);
+      } else if (
+        isFinYearClientError(yearsResult.reason) &&
+        yearsResult.reason.status === 401
+      ) {
+        router.replace("/login");
+        return;
+      }
+
+      if (typesResult.status === "fulfilled") {
+        setHoliTypeOptionsRaw(typesResult.value);
+      } else if (
+        isApplOptionsClientError(typesResult.reason) &&
+        typesResult.reason.status === 401
+      ) {
+        router.replace("/login");
       }
     }
 
-    void loadYears();
+    void loadLookups();
     return () => {
       cancelled = true;
     };
@@ -211,6 +270,7 @@ export function HolidayView() {
       <HolidayFilters
         values={filters}
         yearOptions={yearOptions}
+        typeOptions={allTypeOptions}
         onChange={setFilters}
         onReset={() => {
           setFilters(DEFAULT_FILTERS);
@@ -223,6 +283,7 @@ export function HolidayView() {
       <HolidayTable
         items={items}
         meta={meta}
+        typeLabels={typeLabels}
         page={page}
         pageSize={pageSize}
         loading={loading}
@@ -247,6 +308,8 @@ export function HolidayView() {
         mode={formMode}
         holiday={editing}
         yearOptions={yearOptions}
+        typeOptions={activeTypeOptions}
+        allTypeLabels={typeLabels}
         saving={saving}
         errorMessage={formError}
         onClose={() => {

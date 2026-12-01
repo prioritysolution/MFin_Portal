@@ -169,6 +169,18 @@ const sbInputSchema = z.object({
   remarks: optionalText(250),
 });
 
+const nomineeItemSchema = z.object({
+  nomCustId: z.number().int().positive().nullable().optional(),
+  nomName: z.string().trim().max(120).nullable().optional(),
+  relationCd: z.number().int().positive(),
+  contactNo: z.string().trim().max(10).nullable().optional(),
+  birthDate: ymd.nullable().optional(),
+  age: z.number().int().min(0).max(120).nullable().optional(),
+  address: z.string().trim().max(150).nullable().optional(),
+  guardianName: z.string().trim().max(100).nullable().optional(),
+  sharePercent: z.number().positive().max(100).nullable().optional(),
+});
+
 const tdInputSchema = z
   .object({
     startDate: ymd.nullable().optional(),
@@ -211,6 +223,7 @@ export const depositAccountCreateSchema = z.object({
   branchId: z.number().int().positive().nullable().optional(),
   statusCd: z.union([z.literal(1), z.literal(7)]).optional(),
   signatories: z.array(z.object({ custId: z.number().int().positive() })).max(10).optional(),
+  nominees: z.array(nomineeItemSchema).min(1).max(4).optional(),
   sb: sbInputSchema.optional(),
   td: tdInputSchema.optional(),
 });
@@ -247,18 +260,6 @@ export const depositAccountCloseSchema = z.object({
   accountId: z.number().int().positive(),
   closingReason: z.string().trim().min(1).max(250),
   closingDate: ymd.optional(),
-});
-
-const nomineeItemSchema = z.object({
-  nomCustId: z.number().int().positive().nullable().optional(),
-  nomName: z.string().trim().max(120).nullable().optional(),
-  relationCd: z.number().int().positive(),
-  contactNo: z.string().trim().max(10).nullable().optional(),
-  birthDate: ymd.nullable().optional(),
-  age: z.number().int().min(0).max(120).nullable().optional(),
-  address: z.string().trim().max(150).nullable().optional(),
-  guardianName: z.string().trim().max(100).nullable().optional(),
-  sharePercent: z.number().positive().max(100).nullable().optional(),
 });
 
 export const depositNomineeAddSchema = z.object({

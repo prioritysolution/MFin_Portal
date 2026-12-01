@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Save } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
@@ -18,6 +18,7 @@ import type {
 } from "@/features/master/acct-ledger/types/acct-ledger.types";
 import type { AcctLedgerMainHeadOption } from "@/features/master/acct-ledger/components/AcctLedgerFilters";
 import type { AcctHead } from "@/features/master/acct-head/types/acct-head.types";
+import { fetchAcctHeadList } from "@/features/master/acct-head/services/acct-head-client";
 
 type AcctLedgerFormBodyProps = {
   mode: "create" | "edit";
@@ -130,9 +131,32 @@ function AcctLedgerFormBody({
   const tUi = useTranslations("ui");
   const tErrors = useTranslations("errors");
   const [form, setForm] = useState<FormState>(() => toFormState(ledger));
-  const [categoryFilter, setCategoryFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(mode === "edit" ? null : "");
+  const [existingHead, setExistingHead] = useState<AcctHead | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const cashTaken = cashLedgerIds.length > 0 && !(ledger && cashLedgerIds.includes(ledger.ledgerId));
+
+  useEffect(() => {
+    if (!ledger || ledger.categId != null || mainHeads === null || mainHeads.some((head) => head.mainhdId === ledger.mainhdId)) return;
+    let cancelled = false;
+    void fetchAcctHeadList({ mainhdId: ledger.mainhdId, page: 1, perPage: 1 })
+      .then((result) => {
+        if (!cancelled) setExistingHead(result.items.find((head) => head.mainhdId === ledger.mainhdId) ?? null);
+      })
+      .catch(() => { if (!cancelled) setExistingHead(null); });
+    return () => { cancelled = true; };
+  }, [ledger, mainHeads]);
+
+  const originalHead = mainHeads?.find((head) => head.mainhdId === ledger?.mainhdId) ?? existingHead;
+  const originalCategoryId = originalHead?.categId ?? ledger?.categId ?? null;
+  const selectedCategory = categoryFilter ?? (originalCategoryId != null ? String(originalCategoryId) : "");
+  const categoryOptions = [...categories];
+  if (originalCategoryId != null && !categoryOptions.some((option) => option.value === String(originalCategoryId))) {
+    categoryOptions.push({
+      value: String(originalCategoryId),
+      label: originalHead?.categName || ledger?.categName || ledger?.categCode || String(originalCategoryId),
+    });
+  }
 
   const headOptions = (mainHeads ?? []).map((head) => ({
     value: String(head.mainhdId),
@@ -143,7 +167,7 @@ function AcctLedgerFormBody({
     headOptions.push({
       value: String(ledger.mainhdId),
       label: ledger.mainhdName || ledger.mainhdCode || String(ledger.mainhdId),
-      categoryId: String(ledger.categId ?? ""),
+      categoryId: originalCategoryId != null ? String(originalCategoryId) : "",
     });
   }
 
@@ -214,7 +238,7 @@ function AcctLedgerFormBody({
 
       <SelectField
         label={tHead("filters.category")}
-        value={categoryFilter}
+        value={selectedCategory}
         searchable
         disabled={categoryOptionsError || mainHeads === null}
         hint={categoryOptionsError ? tErrors("generic") : undefined}
@@ -227,7 +251,7 @@ function AcctLedgerFormBody({
             updateField("mainhdId", "");
           }
         }}
-        options={[{ value: "", label: tHead("filters.categoryAll") }, ...categories]}
+        options={[{ value: "", label: tHead("filters.categoryAll") }, ...categoryOptions]}
       />
 
       <SelectField
@@ -241,8 +265,12 @@ function AcctLedgerFormBody({
         disabled={mainHeads === null}
         hint={mainHeadsError ? tErrors("generic") : mainHeads === null ? tUi("loading") : undefined}
         error={fieldErrors.mainhdId || undefined}
-        onChange={(mainhdId) => updateField("mainhdId", mainhdId)}
-        options={headOptions.filter((head) => !categoryFilter || head.categoryId === categoryFilter)}
+        onChange={(mainhdId) => {
+          updateField("mainhdId", mainhdId);
+          const head = headOptions.find((option) => option.value === mainhdId);
+          if (head?.categoryId) setCategoryFilter(head.categoryId);
+        }}
+        options={headOptions.filter((head) => !selectedCategory || head.categoryId === selectedCategory)}
       />
 
       <SelectField

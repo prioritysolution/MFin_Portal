@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { Link, useRouter } from "@/i18n/navigation";
-import { STATUS_ACTIVE } from "../deposit-account.constants";
+import { SAVINGS_DEPOSIT_TYPE, STATUS_ACTIVE } from "../deposit-account.constants";
 import {
   depositAccountHref,
   depositStatusTone,
@@ -147,17 +147,18 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
       <PageToast message={successMessage} />
       <PageToast message={actionError} tone="error" />
 
-      <div className="flex min-w-0 items-start gap-3">
-      <Button
-        type="button"
-        variant="secondary"
-        icon={ArrowLeft}
-        tooltip={t("view.backToList")}
-        aria-label={t("view.backToList")}
-        onClick={() => router.push("/deposits/savings")}
-      />
       <PageHeader
-        className="min-w-0 flex-1 sm:flex-wrap [&>div]:max-w-full"
+        leading={
+          <Button
+            type="button"
+            variant="secondary"
+            icon={ArrowLeft}
+            tooltip={t("view.backToList")}
+            aria-label={t("view.backToList")}
+            onClick={() => router.push("/deposits/savings")}
+          />
+        }
+        className="sm:flex-wrap"
         title={account ? account.holderName || account.primaryName || t("view.title") : t("view.title")}
         description={account ? account.fullAccountNo || t("columns.notOpened") : undefined}
         breadcrumbs={
@@ -168,7 +169,7 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
         actions={
           account && !account.isClosed ? (
             <div className="flex flex-wrap gap-2">
-              <Button
+              {account.depositTypeCd === SAVINGS_DEPOSIT_TYPE ? <Button
                 type="button"
                 icon={ArrowLeftRight}
                 onClick={() =>
@@ -176,7 +177,7 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
                 }
               >
                 {t("actions.depositWithdraw")}
-              </Button>
+              </Button> : null}
               <Button
                 type="button"
                 variant="secondary"
@@ -213,7 +214,6 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
           ) : undefined
         }
       />
-      </div>
 
       {openingPending ? <Alert tone="info">{t("view.openingPending")}</Alert> : null}
       {voucherNote ? (

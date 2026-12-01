@@ -9,6 +9,7 @@ import type { DataTableColumn } from "@/components/shared/DataTable";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { TextAreaField, TextField } from "@/components/ui/Form";
+import { PageHeader as SharedPageHeader } from "@/components/shared/PageHeader";
 
 const toneMap = {
   green: "bg-brand-soft text-brand-ink",
@@ -26,14 +27,7 @@ export function PageHeader({
   title: string;
   subtitle: string;
 }) {
-  return (
-    <header>
-      <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-        {title}
-      </h1>
-      <p className="mt-1 text-sm leading-6 text-muted">{subtitle}</p>
-    </header>
-  );
+  return <SharedPageHeader title={title} description={subtitle} />;
 }
 
 export function MetricGrid({ metrics }: { metrics: MFinMetric[] }) {

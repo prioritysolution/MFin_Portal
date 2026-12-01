@@ -38,7 +38,7 @@ export async function GET(request: Request) {
       page: page ? Number(page) : undefined,
       perPage: perPage ? Number(perPage) : undefined,
       staffId: staffId ? Number(staffId) : undefined,
-      branchId: resolveBranchFilter(user, requestedBranchId),
+      branchId: resolveBranchFilter(user, user.isHead || user.isAdmin ? requestedBranchId : undefined),
       designationId: designationId ? Number(designationId) : undefined,
       keyword: keyword ?? undefined,
       status: status != null && status !== "" ? Number(status) : undefined,

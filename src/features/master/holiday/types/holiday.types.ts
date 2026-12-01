@@ -2,10 +2,11 @@
  * Holiday Calendar — Laravel HolidayGet / HolidayUpdate.
  */
 
+export const HOLIDAY_TYPE_OPT_GRP_ID = 1;
 export const HOLIDAY_TYPE_NATIONAL = 1;
 export const HOLIDAY_TYPE_FESTIVAL = 2;
 
-export type HolidayType = typeof HOLIDAY_TYPE_NATIONAL | typeof HOLIDAY_TYPE_FESTIVAL;
+export type HolidayType = number;
 
 export type HolidayDto = {
   id: number;
@@ -14,6 +15,7 @@ export type HolidayDto = {
   holiday_date: string;
   purpose: string;
   holi_type: number;
+  holi_type_desc?: string | null;
 };
 
 export type Holiday = {
@@ -23,6 +25,7 @@ export type Holiday = {
   holidayDate: string;
   purpose: string;
   holiType: number;
+  holiTypeDesc?: string | null;
 };
 
 export type HolidayListQuery = {

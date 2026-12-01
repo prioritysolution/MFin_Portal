@@ -1314,7 +1314,7 @@ function DepositAccountFormBody({
       }
       if (!validTermSlab) next.tdSlab = t("form.term.slabRequired");
       else if (mode === "create" && !activeQuote) next.tdQuote = t("form.term.quoteRequired");
-      if (form.term.collectDeposit && !paymentModes.some((option) => option.isActive && [1, 2, 3].includes(option.optCode) && String(option.optCode) === form.term.paymentModeCd)) next.tdPaymentMode = t("form.term.collectModeRequired");
+      if (!paymentModes.some((option) => option.isActive && [1, 2, 3].includes(option.optCode) && String(option.optCode) === form.term.paymentModeCd)) next.tdPaymentMode = t("form.term.collectModeRequired");
     }
     if (step === 4 && !isTerm) {
       const start = form.sbStartTouched ? form.sbStartDate : form.applDate;

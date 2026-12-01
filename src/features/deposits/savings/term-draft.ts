@@ -57,7 +57,7 @@ export function emptyTermDraft(): TermDraft {
     matuInsCd: "",
     sbCreditAcId: "",
     tdsDeduct: false,
-    collectDeposit: false,
+    collectDeposit: true,
     paymentModeCd: "1",
     remarks: "",
   };
@@ -151,8 +151,8 @@ export function toTermInput(
     matuInsCd: draft.matuInsCd ? Number(draft.matuInsCd) : null,
     sbCreditAcId: sbCredit,
     tdsDeduct: draft.tdsDeduct,
-    collectDeposit: draft.collectDeposit,
-    paymentModeCd: draft.collectDeposit && draft.paymentModeCd ? Number(draft.paymentModeCd) : null,
-    remarks: draft.collectDeposit ? draft.remarks.trim() || null : null,
+    collectDeposit: true,
+    paymentModeCd: draft.paymentModeCd ? Number(draft.paymentModeCd) : null,
+    remarks: draft.remarks.trim() || null,
   };
 }

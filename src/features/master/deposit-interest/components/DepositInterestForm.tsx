@@ -16,6 +16,7 @@ import { fetchApplOptions } from "@/features/master/appl-options";
 import type { ApplOption } from "@/features/master/appl-options";
 import { depositSchemeSlabSaveInputSchema } from "../schemas/deposit-interest.schema";
 import { fetchDepositSchemeSlabs } from "../services/deposit-interest-client";
+import { todayYmd } from "@/features/deposits/savings/deposit-account.rules";
 import type {
   DepositSchemeSlab,
   DepositSchemeSlabSaveInput,
@@ -23,6 +24,7 @@ import type {
 
 type DepositInterestFormProps = {
   open: boolean;
+  slab: DepositSchemeSlab | null;
   schemes?: { id: number; schemeName: string }[];
   saving: boolean;
   errorMessage?: string | null;
@@ -58,7 +60,13 @@ function checkDateOverlap(
   return aStartsBeforeBEnds && bStartsBeforeAEnds;
 }
 
-function createInitialFormState(): FormState {
+function createInitialFormState(slab: DepositSchemeSlab | null): FormState {
+  if (slab) return {
+    schemeId: String(slab.schemeId), minDuration: String(slab.minDuration),
+    maxDuration: String(slab.maxDuration), termCd: String(slab.termCd),
+    roi: String(slab.roi), lockPeriod: slab.lockPeriod == null ? "" : String(slab.lockPeriod),
+    effectFrm: slab.effectFrm, effectUpto: slab.effectUpto ?? "", isActive: slab.isActive,
+  };
   return {
     schemeId: "",
     minDuration: "1",
@@ -66,7 +74,7 @@ function createInitialFormState(): FormState {
     termCd: "1", // Days by default
     roi: "",
     lockPeriod: "",
-    effectFrm: new Date().toISOString().split("T")[0],
+    effectFrm: todayYmd(),
     effectUpto: "",
     isActive: true,
   };
@@ -74,6 +82,7 @@ function createInitialFormState(): FormState {
 
 export function DepositInterestForm({
   open,
+  slab,
   schemes,
   saving,
   errorMessage,
@@ -86,7 +95,7 @@ export function DepositInterestForm({
     <Modal
       open={open}
       onClose={onClose}
-      title={t("createTitle", { fallback: "Add Deposit Interest Slab" })}
+      title={slab ? t("editTitle") : t("createTitle", { fallback: "Add Deposit Interest Slab" })}
       size="md"
       footer={
         <>
@@ -112,6 +121,8 @@ export function DepositInterestForm({
       }
     >
       <DepositInterestFormBody
+        key={slab ? `edit-${slab.id}` : "create"}
+        slab={slab}
         schemes={schemes}
         errorMessage={errorMessage}
         onSubmit={onSubmit}
@@ -121,10 +132,12 @@ export function DepositInterestForm({
 }
 
 function DepositInterestFormBody({
+  slab,
   schemes,
   errorMessage,
   onSubmit,
 }: {
+  slab: DepositSchemeSlab | null;
   schemes?: { id: number; schemeName: string }[];
   errorMessage?: string | null;
   onSubmit: (input: DepositSchemeSlabSaveInput) => Promise<void> | void;
@@ -132,7 +145,7 @@ function DepositInterestFormBody({
   const t = useTranslations("master.depositInterest");
   const tUi = useTranslations("ui");
 
-  const [form, setForm] = useState<FormState>(createInitialFormState);
+  const [form, setForm] = useState<FormState>(() => createInitialFormState(slab));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [internalError, setInternalError] = useState<string | null>(null);
 
@@ -165,12 +178,18 @@ function DepositInterestFormBody({
     let cancelled = false;
     async function loadSlabs() {
       try {
-        const res = await fetchDepositSchemeSlabs({
-          schemeId: Number(form.schemeId),
-          perPage: 200,
-        });
+        const items: DepositSchemeSlab[] = [];
+        let page = 1;
+        let lastPage = 1;
+        do {
+          const res = await fetchDepositSchemeSlabs({ schemeId: Number(form.schemeId), perPage: 200, page, isActive: 1 });
+          items.push(...res.items);
+          if (!res.meta && res.items.length === 200) throw new Error("Slab pagination missing");
+          lastPage = res.meta?.lastPage ?? 1;
+          page += 1;
+        } while (page <= lastPage);
         if (!cancelled) {
-          setExistingSchemeSlabs(res.items);
+          setExistingSchemeSlabs(items);
         }
       } catch {
         // ignore fallback
@@ -215,6 +234,7 @@ function DepositInterestFormBody({
 
     return (
       existingSchemeSlabs.find((s) => {
+        if (s.id === slab?.id) return false;
         if (s.schemeId !== schemeNum || s.termCd !== termCdNum) return false;
         // Only active existing slabs cause restriction
         if (!s.isActive) return false;
@@ -234,6 +254,7 @@ function DepositInterestFormBody({
     form.effectFrm,
     form.effectUpto,
     existingSchemeSlabs,
+    slab?.id,
   ]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -261,6 +282,7 @@ function DepositInterestFormBody({
     }
 
     const payload: DepositSchemeSlabSaveInput = {
+      ...(slab ? { id: slab.id } : {}),
       schemeId:
         form.schemeId !== "" ? Number(form.schemeId) : (0 as unknown as number),
       minDuration:
@@ -323,17 +345,21 @@ function DepositInterestFormBody({
     schemes && schemes.length > 0
       ? schemes.map((s) => ({ value: String(s.id), label: s.schemeName }))
       : [];
+  if (slab && !schemeSelectOptions.some((option) => option.value === String(slab.schemeId))) {
+    schemeSelectOptions.push({ value: String(slab.schemeId), label: slab.schemeName });
+  }
 
   const termSelectOptions =
     termOptions.length > 0
-      ? termOptions.map((o) => ({
+      ? termOptions.filter((o) => o.isActive || o.optCode === slab?.termCd).map((o) => ({
           value: String(o.optCode),
           label: o.optDescription,
         }))
       : [
           { value: "1", label: "Days" },
-          { value: "2", label: "Months" },
-          { value: "3", label: "Year" },
+          { value: "2", label: "Weeks" },
+          { value: "3", label: "Months" },
+          { value: "4", label: "Years" },
         ];
 
   const selectedTermLabel =
@@ -378,6 +404,7 @@ function DepositInterestFormBody({
       <SelectField
         label={t("fields.scheme", { fallback: "Deposit Scheme" })}
         value={form.schemeId}
+        disabled={Boolean(slab)}
         required
         error={fieldErrors.schemeId || undefined}
         searchPlaceholder={tUi("selectSearch")}

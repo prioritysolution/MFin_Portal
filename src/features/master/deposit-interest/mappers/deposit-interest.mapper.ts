@@ -15,8 +15,9 @@ export function parseDepositSchemeSlabRow(
 
   const termDescMap: Record<number, string> = {
     1: "Days",
-    2: "Months",
-    3: "Year",
+    2: "Weeks",
+    3: "Months",
+    4: "Years",
   };
 
   return {

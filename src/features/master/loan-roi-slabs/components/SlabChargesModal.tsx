@@ -19,12 +19,13 @@ function toPricing(value: { figureCd: number | null; chargeRate: number | null; 
   return { figureCd: value.figureCd == null ? "" : String(value.figureCd), chargeRate: value.chargeRate == null ? "" : String(value.chargeRate), maxAmount: value.maxAmount == null ? "" : String(value.maxAmount), taxPercent: value.taxPercent == null ? "" : String(value.taxPercent), hasSlabTerms: value.hasSlabTerms === true };
 }
 
-export function SlabChargesModal({ slab, onClose, chargesEnabled, termsEnabled }: { slab: LoanSchemeSlab; onClose: () => void; chargesEnabled: boolean; termsEnabled: boolean }) {
+export function SlabChargesModal({ slab, onClose, onSaved, chargesEnabled, termsEnabled }: { slab: LoanSchemeSlab; onClose: () => void; onSaved?: (slabId: number) => void; chargesEnabled: boolean; termsEnabled: boolean }) {
   const t = useTranslations("master.loanRoiSlabs");
   const [charges, setCharges] = useState<ChargeSetup[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
   const [assigned, setAssigned] = useState<number[]>([]);
   const [busy, setBusy] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -76,6 +77,7 @@ export function SlabChargesModal({ slab, onClose, chargesEnabled, termsEnabled }
     }) : undefined;
     if (terms && (terms.some((item) => !slabChargeTermsSchema.safeParse(item).success || !figureOptions.some((option) => option.value === String(item.figureCd))))) { setError(t("slabTermsInvalid")); return; }
     setBusy(true);
+    setSaving(true);
     try {
       const response = await fetch("/api/master/loan-roi-slabs/charges", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slabId: slab.id, chargeIds, action, ...(terms ? { terms } : {}) }) });
       const payload = await response.json();
@@ -89,28 +91,53 @@ export function SlabChargesModal({ slab, onClose, chargesEnabled, termsEnabled }
       setAssigned(assignments.map((item) => item.chargeId));
       setPricing((previous) => { const next = { ...previous }; for (const item of assignments) next[item.chargeId] = toPricing(item); return next; });
       setLoaded(true); setSaved(true);
+      onSaved?.(slab.id);
     } catch (e) { setError(e instanceof Error ? e.message : t("slabChargesSaveError")); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setSaving(false); }
   }
+  const canSave = loaded && selected.length <= 200 && (selected.length > 0 || assigned.length > 0);
   return <>
-    <Modal open onClose={onClose} title={t("slabChargesTitle")} subtitle={`${slab.schemeName} · ${slab.minAmount} – ${slab.maxAmount} · ${slab.roi}% · ${slab.effectFrom}`} footer={<><Button type="button" variant="secondary" onClick={onClose} disabled={busy}>{t("slabChargesClose")}</Button><Button type="button" variant="secondary" disabled={busy || !loaded || !selected.some((id) => !assigned.includes(id)) || selected.filter((id) => !assigned.includes(id)).length > 200} onClick={() => void save("add")}>{t("slabChargesAdd")}</Button><Button type="button" disabled={busy || !loaded || selected.length > 200} onClick={() => selected.length ? void save("edit") : setConfirm(true)}>{t("slabChargesReplace")}</Button></>}>
+    <Modal
+      open
+      onClose={onClose}
+      title={t("slabChargesTitle")}
+      subtitle={`${slab.schemeName} · ${slab.minAmount} – ${slab.maxAmount} · ${slab.roi}% · ${slab.effectFrom}`}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+            {t("slabChargesClose")}
+          </Button>
+          <Button
+            type="button"
+            loading={saving}
+            disabled={busy || !canSave}
+            onClick={() =>
+              selected.length > 0
+                ? void save(assigned.length === 0 ? "add" : "edit")
+                : setConfirm(true)
+            }
+          >
+            {t("slabChargesSave")}
+          </Button>
+        </>
+      }
+    >
       <div className="space-y-3">
         {!chargesEnabled ? <Alert tone="warning">{t("slabChargesNotice")}</Alert> : null}
         {error ? <Alert tone="error">{error}</Alert> : null}
         {saved ? <Alert tone="success">{t("slabChargesSaved")}</Alert> : null}
-        {loaded ? <p className="text-sm text-muted">{t("slabChargesActionsHint")}</p> : null}
         {!termsEnabled && loaded ? <Alert tone="info">{t("slabTermsPending")}</Alert> : null}
-        {busy ? <p>{t("slabChargesLoading")}</p> : charges.map((charge) => {
+        {busy && !saving ? <p>{t("slabChargesLoading")}</p> : charges.map((charge) => {
           const checked = selected.includes(charge.chargeId);
           const p = pricing[charge.chargeId];
           const change = (key: keyof Pricing, value: string) => setPricing((previous) => ({ ...previous, [charge.chargeId]: { ...previous[charge.chargeId], [key]: value } }));
           return <div key={charge.chargeId} className="space-y-2 rounded-lg border border-border p-3">
-            <Checkbox variant="row" label={charge.chargeName} checked={checked} onChange={(on) => { setSaved(false); setError(""); setSelected((ids) => on ? [...ids, charge.chargeId] : ids.filter((id) => id !== charge.chargeId)); }} />
+            <Checkbox variant="row" label={charge.chargeName} checked={checked} disabled={saving} onChange={(on) => { setSaved(false); setError(""); setSelected((ids) => on ? [...ids, charge.chargeId] : ids.filter((id) => id !== charge.chargeId)); }} />
             {checked && p ? <><p className="text-xs text-muted">{p.hasSlabTerms ? t("slabTermsCustom") : t("slabTermsCatalog")}</p><div className="grid gap-3 sm:grid-cols-2">
-              <SelectField label={t("slabFigure")} value={p.figureCd} options={figureOptions} disabled={!termsEnabled} onChange={(v) => change("figureCd", v)} />
-              <TextField label={t("slabRate")} type="number" value={p.chargeRate} min={0} step="0.01" disabled={!termsEnabled} onChange={(v) => change("chargeRate", v)} />
-              <TextField label={t("slabMax")} type="number" value={p.maxAmount} min={0} step="0.01" disabled={!termsEnabled} onChange={(v) => change("maxAmount", v)} />
-              <TextField label={t("slabTax")} type="number" value={p.taxPercent} min={0} max={100} step="0.01" disabled={!termsEnabled} onChange={(v) => change("taxPercent", v)} />
+              <SelectField label={t("slabFigure")} value={p.figureCd} options={figureOptions} disabled={saving || !termsEnabled} onChange={(v) => change("figureCd", v)} />
+              <TextField label={t("slabRate")} type="number" value={p.chargeRate} min={0} step="0.01" disabled={saving || !termsEnabled} onChange={(v) => change("chargeRate", v)} />
+              <TextField label={t("slabMax")} type="number" value={p.maxAmount} min={0} step="0.01" disabled={saving || !termsEnabled} onChange={(v) => change("maxAmount", v)} />
+              <TextField label={t("slabTax")} type="number" value={p.taxPercent} min={0} max={100} step="0.01" disabled={saving || !termsEnabled} onChange={(v) => change("taxPercent", v)} />
             </div></> : null}
           </div>;
         })}

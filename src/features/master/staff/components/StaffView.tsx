@@ -275,9 +275,9 @@ export function StaffView() {
     setSaving(true);
     setFormError(null);
     try {
-      await createStaff(input);
+      const result = await createStaff(input);
       setFormOpen(false);
-      setSuccessMessage(t("createSuccess"));
+      setSuccessMessage(result.employeeCode ? `${t("createSuccess")} ${result.employeeCode}` : t("createSuccess"));
       setReloadKey((key) => key + 1);
     } catch (err) {
       if (isStaffClientError(err) && err.status === 401) {

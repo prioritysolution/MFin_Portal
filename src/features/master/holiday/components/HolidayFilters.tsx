@@ -5,24 +5,21 @@ import { useTranslations } from "next-intl";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { Input } from "@/components/ui/Input";
 import { SelectField, DateField } from "@/components/ui/Form";
-import {
-  HOLIDAY_TYPE_FESTIVAL,
-  HOLIDAY_TYPE_NATIONAL,
-} from "@/features/master/holiday/types/holiday.types";
 
 export type HolidayFilterValues = {
   search: string;
   yearSl: string;
-  holiType: "" | "1" | "2";
+  holiType: string;
   fromDate: string;
   toDate: string;
 };
 
-type YearOption = { value: string; label: string };
+type SelectOption = { value: string; label: string };
 
 type HolidayFiltersProps = {
   values: HolidayFilterValues;
-  yearOptions: YearOption[];
+  yearOptions: SelectOption[];
+  typeOptions: SelectOption[];
   onChange: (values: HolidayFilterValues) => void;
   onReset: () => void;
 };
@@ -30,6 +27,7 @@ type HolidayFiltersProps = {
 export function HolidayFilters({
   values,
   yearOptions,
+  typeOptions,
   onChange,
   onReset,
 }: HolidayFiltersProps) {
@@ -74,26 +72,14 @@ export function HolidayFilters({
           <SelectField
             label={t("filters.type")}
             value={values.holiType}
-            searchable={false}
+            searchable={typeOptions.length > 5}
             placeholder={t("filters.typeAll")}
             searchPlaceholder={tUi("selectSearch")}
             emptyMessage={tUi("selectEmpty")}
-            onChange={(holiType) =>
-              onChange({
-                ...values,
-                holiType: holiType as HolidayFilterValues["holiType"],
-              })
-            }
+            onChange={(holiType) => onChange({ ...values, holiType })}
             options={[
               { value: "", label: t("filters.typeAll") },
-              {
-                value: String(HOLIDAY_TYPE_NATIONAL),
-                label: t("types.national"),
-              },
-              {
-                value: String(HOLIDAY_TYPE_FESTIVAL),
-                label: t("types.festival"),
-              },
+              ...typeOptions,
             ]}
           />
         </div>

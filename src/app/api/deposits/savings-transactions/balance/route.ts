@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { getSavingsAccountBalance } from "@/features/deposits/savings-transaction/services/savings-transaction.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
-import { requireSessionUser } from "@/lib/auth/bff-scope";
+import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
+import { assertDepositAccountInScope } from "@/features/deposits/savings/services/deposit-account.service";
 
 /** Laravel: GET /api/SavingsAccountBalance */
 export async function GET(request: Request) {
   try {
-    await requireSessionUser();
+    const user = await requireSessionUser();
     const accountId = Number(new URL(request.url).searchParams.get("account_id"));
     if (!Number.isInteger(accountId) || accountId <= 0) {
       return NextResponse.json(
@@ -14,6 +15,7 @@ export async function GET(request: Request) {
         { status: 422 },
       );
     }
+    await assertDepositAccountInScope(accountId, resolveBranchFilter(user, undefined));
     const data = await getSavingsAccountBalance(accountId);
     return NextResponse.json({ success: true, data });
   } catch (error) {

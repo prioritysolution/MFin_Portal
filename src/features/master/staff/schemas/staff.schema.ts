@@ -73,7 +73,7 @@ const staffWritableInputSchema = z.object({
 export const staffCreateInputSchema = staffWritableInputSchema.extend({
   roleId: z.number().int().positive().max(32767).optional(),
   userName: z.string().trim().max(25).optional(),
-  userPass: z.string().min(1).max(128),
+  userPass: z.string().refine((value) => value.trim().length > 0 && !value.includes("\0") && new TextEncoder().encode(value).length <= 72),
 });
 
 export const staffUpdateInputSchema = staffWritableInputSchema.extend({

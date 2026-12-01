@@ -358,6 +358,7 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
       await updateAcctLedger(input);
       setFormOpen(false);
       setEditing(null);
+      const selectedHead = mainHeads?.find((head) => head.mainhdId === input.mainhdId);
       setItems((prev) =>
         prev.map((item) =>
           item.ledgerId === input.ledgerId
@@ -365,6 +366,11 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
                 ...item,
                 ledgerName: input.ledgerName,
                 mainhdId: input.mainhdId,
+                mainhdCode: selectedHead?.mainhdCode ?? item.mainhdCode,
+                mainhdName: selectedHead?.mainhdName ?? item.mainhdName,
+                categId: selectedHead?.categId ?? item.categId,
+                categCode: selectedHead?.categCode ?? item.categCode,
+                categName: selectedHead?.categName ?? item.categName,
                 ledgerType: input.ledgerType == null ? null : String(input.ledgerType),
                 isActive:
                   input.isActive !== undefined ? input.isActive : item.isActive,

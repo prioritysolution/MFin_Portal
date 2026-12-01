@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   createDepositSchemeSlab,
+  editDepositSchemeSlab,
   listDepositSchemeSlabs,
   toggleDepositSchemeSlabStatus,
 } from "@/features/master/deposit-interest/services/deposit-interest.service";
@@ -63,8 +64,14 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const user = await requireSessionUser();
-    assertHeadOffice(user);
     const body = (await request.json()) as Record<string, unknown>;
+
+    if (body.action === "edit") {
+      const { action: _action, ...payload } = body;
+      const item = await editDepositSchemeSlab(payload);
+      return NextResponse.json({ success: true, message: "Deposit scheme slab updated successfully", data: item });
+    }
+    assertHeadOffice(user);
 
     if (body.action === "status") {
       const id =

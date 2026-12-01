@@ -133,15 +133,15 @@ export async function fetchSavingsAccountBalance(
   return payload.data;
 }
 
-export async function postMissingVouchers(accountId: number): Promise<string> {
+export async function postMissingVouchers(accountId: number): Promise<{ message: string; warnings: string[] }> {
   const response = await fetch(endpoints.bff.savingsTransactionVouchers, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     credentials: "same-origin",
     body: JSON.stringify({ accountId }),
   });
-  const payload = await readEnvelope<null>(response);
-  return payload.message || "Vouchers posted";
+  const payload = await readEnvelope<{ message: string; warnings: string[] }>(response);
+  return payload.data ?? { message: payload.message || "Vouchers posted", warnings: [] };
 }
 
 export async function approveSavingsTransaction(

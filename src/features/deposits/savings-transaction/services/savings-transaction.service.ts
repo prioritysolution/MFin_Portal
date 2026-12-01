@@ -309,7 +309,7 @@ export async function getSavingsAccountBalance(
 }
 
 /** Laravel: POST /api/SavingsTransactionVoucherPost */
-export async function postSavingsTransactionVouchers(accountId: number): Promise<string> {
+export async function postSavingsTransactionVouchers(accountId: number): Promise<{ message: string; warnings: string[] }> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const payload = await api.post<LaravelResponse<unknown>>(
@@ -327,6 +327,13 @@ export async function postSavingsTransactionVouchers(accountId: number): Promise
         code: "VALIDATION",
       });
     }
-    return payload.message ?? "Vouchers posted";
+    const warnings = Array.isArray(payload.data)
+      ? payload.data.flatMap((row: unknown) => {
+          if (!row || typeof row !== "object" || !("voucher_note" in row)) return [];
+          const note = row.voucher_note;
+          return typeof note === "string" && note.trim() ? [note.trim()] : [];
+        })
+      : [];
+    return { message: payload.message ?? "Vouchers posted", warnings: [...new Set(warnings)] };
   });
 }

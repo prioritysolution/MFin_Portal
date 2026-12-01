@@ -226,6 +226,12 @@ export function TextField({
           value={value}
           readOnly={readOnly}
           aria-required={required || undefined}
+          onWheel={(event) => {
+            if (type === "number" && document.activeElement === event.currentTarget) {
+              event.currentTarget.blur();
+            }
+            rest.onWheel?.(event);
+          }}
           onBlur={(event) => {
             rest.onBlur?.(event);
             if (readOnly) return;

@@ -82,15 +82,18 @@ export function LoginForm() {
         success?: boolean;
         message?: string;
         data?: { user?: import("@/features/auth/types/auth").AuthUser };
-        errors?: { remaining_minutes?: number } | null;
+        errors?: { remaining_minutes?: number; remaining_attempts?: number } | null;
       };
 
       if (!response.ok || payload.success === false) {
         const message = payload.message || t("invalidCredentials");
         const minutes = payload.errors?.remaining_minutes;
+        const attempts = payload.errors?.remaining_attempts;
         setError(response.status === 423 && typeof minutes === "number"
           ? `${message} ${t("lockRemaining", { minutes })}`
-          : message);
+          : response.status === 401 && typeof attempts === "number"
+            ? `${message} ${t("attemptsRemaining", { attempts })}`
+            : message);
         return;
       }
 
@@ -180,7 +183,7 @@ export function LoginForm() {
         required
         placeholder={t("password")}
         value={password}
-        maxLength={100}
+        maxLength={128}
         error={fieldErrors.password}
         validate={(value, final) =>
           final && !value ? t("errors.password") : undefined

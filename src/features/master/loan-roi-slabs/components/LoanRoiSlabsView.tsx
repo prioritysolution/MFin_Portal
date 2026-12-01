@@ -17,6 +17,7 @@ import {
   type LoanRoiSlabFilterValues,
 } from "./LoanRoiSlabsFilters";
 import { LoanRoiSlabsTable } from "./LoanRoiSlabsTable";
+import { LoanSlabChargesTable } from "./LoanSlabChargesTable";
 import { LoanRoiSlabsForm } from "./LoanRoiSlabsForm";
 import {
   fetchLoanSchemeSlabs,
@@ -70,6 +71,7 @@ export function LoanRoiSlabsView({ initialTab, chargesEnabled, termsEnabled }: {
   const t = useTranslations("master.loanRoiSlabs");
   const pageMeta = useMemo(() => masterModulePages.loanRoiSlabs.toJSON(), []);
   const [selectedSlab, setSelectedSlab] = useState<LoanSchemeSlab | null>(null);
+  const [chargeRefresh, setChargeRefresh] = useState<{ slabId: number; seq: number } | null>(null);
   const [tab, setTab] = useState<"slabs" | "charges">(initialTab === "charges" ? "charges" : "slabs");
   useEffect(() => {
     const sync = () => setTab(new URLSearchParams(window.location.search).get("tab") === "charges" ? "charges" : "slabs");
@@ -90,13 +92,37 @@ export function LoanRoiSlabsView({ initialTab, chargesEnabled, termsEnabled }: {
         { id: "charges" as const, title: t("slabChargesTab"), description: t("slabChargesTabHint"), icon: Banknote },
       ]} activeId={tab} onChange={selectTab} label={t("tableCaption")} />
       {tab === "charges" && !chargesEnabled ? <Alert tone="warning">{t("slabChargesNotice")}</Alert> : null}
-      <LoanRoiSlabSection chargeMode={tab === "charges"} onSchemeCharges={setSelectedSlab} />
-      {selectedSlab ? <SlabChargesModal key={selectedSlab.id} slab={selectedSlab} chargesEnabled={chargesEnabled} termsEnabled={termsEnabled} onClose={() => setSelectedSlab(null)} /> : null}
+      <LoanRoiSlabSection
+        chargeMode={tab === "charges"}
+        chargesEnabled={chargesEnabled}
+        chargeRefresh={chargeRefresh}
+        onSchemeCharges={setSelectedSlab}
+      />
+      {selectedSlab ? (
+        <SlabChargesModal
+          key={selectedSlab.id}
+          slab={selectedSlab}
+          chargesEnabled={chargesEnabled}
+          termsEnabled={termsEnabled}
+          onSaved={(slabId) => setChargeRefresh({ slabId, seq: Date.now() })}
+          onClose={() => setSelectedSlab(null)}
+        />
+      ) : null}
     </ModulePageShell>
   );
 }
 
-function LoanRoiSlabSection({ onSchemeCharges, chargeMode }: { onSchemeCharges: (slab: LoanSchemeSlab) => void; chargeMode: boolean }) {
+function LoanRoiSlabSection({
+  onSchemeCharges,
+  chargeMode,
+  chargesEnabled,
+  chargeRefresh,
+}: {
+  onSchemeCharges: (slab: LoanSchemeSlab) => void;
+  chargeMode: boolean;
+  chargesEnabled: boolean;
+  chargeRefresh: { slabId: number; seq: number } | null;
+}) {
   const t = useTranslations("master.loanRoiSlabs");
   const tErrors = useTranslations("errors");
 
@@ -275,31 +301,52 @@ function LoanRoiSlabSection({ onSchemeCharges, chargeMode }: { onSchemeCharges: 
         }}
       />
 
-      <LoanRoiSlabsTable
-        items={items}
-        meta={meta}
-        page={page}
-        pageSize={pageSize}
-        loading={loading}
-        error={error}
-        errorMessage={errorMessage}
-        statusBusyId={statusBusyId}
-        onRetry={() => setReloadKey((key) => key + 1)}
-        onPageChange={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
-        onEdit={openEdit}
-        onToggleActive={setStatusConfirmTarget}
-        onSchemeCharges={onSchemeCharges}
-        chargeMode={chargeMode}
-        headerActions={
-          !chargeMode ? <Button type="button" icon={Plus} onClick={openCreate}>
-            {t("add")}
-          </Button> : null
-        }
-      />
+      {chargeMode ? (
+        <LoanSlabChargesTable
+          items={items}
+          meta={meta}
+          page={page}
+          pageSize={pageSize}
+          loading={loading}
+          error={error}
+          errorMessage={errorMessage}
+          chargesEnabled={chargesEnabled}
+          refreshTarget={chargeRefresh}
+          onRetry={() => setReloadKey((key) => key + 1)}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+          onManageCharges={onSchemeCharges}
+        />
+      ) : (
+        <LoanRoiSlabsTable
+          items={items}
+          meta={meta}
+          page={page}
+          pageSize={pageSize}
+          loading={loading}
+          error={error}
+          errorMessage={errorMessage}
+          statusBusyId={statusBusyId}
+          onRetry={() => setReloadKey((key) => key + 1)}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setPage(1);
+          }}
+          onEdit={openEdit}
+          onToggleActive={setStatusConfirmTarget}
+          onSchemeCharges={onSchemeCharges}
+          chargeMode={false}
+          headerActions={
+            <Button type="button" icon={Plus} onClick={openCreate}>
+              {t("add")}
+            </Button>
+          }
+        />
+      )}
 
       {formOpen ? (
         <LoanRoiSlabsForm

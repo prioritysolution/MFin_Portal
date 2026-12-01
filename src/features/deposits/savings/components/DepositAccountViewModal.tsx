@@ -177,6 +177,9 @@ export function DepositAccountViewModal({
             </div>
           </div>
 
+          {active.depositTypeCd === TERM_DEPOSIT_TYPE && active.statusCd === 7 ? (
+            <Alert tone="info">{tTerm("pendingApproval")}</Alert>
+          ) : null}
           {active.nomRegd && (viewData?.nominees.length ?? active.nomineeCount) === 0 ? (
             <Alert tone="warning">{t("view.nomineeWarning")}</Alert>
           ) : null}

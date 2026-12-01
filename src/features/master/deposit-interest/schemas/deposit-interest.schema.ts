@@ -40,7 +40,8 @@ export const depositSchemeSlabSaveInputSchema = z
     roi: z
       .number()
       .min(0, "ROI cannot be negative")
-      .max(100, "ROI cannot exceed 100"),
+      .max(100, "ROI cannot exceed 100")
+      .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, "ROI may have at most two decimal places"),
     lockPeriod: z.number().int().min(0).nullable().optional(),
     effectFrm: z.string().min(1, "Effective from is required"),
     effectUpto: z.string().nullable().optional(),

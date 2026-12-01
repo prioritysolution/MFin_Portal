@@ -387,6 +387,9 @@ export async function createDepositAccount(
   if (validated.data.td && (!validated.data.td.slabId || !validated.data.td.quoteToken)) {
     throw new ApiError({ message: "A current term deposit quote and slab are required", status: 422, code: "VALIDATION" });
   }
+  if (validated.data.td?.collectDeposit === false) {
+    throw new ApiError({ message: "The opening deposit is required for a term deposit account", status: 422, code: "VALIDATION" });
+  }
 
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();

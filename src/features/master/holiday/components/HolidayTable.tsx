@@ -6,7 +6,7 @@ import { formatDateDMY } from "@/lib/date-format";
 import { Pencil } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
 import type { DataTableColumn } from "@/components/shared/DataTable";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import type {
   Holiday,
@@ -20,6 +20,7 @@ import {
 type HolidayTableProps = {
   items: Holiday[];
   meta: PaginationMeta | null;
+  typeLabels: Record<number, string>;
   page: number;
   pageSize: number;
   loading: boolean;
@@ -32,9 +33,17 @@ type HolidayTableProps = {
   headerActions?: ReactNode;
 };
 
+function typeTone(holiType: number): BadgeTone {
+  if (holiType === HOLIDAY_TYPE_NATIONAL) return "info";
+  if (holiType === HOLIDAY_TYPE_FESTIVAL) return "amber";
+  if (holiType === 3) return "success";
+  return "neutral";
+}
+
 export function HolidayTable({
   items,
   meta,
+  typeLabels,
   page,
   pageSize,
   loading,
@@ -48,10 +57,13 @@ export function HolidayTable({
 }: HolidayTableProps) {
   const t = useTranslations("master.holiday");
 
-  function typeLabel(holiType: number): string {
-    if (holiType === HOLIDAY_TYPE_NATIONAL) return t("types.national");
-    if (holiType === HOLIDAY_TYPE_FESTIVAL) return t("types.festival");
-    return String(holiType);
+  function typeLabel(row: Holiday): string {
+    if (row.holiTypeDesc) return row.holiTypeDesc;
+    const dynamicLabel = typeLabels[row.holiType];
+    if (dynamicLabel) return dynamicLabel;
+    if (row.holiType === HOLIDAY_TYPE_NATIONAL) return t("types.national");
+    if (row.holiType === HOLIDAY_TYPE_FESTIVAL) return t("types.festival");
+    return String(row.holiType);
   }
 
   const columns = useMemo<DataTableColumn<Holiday>[]>(
@@ -85,20 +97,15 @@ export function HolidayTable({
         id: "holiType",
         header: t("columns.type"),
         cell: (row) => (
-          <Badge
-            tone={
-              row.holiType === HOLIDAY_TYPE_NATIONAL ? "info" : "amber"
-            }
-            caps
-          >
-            {typeLabel(row.holiType)}
+          <Badge tone={typeTone(row.holiType)} caps>
+            {typeLabel(row)}
           </Badge>
         ),
       },
     ],
-    // typeLabel uses t; columns depend on t only
+    // typeLabel uses t and typeLabels
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t],
+    [t, typeLabels],
   );
 
   return (

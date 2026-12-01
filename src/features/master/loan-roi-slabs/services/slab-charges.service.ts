@@ -6,7 +6,16 @@ import { getAccessToken } from "@/lib/auth/session";
 import type { LaravelResponse } from "@/types/api";
 import type { SlabChargeTerms } from "../schemas/slab-charge-terms.schema";
 
-export type SlabChargeAssignment = { chargeId: number; chargeRate: number | null; figureCd: number | null; maxAmount: number | null; taxPercent: number | null; hasSlabTerms: boolean };
+export type SlabChargeAssignment = {
+  chargeId: number;
+  chargeName?: string | null;
+  chargeRate: number | null;
+  figureCd: number | null;
+  figureDesc?: string | null;
+  maxAmount: number | null;
+  taxPercent: number | null;
+  hasSlabTerms: boolean;
+};
 function optionalNumber(value: unknown): number | null {
   if (value == null || value === "") return null;
   const number = Number(value);
@@ -42,7 +51,16 @@ export async function listSlabCharges(slabId: number) {
       if (!value || typeof value !== "object") throw new ApiError({ status: 500, code: "UNEXPECTED", message: "Slab charge response was unexpected" });
       const row = value as Record<string, unknown>;
       if (Number(row.slab_id) !== slabId || !Number.isInteger(Number(row.charge_id)) || Number(row.charge_id) <= 0) throw new ApiError({ status: 500, code: "UNEXPECTED", message: "Slab charge response was unexpected" });
-      assignments.push({ chargeId: Number(row.charge_id), chargeRate: optionalNumber(row.charge_rate), figureCd: optionalNumber(row.figure_cd), maxAmount: optionalNumber(row.max_amount), taxPercent: optionalNumber(row.tax_prcent), hasSlabTerms: row.has_slab_terms === true || row.has_slab_terms === 1 || row.has_slab_terms === "1" });
+      assignments.push({
+        chargeId: Number(row.charge_id),
+        chargeName: typeof row.charge_name === "string" ? row.charge_name : null,
+        chargeRate: optionalNumber(row.charge_rate),
+        figureCd: optionalNumber(row.figure_cd),
+        figureDesc: typeof row.figure_desc === "string" ? row.figure_desc : null,
+        maxAmount: optionalNumber(row.max_amount),
+        taxPercent: optionalNumber(row.tax_prcent),
+        hasSlabTerms: row.has_slab_terms === true || row.has_slab_terms === 1 || row.has_slab_terms === "1",
+      });
     }
     const meta = payload.meta;
     if (Number(meta.page) !== page || typeof meta.has_more !== "boolean" || !Number.isInteger(Number(meta.last_page)) || Number(meta.last_page) < 1 || meta.has_more !== (page < Number(meta.last_page)) || (meta.has_more && payload.data.length === 0)) throw new ApiError({ status: 500, code: "UNEXPECTED", message: "Slab charge pagination was unexpected" });

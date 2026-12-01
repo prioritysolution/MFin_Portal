@@ -55,6 +55,7 @@ export function mapSavingsTransactionDto(dto: Dto): SavingsTransaction {
     approvedAt: dto.approved_at ?? null,
     voucherId: dto.voucher_id ?? null,
     voucherNo: text(dto.voucher_no),
+    voucherNote: text(dto.voucher_note),
   };
 }
 
@@ -90,7 +91,7 @@ export function mapSavingsCustomerDto(dto: CustomerDto): SavingsCustomer {
     mobileNo: text(dto.mobile_no) || null,
     memberId: dto.member_id ?? null,
     groupId: dto.group_id ?? null,
-    accounts: (dto.accounts ?? []).map((account) => ({
+    accounts: (dto.accounts ?? []).filter((account) => account.deposit_type_cd === 1).map((account) => ({
       accountId: account.account_id,
       fullAccountNo: text(account.full_account_no),
       applNo: text(account.appl_no),
@@ -115,9 +116,11 @@ export function mapSavingsAccountBalanceDto(dto: BalanceDto): SavingsAccountBala
     currentBalance: dto.current_balance ?? null,
     availableBalance: dto.available_balance ?? null,
     pendingCount: dto.pending_count ?? 0,
-    canDeposit: dto.can_deposit !== false,
+    canDeposit: dto.can_deposit === true,
     canWithdraw: dto.can_withdraw === true,
     withdrawableAmount: dto.withdrawable_amount ?? null,
+    maxPartialWithdrawal: dto.max_partial_withdrawal ?? null,
+    pendingWithdrawals: dto.pending_withdrawals ?? null,
     depositRemaining: dto.deposit_remaining ?? null,
     instAmount: dto.inst_amount ?? null,
     maturityDate: text(dto.maturity_date) || null,

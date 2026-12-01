@@ -7,6 +7,7 @@ import {
 } from "@/features/deposits/savings-transaction/services/savings-transaction.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
+import { listDepositAccounts } from "@/features/deposits/savings/services/deposit-account.service";
 
 function readOptionalNumber(raw: string | null): number | undefined {
   if (raw == null || raw === "") return undefined;
@@ -63,9 +64,31 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return withRequestSessionCache(async () => {
   try {
-    await requireSessionUser();
+    const user = await requireSessionUser();
     const body = (await request.json()) as Record<string, unknown>;
     const { action, ...payload } = body;
+    const branchId = resolveBranchFilter(user, undefined);
+    if (action === "approve") {
+      const transId = Number(payload.transId);
+      if (!Number.isInteger(transId) || transId <= 0) {
+        return NextResponse.json({ success: false, message: "A valid transaction is required" }, { status: 422 });
+      }
+      const result = await listSavingsTransactions({ transId, branchId, perPage: 1 });
+      if (!result.items.some((item) => item.transId === transId)) {
+        return NextResponse.json({ success: false, message: "Transaction not found" }, { status: 404 });
+      }
+    } else {
+      const accountId = Number(payload.accountId);
+      if (!Number.isInteger(accountId) || accountId <= 0) {
+        return NextResponse.json({ success: false, message: "A valid account is required" }, { status: 422 });
+      }
+      const result = await listDepositAccounts({ accountId, branchId, perPage: 1 });
+      const account = result.items.find((item) => item.accountId === accountId);
+      if (!account) return NextResponse.json({ success: false, message: "Deposit account not found" }, { status: 404 });
+      if (account.depositTypeCd !== 1 || account.isClosed) {
+        return NextResponse.json({ success: false, message: "Only open savings accounts can be used for savings transactions" }, { status: 422 });
+      }
+    }
     const result =
       action === "approve"
         ? await approveSavingsTransaction(payload)

@@ -114,8 +114,10 @@ function mapWritable(input: StaffWritableInput): StaffWritableDto {
 }
 
 export function mapStaffCreateToDto(input: StaffCreateInput): StaffCreateDto {
+  const writable = mapWritable(input);
+  delete writable.employee_code;
   return {
-    ...mapWritable(input),
+    ...writable,
     ...(input.roleId !== undefined ? { role_id: input.roleId } : {}),
     ...(input.userName?.trim() ? { user_name: input.userName.trim() } : {}),
     user_pass: input.userPass,

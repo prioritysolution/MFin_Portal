@@ -137,14 +137,11 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
     <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
       <PageToast message={successMessage} />
       <PageToast message={actionError} tone="error" />
-      <div className="flex min-w-0 items-start gap-2">
-        <Button variant="ghost" icon={ArrowLeft} tooltip={t("actions.back")} aria-label={t("actions.back")} onClick={leave} />
-        <PageHeader
-          className="min-w-0 flex-1"
-          title={t("title")}
-          description={account?.accountNumber || t("description")}
-        />
-      </div>
+      <PageHeader
+        leading={<Button variant="ghost" icon={ArrowLeft} tooltip={t("actions.back")} aria-label={t("actions.back")} onClick={leave} />}
+        title={t("title")}
+        description={account?.accountNumber || t("description")}
+      />
 
       {loading && !detail ? <LoadingState /> : null}
 

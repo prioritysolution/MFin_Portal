@@ -178,6 +178,23 @@ export async function createDepositSchemeSlab(
   });
 }
 
+/** Laravel: POST /api/DepositSchemeSlabEdit */
+export async function editDepositSchemeSlab(input: unknown): Promise<DepositSchemeSlab> {
+  const validated = depositSchemeSlabSaveInputSchema.safeParse(input);
+  if (!validated.success || !validated.data.id) {
+    throw new ApiError({ message: "A valid slab and its full details are required", status: 422, code: "VALIDATION", details: validated.success ? undefined : validated.error.flatten() });
+  }
+  return withUnauthorizedClear(async () => {
+    const token = await requireAccessToken();
+    const data = await api.post<unknown>(endpoints.depositSchemeSlab.edit, mapDepositSchemeSlabSaveToDto(validated.data), { accessToken: token, expectEnvelope: true });
+    const item = parseDepositSchemeSlabRow(data);
+    if (!item || item.id !== validated.data.id) {
+      throw new ApiError({ message: "Deposit scheme slab response shape was unexpected", status: 502, code: "UNEXPECTED" });
+    }
+    return item;
+  });
+}
+
 /** Laravel: POST /api/DepositSchemeSlabStatus */
 export async function toggleDepositSchemeSlabStatus(
   id: number,

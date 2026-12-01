@@ -113,7 +113,6 @@ function toWritableFields(form: FormState) {
   return {
     fullName: form.fullName,
     shortName: form.shortName || null,
-    employeeCode: form.employeeCode || null,
     branchId: form.branchId ? Number(form.branchId) : null,
     designationId: form.designationId ? Number(form.designationId) : null,
     mobile: form.mobile || null,
@@ -304,15 +303,16 @@ function StaffFormBody({
       ...(form.employeeRefCode !== (staff.employeeRefCode ?? "") ? { employeeRefCode: form.employeeRefCode.trim() || null } : {}),
       ...(form.userName.trim() && form.userName.trim() !== (staff.userName ?? "") ? { userName: form.userName.trim() } : {}),
       ...(form.userPass.trim() ? { userPass: form.userPass } : {}),
-      ...(form.roleId !== (staff.roleId != null ? String(staff.roleId) : "")
-        ? { roleId: form.roleId ? Number(form.roleId) : null }
+      ...(form.roleId && form.roleId !== (staff.roleId != null ? String(staff.roleId) : "")
+        ? { roleId: Number(form.roleId) }
         : {}),
       staffId: staff.staffId,
       employeeCode: form.employeeCode.trim() || staff.employeeCode,
     };
     const parsed = staffUpdateInputSchema.safeParse(payload);
     if (!parsed.success) {
-      setFieldErrors(staffFieldErrors(parsed.error.flatten().fieldErrors, t));
+      const fields = parsed.error.flatten().fieldErrors;
+      setFieldErrors({ ...staffFieldErrors(fields, t), ...(fields.userPass ? { userPass: t("passwordEditError") } : {}) });
       return;
     }
     await onSubmitUpdate(parsed.data);
@@ -345,28 +345,31 @@ function StaffFormBody({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <TextField
+        {mode === "edit" ? <TextField
           label={fieldLabels.employeeCode}
           value={form.employeeCode}
           autoComplete="off"
-          readOnly={mode === "edit"}
+          readOnly
           maxLength={50}
           error={fieldErrors.employeeCode}
           onChange={(employeeCode) =>
             setForm((prev) => ({ ...prev, employeeCode }))
           }
-        />
+        /> : null}
         <TextField
+          label={fieldLabels.employeeRefCode}
+          value={form.employeeRefCode}
+          maxLength={25}
+          error={fieldErrors.employeeRefCode}
+          onChange={(employeeRefCode) => setForm((prev) => ({ ...prev, employeeRefCode }))}
+        />
+        {mode === "create" ? <TextField
           label={fieldLabels.deviceId}
           type="number"
           value={form.deviceId}
           error={fieldErrors.deviceId}
           onChange={(deviceId) => setForm((prev) => ({ ...prev, deviceId }))}
-        />
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label={fieldLabels.employeeRefCode} value={form.employeeRefCode} maxLength={25} error={fieldErrors.employeeRefCode} onChange={(employeeRefCode) => setForm((prev) => ({ ...prev, employeeRefCode }))} />
+        /> : null}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -492,6 +495,13 @@ function StaffFormBody({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
+        {mode === "edit" ? <TextField
+          label={fieldLabels.deviceId}
+          type="number"
+          value={form.deviceId}
+          error={fieldErrors.deviceId}
+          onChange={(deviceId) => setForm((prev) => ({ ...prev, deviceId }))}
+        /> : null}
         <SelectField
           label={fieldLabels.roleId}
           value={form.roleId}
@@ -501,10 +511,14 @@ function StaffFormBody({
           emptyMessage={selectEmpty}
           onChange={(roleId) => setForm((prev) => ({ ...prev, roleId }))}
           options={[
-            { value: "", label: noneLabel },
+            { value: "", label: mode === "edit" ? t("roleUnchanged") : noneLabel },
+            ...(staff?.roleId && !roles.some((role) => role.id === staff.roleId)
+              ? [{ value: String(staff.roleId), label: `${fieldLabels.roleId} #${staff.roleId}` }]
+              : []),
             ...roles.map((role) => ({ value: String(role.id), label: role.roleName })),
           ]}
         />
+        {mode === "edit" ? <p className="text-xs text-muted sm:col-span-2">{t("roleReplaceHint")}</p> : null}
       </div>
 
       {(
@@ -521,7 +535,7 @@ function StaffFormBody({
             required={mode === "create"}
             type={showPassword ? "text" : "password"}
             value={form.userPass}
-            maxLength={128}
+            maxLength={mode === "create" ? 72 : 128}
             hint={mode === "edit" ? t("newPasswordHint") : t("hints.userPass")}
             error={fieldErrors.userPass}
             validate={(value, final) => {

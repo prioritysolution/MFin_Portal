@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { syncTermDepositSchedule } from "@/features/deposits/savings/services/deposit-account.service";
+import { assertDepositAccountInScope, syncTermDepositSchedule } from "@/features/deposits/savings/services/deposit-account.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
-import { requireSessionUser } from "@/lib/auth/bff-scope";
+import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
 
 export async function POST(request: Request) {
   try {
-    await requireSessionUser();
+    const user = await requireSessionUser();
     const body = (await request.json()) as { accountId?: unknown };
     const accountId = Number(body.accountId);
     if (!Number.isInteger(accountId) || accountId <= 0) {
@@ -14,6 +14,7 @@ export async function POST(request: Request) {
         { status: 422 },
       );
     }
+    await assertDepositAccountInScope(accountId, resolveBranchFilter(user, undefined));
     const message = await syncTermDepositSchedule(accountId);
     return NextResponse.json({ success: true, message, data: null });
   } catch (error) {

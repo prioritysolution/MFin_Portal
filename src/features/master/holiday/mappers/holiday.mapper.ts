@@ -13,6 +13,7 @@ export function mapHolidayDto(dto: {
   holiday_date: string;
   purpose: string;
   holi_type: number;
+  holi_type_desc?: string | null;
 }): Holiday {
   return {
     id: dto.id,
@@ -21,6 +22,7 @@ export function mapHolidayDto(dto: {
     holidayDate: dto.holiday_date,
     purpose: dto.purpose,
     holiType: dto.holi_type,
+    holiTypeDesc: dto.holi_type_desc ?? null,
   };
 }
 

@@ -302,6 +302,7 @@ export type DepositAccountCreateInput = {
   branchId?: number | null;
   statusCd?: number;
   signatories?: { custId: number }[];
+  nominees?: DepositNomineeAddItem[];
   sb?: DepositAccountSbInput;
   td?: DepositAccountTdInput;
 };

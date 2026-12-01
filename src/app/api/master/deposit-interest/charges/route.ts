@@ -4,7 +4,15 @@ import {
   writeChargeBand,
 } from "@/features/master/deposit-interest/services/deposit-charge-band.service";
 import { assertHeadOffice, requireSessionUser } from "@/lib/auth/bff-scope";
-import { toBffErrorResponse } from "@/lib/api/bff-response";
+import { sanitizeClientErrors, toBffErrorResponse } from "@/lib/api/bff-response";
+import { isApiError } from "@/lib/api/errors";
+
+async function chargeBandError(error: unknown) {
+  const response = toBffErrorResponse(error);
+  if (!isApiError(error) || error.status !== 404) return response;
+  const payload = await response.json();
+  return NextResponse.json({ ...payload, errors: sanitizeClientErrors(error.details) }, { status: 404 });
+}
 
 function readOptionalNumber(raw: string | null): number | undefined {
   if (raw == null || raw.trim() === "") return undefined;
@@ -32,7 +40,7 @@ export async function GET(request: Request) {
       data: result,
     });
   } catch (error) {
-    return toBffErrorResponse(error);
+    return chargeBandError(error);
   }
 }
 
@@ -47,6 +55,6 @@ export async function POST(request: Request) {
       { status: body.action === "add" ? 201 : 200 },
     );
   } catch (error) {
-    return toBffErrorResponse(error);
+    return chargeBandError(error);
   }
 }

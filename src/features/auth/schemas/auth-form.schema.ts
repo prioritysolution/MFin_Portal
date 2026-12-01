@@ -7,7 +7,7 @@ export const loginFormSchema = z.object({
     .trim()
     .regex(/^\d{3}$/),
   username: z.string().trim().min(1).max(100),
-  password: z.string().min(1).max(100),
+  password: z.string().min(1).max(128),
 });
 
 export const forgotPasswordFormSchema = z.object({

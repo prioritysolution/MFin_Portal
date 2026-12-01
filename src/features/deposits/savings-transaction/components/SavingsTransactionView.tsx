@@ -10,11 +10,12 @@ import { FilterPanel } from "@/components/shared/FilterPanel";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { PageToast, useToastNotice, useToastText } from "@/components/ui/PageToast";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
 import { fetchApplOptions, fetchApplOptionsBatch } from "@/features/master/appl-options";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
-import { OPT_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
+import { OPT_DEPOSIT_TYPE, SAVINGS_DEPOSIT_TYPE, TERM_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
 import { parseYmd, todayYmd } from "@/features/deposits/savings/deposit-account.rules";
 import { fetchDepositAccounts } from "@/features/deposits/savings/services/deposit-account-client";
 import type { DepositAccount } from "@/features/deposits/savings/types/deposit-account.types";
@@ -181,6 +182,8 @@ export function SavingsTransactionView({
 
   const [accounts, setAccounts] = useState<SavingsCustomerAccount[]>([]);
   const [balance, setBalance] = useState<SavingsAccountBalance | null>(null);
+  const [balanceRetry, setBalanceRetry] = useState(0);
+  const [balanceError, setBalanceError] = useState(false);
   const [accountQuery, setAccountQuery] = useState("");
   const [accountLookup, setAccountLookup] = useState<AccountLookupState>("idle");
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -206,6 +209,7 @@ export function SavingsTransactionView({
   const selected = accounts.find((account) => String(account.accountId) === accountId) ?? null;
   const currentBalance = balance?.currentBalance ?? selected?.currentBalance ?? null;
   const startDate = balance?.startDate ?? null;
+  const parsedStartDate = startDate ? parseYmd(startDate) : null;
   const withdrawalBlocked = balance
     ? !balance.canWithdraw
     : selected != null && WITHDRAWAL_BLOCKED.has(selected.statusCd);
@@ -286,10 +290,12 @@ export function SavingsTransactionView({
           availableBalance: account.availableBalance,
         };
         setScopeAccount(account);
-        setAccounts([mapped]);
-        setAccountId(String(account.accountId));
-        setAccountQuery(formatAccountLabel(mapped));
-        setAccountLookup("idle");
+        if (account.depositTypeCd === SAVINGS_DEPOSIT_TYPE && !account.isClosed) {
+          setAccounts([mapped]);
+          setAccountId(String(account.accountId));
+          setAccountQuery(formatAccountLabel(mapped));
+          setAccountLookup("idle");
+        }
       })
       .catch(() => {
         if (!cancelled) setScopeAccount(null);
@@ -370,9 +376,12 @@ export function SavingsTransactionView({
   useEffect(() => {
     if (!accountId) {
       setBalance(null);
+      setBalanceError(false);
       return;
     }
     let cancelled = false;
+    setBalance(null);
+    setBalanceError(false);
     fetchSavingsAccountBalance(Number(accountId))
       .then((next) => {
         if (!cancelled) setBalance(next);
@@ -380,6 +389,7 @@ export function SavingsTransactionView({
       .catch((error) => {
         if (cancelled) return;
         setBalance(null);
+        setBalanceError(true);
         setFormError(
           isSavingsTransactionClientError(error) ? error.message : t("form.accountRequired"),
         );
@@ -387,7 +397,7 @@ export function SavingsTransactionView({
     return () => {
       cancelled = true;
     };
-  }, [accountId, t]);
+  }, [accountId, balanceRetry, t]);
 
   useEffect(() => {
     if (transTypeCd === String(TRANS_WITHDRAWAL) && withdrawalBlocked) {
@@ -404,6 +414,8 @@ export function SavingsTransactionView({
     setAccountId(String(account.accountId));
     setAccountQuery(formatAccountLabel(account));
     setAccountLookup("idle");
+    setTransTypeCd(String(TRANS_DEPOSIT));
+    setFoId("");
     setBalance(null);
     setFormError(null);
     setPickerOpen(false);
@@ -491,8 +503,8 @@ export function SavingsTransactionView({
     setPostingVouchers(true);
     setNotice(null);
     try {
-      const message = await postMissingVouchers(selected.accountId);
-      setNotice({ tone: "success", text: message });
+      const result = await postMissingVouchers(selected.accountId);
+      setNotice({ tone: result.warnings.length ? "warning" : "success", text: [result.message, ...result.warnings].join(" · ") });
       const next = await fetchSavingsAccountBalance(selected.accountId);
       setBalance(next);
     } catch (error) {
@@ -507,6 +519,8 @@ export function SavingsTransactionView({
 
   function validateForm(): string | null {
     if (!selected) return t("form.accountRequired");
+    if (selected.depositTypeCd !== SAVINGS_DEPOSIT_TYPE) return t("form.savingsOnly");
+    if (!balance || balance.accountId !== selected.accountId) return t("form.balanceRequired");
     if (transTypeCd === String(TRANS_WITHDRAWAL) && withdrawalBlocked) {
       return t("form.withdrawalBlocked");
     }
@@ -514,9 +528,11 @@ export function SavingsTransactionView({
       return t("form.depositBlocked");
     }
     if (moneyAmount(amount) == null) return t("form.amountInvalid");
+    if (!transTypeCd) return t("form.depositBlocked");
     if (transDate && transDate > today) return t("form.futureDate");
     if (effectDate && effectDate > today) return t("form.futureDate");
     const effectiveTrans = transDate || today;
+    if (startDate && effectiveTrans < startDate) return t("form.effectRange");
     if (effectDate && effectDate > effectiveTrans) return t("form.effectRange");
     if (startDate && effectDate && effectDate < startDate) {
       return t("form.effectRange");
@@ -533,6 +549,12 @@ export function SavingsTransactionView({
       return t("form.exceedsBalance", {
         balance: format.number(limit, { style: "currency", currency: "INR" }),
       });
+    }
+    if (transTypeCd === String(TRANS_WITHDRAWAL) && balance.maxPartialWithdrawal != null && balance.availableBalance != null) {
+      const entered = cents(moneyAmount(amount) ?? 0);
+      if (entered > cents(balance.maxPartialWithdrawal) && entered !== cents(balance.availableBalance)) {
+        return t("form.minimumBalanceRule", { amount: money(balance.maxPartialWithdrawal) });
+      }
     }
     return null;
   }
@@ -560,8 +582,8 @@ export function SavingsTransactionView({
       });
       const pending = result.item.statusCd === STATUS_PENDING;
       setNotice({
-        tone: "success",
-        text: pending ? t("form.sentForApproval") : result.message,
+        tone: result.item.voucherNote ? "warning" : "success",
+        text: [result.message || (pending ? t("form.sentForApproval") : ""), result.item.voucherNo, result.item.voucherNote].filter(Boolean).join(" · "),
       });
       setAmount("");
       setNarration("");
@@ -583,18 +605,6 @@ export function SavingsTransactionView({
       setSaving(false);
     }
   }
-
-  const enteredAmount = moneyAmount(amount);
-  const balanceAfter =
-    currentBalance == null
-      ? null
-      : enteredAmount == null
-        ? currentBalance
-        : Math.round(
-            (transTypeCd === String(TRANS_WITHDRAWAL)
-              ? currentBalance - enteredAmount
-              : currentBalance + enteredAmount) * 100,
-          ) / 100;
 
   const columns = useMemo<DataTableColumn<SavingsTransaction>[]>(
     () => [
@@ -680,6 +690,9 @@ export function SavingsTransactionView({
       <PageHeader title={t("title")} description={t("description")} />
       <PageToast message={notice?.text ?? null} tone={notice?.tone} />
       <PageToast message={formError} tone="error" />
+      {scopeAccountId != null && scopeAccount?.depositTypeCd === TERM_DEPOSIT_TYPE ? (
+        <Alert tone="info">{t("form.termHistoryOnly")}</Alert>
+      ) : null}
 
       <form autoComplete="off"
         className="rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]"
@@ -777,6 +790,8 @@ export function SavingsTransactionView({
                 <span className="block text-muted">{t("form.pending")}</span>
                 {balance?.pendingCount ?? "—"}
               </p>
+              <p><span className="block text-muted">{t("form.pendingWithdrawals")}</span>{money(balance?.pendingWithdrawals ?? null)}</p>
+              <p><span className="block text-muted">{t("form.minimumBalance")}</span>{money(balance?.minBalance ?? null)}</p>
               {balance?.depositRemaining != null ? (
                 <p>
                   <span className="block text-muted">{t("form.depositRemaining")}</span>
@@ -789,7 +804,7 @@ export function SavingsTransactionView({
               </p>
               <p>
                 <span className="block text-muted">{t("form.startDate")}</span>
-                {startDate || "—"}
+                {parsedStartDate ? format.dateTime(parsedStartDate, { day: "2-digit", month: "2-digit", year: "numeric" }) : "—"}
               </p>
               {balance && balance.vouchersMissing > 0 ? (
                 <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 sm:col-span-4">
@@ -809,6 +824,7 @@ export function SavingsTransactionView({
               ) : null}
             </div>
           ) : null}
+          {selected && balanceError ? <div className="sm:col-span-2"><Alert tone="error">{t("form.balanceRequired")}</Alert><Button type="button" size="sm" variant="secondary" onClick={() => setBalanceRetry((value) => value + 1)}>{t("form.retryBalance")}</Button></div> : null}
           <SelectField
             label={t("form.type")}
             value={transTypeCd}
@@ -849,11 +865,9 @@ export function SavingsTransactionView({
             }}
             onChange={setAmount}
           />
-          <TextField
-            label={t("form.balanceAfter")}
-            value={selected ? money(balanceAfter) : ""}
-            readOnly
-          />
+          {transTypeCd === String(TRANS_WITHDRAWAL) && balance?.availableBalance != null && balance.withdrawableAmount != null && balance.availableBalance > 0 && cents(balance.availableBalance) <= cents(balance.withdrawableAmount) ? (
+            <div className="flex items-end"><Button type="button" variant="secondary" onClick={() => setAmount(balance.availableBalance!.toFixed(2))}>{t("form.withdrawFull")}</Button></div>
+          ) : null}
           <SelectField
             label={t("form.mode")}
             value={mode}
@@ -893,7 +907,7 @@ export function SavingsTransactionView({
           />
         </div>
         <div className="mt-4 flex justify-end">
-          <Button type="submit" icon={Send} loading={saving} disabled={saving || !transTypeCd}>
+          <Button type="submit" icon={Send} loading={saving} disabled={saving || !transTypeCd || !selected || !balance || balance.accountId !== selected.accountId || selected.depositTypeCd !== SAVINGS_DEPOSIT_TYPE}>
             {saving ? t("form.saving") : t("form.submit")}
           </Button>
         </div>

@@ -34,6 +34,7 @@ export type SavingsTransaction = {
   approvedAt: string | null;
   voucherId: number | null;
   voucherNo: string;
+  voucherNote: string;
 };
 
 export type SavingsTransactionListQuery = {
@@ -158,6 +159,8 @@ export type SavingsAccountBalance = {
   canDeposit: boolean;
   canWithdraw: boolean;
   withdrawableAmount: number | null;
+  maxPartialWithdrawal: number | null;
+  pendingWithdrawals: number | null;
   depositRemaining: number | null;
   instAmount: number | null;
   maturityDate: string | null;

@@ -87,7 +87,12 @@ export function AppShell({ children, user }: AppShellProps) {
         <main
           ref={mainRef}
           className="scrollbar-thin"
-          style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto" }}
+          style={{
+            flex: "1 1 auto",
+            minHeight: 0,
+            overflowY: "auto",
+            scrollbarGutter: "stable",
+          }}
         >
           <div className="app-content">
             <div className="app-content-inner">

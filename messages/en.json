@@ -428,6 +428,7 @@
     "orgId": "Organization code",
     "orgIdPlaceholder": "Enter a 3-digit code",
     "lockRemaining": "Try again in {minutes} minute(s).",
+    "attemptsRemaining": "Remaining attempts: {attempts}.",
     "passwordExpiredNotice": "Your password has expired. Contact your administrator for assistance.",
     "username": "Username",
     "emailUsername": "Username",
@@ -1585,6 +1586,9 @@
       "fieldFlagNotice": "Adding a staff member marks them as field staff. This does not grant module access.",
       "newPassword": "New password",
       "newPasswordHint": "Leave blank to keep the current password.",
+      "passwordEditError": "New passwords must be at most 128 characters and follow the current security policy.",
+      "roleUnchanged": "Keep current role",
+      "roleReplaceHint": "Selecting a different role replaces the user?s active role assignments.",
       "phoneAccess": {
         "moduleTitle": "Staff module access",
         "moduleNotice": "Assignments do not change role or menu permissions. Only administrators can save changes.",
@@ -1691,14 +1695,14 @@
         "pan": "Enter a valid PAN (AAAAA9999A).",
         "deviceId": "Enter a valid device ID.",
         "userName": "Enter a username (up to 100 characters).",
-        "userPass": "Enter a password. It must follow the rules set by the administrator.",
+        "userPass": "Enter a nonblank password of at most 72 UTF-8 bytes without null characters.",
         "status": "Select a valid status."
       },
       "hints": {
         "mobile": "10 digits, starting with 6–9",
         "aadhaar": "12 digits",
         "pan": "10 characters, AAAAA9999A",
-        "userPass": "Follows the password rules set by the administrator"
+        "userPass": "Required; maximum 72 UTF-8 bytes. Spaces are preserved."
       }
     },
     "depositSchemes": {
@@ -1992,6 +1996,10 @@
       "emptyTitle": "No deposit interest slabs found",
       "emptyMessage": "No deposit interest slabs match the current filters.",
       "tableCaption": "Deposit Interest Slabs",
+      "edit": "Edit",
+      "editTitle": "Edit Deposit Interest Slab",
+      "updateSuccess": "Deposit interest slab updated successfully.",
+      "editUnavailable": "Slab editing is not enabled for this tenant.",
       "statusActive": "Active",
       "statusInactive": "Inactive",
       "confirmItemType": "Interest Slab",
@@ -2376,7 +2384,16 @@
         "maxDuration": "Max duration must be a whole number from 1 to 32767.",
         "amtPer1000": "Amount per 1000 must be from 0 to 999999.99, with at most 2 decimals.",
         "effectFrom": "Effective from must be a valid date."
-      }
+      },
+      "slabChargesGroupHint": "Open a loan scheme to see its slabs and manage charges.",
+      "slabChargesExpand": "Show charges",
+      "slabChargesCollapse": "Hide charges",
+      "slabChargesSummary": "{count, plural, one {# charge} other {# charges}}",
+      "slabChargesEmpty": "No charges assigned to this slab.",
+      "slabChargesChargeCol": "Charge",
+      "slabChargesPricingCol": "Pricing",
+      "slabChargesSchemeSummary": "{slabs, plural, one {# slab} other {# slabs}} · {charges, plural, one {# charge} other {# charges}}",
+      "slabChargesSlabCount": "{slabs, plural, one {# slab} other {# slabs}}"
     },
     "loanEligibility": {
       "title": "Loan Eligibility Setup",
@@ -2591,13 +2608,13 @@
         "expirationDaysHint": "Days until a user must choose a new password."
       },
       "errors": {
-        "maxAttempts": "Enter a whole number from 1 to 20.",
-        "lockMinutes": "Enter a lock time from 1 to 1440 minutes.",
+        "maxAttempts": "Enter a whole number of at least 1.",
+        "lockMinutes": "Enter a whole number of at least 1 minute.",
         "dailyResetTime": "Choose a valid time of day.",
-        "minLength": "Enter a minimum length from 6 to 64.",
-        "maxLength": "Maximum length must be from 6 to 128 and at least the minimum.",
-        "uniquePasswordCount": "Enter how many recent passwords to block, from 0 to 24.",
-        "expirationDays": "Enter an expiry from 1 to 365 days."
+        "minLength": "Enter a whole number of at least 1.",
+        "maxLength": "Enter a whole number at least equal to the minimum length.",
+        "uniquePasswordCount": "Enter a whole number of 0 or more.",
+        "expirationDays": "Enter a whole number of 0 or more days."
       }
     }
   },
@@ -4387,7 +4404,8 @@
       "paidAmount": "Paid",
       "scheduleEmpty": "No installment schedule.",
       "payoutEmpty": "No interest payouts.",
-      "scheduleProgress": "{paid} of {total} paid"
+      "scheduleProgress": "{paid} of {total} paid",
+      "pendingApproval": "This account is KYC pending. If finance approval is enabled, a checker or head office must activate it through Finance Approval."
     },
     "fdSettlement": {
       "staleCheckerQuote": "The settlement calculation changed. Reject the stale request through the checker flow before submitting a new quote.",
@@ -4731,6 +4749,14 @@
         "amountInvalid": "Enter an amount greater than zero",
         "exceedsBalance": "Withdrawal cannot be more than the current balance ({balance})",
         "accountRequired": "Select an account",
+        "savingsOnly": "Select an open savings account for a new deposit or withdrawal.",
+        "termHistoryOnly": "Term-deposit transactions are shown for reference. New term-deposit deposits and withdrawals cannot be entered here. Select a savings account to make a transaction.",
+        "balanceRequired": "The account balance and transaction permissions must be loaded before posting.",
+        "retryBalance": "Retry balance",
+        "pendingWithdrawals": "Pending withdrawals",
+        "minimumBalance": "Minimum balance",
+        "minimumBalanceRule": "Withdraw up to {amount} while keeping the minimum balance, or withdraw the full available balance when permitted.",
+        "withdrawFull": "Withdraw full balance",
         "available": "Available balance",
         "pending": "Pending",
         "depositRemaining": "Remaining deposit",

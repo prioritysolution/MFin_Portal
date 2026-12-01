@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { formatDateDMY } from "@/lib/date-format";
-import { Ban, CircleCheck } from "lucide-react";
+import { Ban, CircleCheck, Pencil } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
 import type { DataTableColumn } from "@/components/shared/DataTable";
 import { Badge } from "@/components/ui/Badge";
@@ -26,6 +26,7 @@ type DepositInterestTableProps = {
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
   onToggleActive: (row: DepositSchemeSlab) => void;
+  onEdit: (row: DepositSchemeSlab) => void;
   headerActions?: ReactNode;
 };
 
@@ -41,6 +42,7 @@ export function DepositInterestTable({
   onPageChange,
   onPageSizeChange,
   onToggleActive,
+  onEdit,
   statusBusyId = null,
   headerActions,
 }: DepositInterestTableProps) {
@@ -148,6 +150,7 @@ export function DepositInterestTable({
         header: tCommon("actions", { fallback: "Actions" }),
         render: (row) => (
           <div className="inline-flex items-center gap-1.5">
+            <Button type="button" variant="secondary" size="sm" icon={Pencil} tooltip={t("edit")} aria-label={t("edit")} onClick={() => onEdit(row)} />
             <Button
               type="button"
               variant={row.isActive ? "warning" : "success"}

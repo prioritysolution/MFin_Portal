@@ -156,26 +156,25 @@ export function DepositAccountEditPage({
   return (
     <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
       <PageToast message={actionError} tone="error" />
-      <div className="flex min-w-0 items-start gap-2">
-        <Button
-          variant="ghost"
-          icon={ArrowLeft}
-          tooltip={t("form.back")}
-          aria-label={t("form.back")}
-          disabled={saving}
-          onClick={leave}
-        />
-        <PageHeader
-          className="min-w-0 flex-1"
-          title={t("form.editTitle")}
-          description={account?.fullAccountNo || account?.applNo || t("form.stepHint")}
-          breadcrumbs={
-            <Link href="/deposits/savings" className="hover:text-slate-800">
-              {/* {t("title")} */}
-            </Link>
-          }
-        />
-      </div>
+      <PageHeader
+        leading={
+          <Button
+            variant="ghost"
+            icon={ArrowLeft}
+            tooltip={t("form.back")}
+            aria-label={t("form.back")}
+            disabled={saving}
+            onClick={leave}
+          />
+        }
+        title={t("form.editTitle")}
+        description={account?.fullAccountNo || account?.applNo || t("form.stepHint")}
+        breadcrumbs={
+          <Link href="/deposits/savings" className="hover:text-slate-800">
+            {t("title")}
+          </Link>
+        }
+      />
       {loading ? <p className="text-sm text-muted">{tUi("loading")}</p> : null}
       {loadError || (!loading && !account) ? (
         <Alert tone="error">{t("loadErrorTitle")}</Alert>

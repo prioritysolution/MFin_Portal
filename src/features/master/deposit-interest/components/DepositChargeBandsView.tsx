@@ -83,7 +83,7 @@ async function loadCatalog() {
   return { schemes: [...new Map(schemes.map((item) => [item.id, item])).values()], slabs, charges };
 }
 
-export function DepositChargeBandsView({ onOpenSlabs }: { onOpenSlabs: () => void }) {
+export function DepositChargeBandsView({ onOpenSlabs, initialSlabId = null }: { onOpenSlabs: () => void; initialSlabId?: number | null }) {
   const t = useTranslations("master.depositSchemes.chargeBands");
   const common = useTranslations("common");
   const ui = useTranslations("ui");
@@ -98,6 +98,7 @@ export function DepositChargeBandsView({ onOpenSlabs }: { onOpenSlabs: () => voi
   const [notice, setNotice] = useState("");
   const [reload, setReload] = useState(0);
   const [schemeFilter, setSchemeFilter] = useState("");
+  const [slabFilter, setSlabFilter] = useState(initialSlabId != null ? String(initialSlabId) : "");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -144,6 +145,7 @@ export function DepositChargeBandsView({ onOpenSlabs }: { onOpenSlabs: () => voi
     setLoading(true);
     listAllChargeBands({
       scheme_id: schemeFilter ? Number(schemeFilter) : undefined,
+      slab_id: slabFilter ? Number(slabFilter) : undefined,
       is_active: statusFilter === "" ? undefined : (Number(statusFilter) as 0 | 1),
     })
       .then((rows) => {
@@ -161,7 +163,7 @@ export function DepositChargeBandsView({ onOpenSlabs }: { onOpenSlabs: () => voi
     return () => {
       cancelled = true;
     };
-  }, [reload, schemeFilter, statusFilter, t]);
+  }, [reload, schemeFilter, slabFilter, statusFilter, t]);
 
   const eligibleCharges = useMemo(
     () => (scope === "term" ? charges.filter((c) => c.figureCd === FIGURE_PERCENT_OPT_CODE) : charges),
@@ -238,9 +240,10 @@ export function DepositChargeBandsView({ onOpenSlabs }: { onOpenSlabs: () => voi
 
   function openAdd() {
     setEditing(null);
-    setScope("savings");
-    setSchemeId("");
-    setSlabId("");
+    const selectedSlab = slabs.find((item) => String(item.id) === slabFilter && item.isActive);
+    setScope(selectedSlab ? "term" : "savings");
+    setSchemeId(selectedSlab ? String(selectedSlab.schemeId) : "");
+    setSlabId(selectedSlab ? String(selectedSlab.id) : "");
     setMinimum("");
     setMaximum("");
     setSelectedIds([]);
@@ -364,7 +367,9 @@ export function DepositChargeBandsView({ onOpenSlabs }: { onOpenSlabs: () => voi
       <FilterPanel
         onReset={() => {
           setSchemeFilter("");
+          setSlabFilter("");
           setStatusFilter("");
+          setError("");
           setPage(1);
         }}
       >
@@ -374,6 +379,8 @@ export function DepositChargeBandsView({ onOpenSlabs }: { onOpenSlabs: () => voi
             value={schemeFilter}
             onChange={(value) => {
               setSchemeFilter(value);
+              setSlabFilter("");
+              setError("");
               setPage(1);
             }}
             options={[
@@ -387,12 +394,29 @@ export function DepositChargeBandsView({ onOpenSlabs }: { onOpenSlabs: () => voi
             emptyMessage={ui("selectEmpty")}
           />
         </div>
+        <div className="min-w-[12rem] sm:max-w-xs">
+          <SelectField
+            label={t("slab")}
+            value={slabFilter}
+            onChange={(value) => { setSlabFilter(value); setError(""); setPage(1); }}
+            options={[
+              { value: "", label: t("all") },
+              ...slabs.filter((slab) => !schemeFilter || slab.schemeId === Number(schemeFilter)).map((slab) => ({
+                value: String(slab.id),
+                label: `${slab.schemeName} · ${slab.minDuration} – ${slab.maxDuration} ${slab.termDesc} · ${slab.roi}%`,
+              })),
+            ]}
+            searchPlaceholder={ui("selectSearch")}
+            emptyMessage={ui("selectEmpty")}
+          />
+        </div>
         <div className="min-w-[10rem] sm:max-w-xs">
           <SelectField
             label={t("status")}
             value={statusFilter}
             onChange={(value) => {
               setStatusFilter(value);
+              setError("");
               setPage(1);
             }}
             searchable={false}

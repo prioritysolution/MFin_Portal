@@ -81,6 +81,7 @@ function DepositInterestSlabSection() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<DepositSchemeSlab | null>(null);
   const [saving, setSaving] = useState(false);
   const [statusBusyId, setStatusBusyId] = useState<number | null>(null);
   const [statusConfirmTarget, setStatusConfirmTarget] =
@@ -171,6 +172,7 @@ function DepositInterestSlabSection() {
   }, [page, pageSize, reloadKey, appliedFilters, tErrors]);
 
   function openCreate() {
+    setEditing(null);
     setFormError(null);
     setFormOpen(true);
   }
@@ -181,11 +183,11 @@ function DepositInterestSlabSection() {
     try {
       await saveDepositSchemeSlab(input);
       setFormOpen(false);
-      setSuccessMessage(t("createSuccess", { fallback: "Deposit interest slab created successfully." }));
+      setSuccessMessage(input.id != null ? t("updateSuccess") : t("createSuccess", { fallback: "Deposit interest slab created successfully." }));
       setReloadKey((key) => key + 1);
     } catch (err) {
       setFormError(
-        isDepositInterestClientError(err) ? err.message : tErrors("generic"),
+        isDepositInterestClientError(err) && err.status === 503 ? t("editUnavailable") : isDepositInterestClientError(err) ? err.message : tErrors("generic"),
       );
     } finally {
       setSaving(false);
@@ -248,6 +250,7 @@ function DepositInterestSlabSection() {
           setPage(1);
         }}
         onToggleActive={setStatusConfirmTarget}
+        onEdit={(item) => { setEditing(item); setFormError(null); setFormOpen(true); }}
         headerActions={
           <Button type="button" icon={Plus} onClick={openCreate}>
             {t("add", { fallback: "Add Slab" })}
@@ -257,6 +260,7 @@ function DepositInterestSlabSection() {
 
       <DepositInterestForm
         open={formOpen}
+        slab={editing}
         schemes={availableSchemes}
         saving={saving}
         errorMessage={formError}

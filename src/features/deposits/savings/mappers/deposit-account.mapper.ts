@@ -183,6 +183,9 @@ export function mapDepositAccountCreateToDto(
   if (input.signatories?.length) {
     payload.signatories = input.signatories.map(({ custId }) => ({ cust_id: custId }));
   }
+  if (input.nominees?.length) {
+    payload.nominees = mapDepositNomineeAddToDto({ accountId: 0, nominees: input.nominees }).nominees;
+  }
   if (input.sb) {
     const sb = mapSbToDto(input.sb);
     if (Object.keys(sb).length > 0) payload.sb = sb;

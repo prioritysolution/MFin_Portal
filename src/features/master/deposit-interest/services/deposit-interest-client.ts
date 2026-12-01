@@ -141,7 +141,7 @@ export async function saveDepositSchemeSlab(
     },
     credentials: "same-origin",
     body: JSON.stringify({
-      action: "create",
+      action: input.id != null ? "edit" : "create",
       ...input,
     }),
   });

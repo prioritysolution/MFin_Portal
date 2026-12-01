@@ -220,7 +220,6 @@ export function LoginSettingsView() {
                   label={t("attempts.maxAttempts")}
                   type="number"
                   min={1}
-                  max={20}
                   required
                   value={form.maxAttempts}
                   hint={t("attempts.maxAttemptsHint")}
@@ -231,7 +230,6 @@ export function LoginSettingsView() {
                   label={t("attempts.lockMinutes")}
                   type="number"
                   min={1}
-                  max={1440}
                   required
                   value={form.lockMinutes}
                   hint={t("attempts.lockMinutesHint")}
@@ -260,8 +258,7 @@ export function LoginSettingsView() {
                   <TextField
                     label={t("password.minLength")}
                     type="number"
-                    min={6}
-                    max={64}
+                    min={1}
                     required
                     value={form.minLength}
                     hint={t("password.minLengthHint")}
@@ -271,8 +268,7 @@ export function LoginSettingsView() {
                   <TextField
                     label={t("password.maxLength")}
                     type="number"
-                    min={6}
-                    max={128}
+                    min={1}
                     required
                     value={form.maxLength}
                     hint={t("password.maxLengthHint")}
@@ -313,7 +309,6 @@ export function LoginSettingsView() {
                   label={t("password.uniquePasswordCount")}
                   type="number"
                   min={0}
-                  max={24}
                   required
                   value={form.uniquePasswordCount}
                   hint={t("password.uniquePasswordCountHint")}
@@ -330,8 +325,7 @@ export function LoginSettingsView() {
                   <TextField
                     label={t("password.expirationDays")}
                     type="number"
-                    min={1}
-                    max={365}
+                    min={0}
                     required
                     value={form.expirationDays}
                     hint={t("password.expirationDaysHint")}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Save } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
@@ -12,18 +12,16 @@ import type {
   Holiday,
   HolidaySaveInput,
 } from "@/features/master/holiday/types/holiday.types";
-import {
-  HOLIDAY_TYPE_FESTIVAL,
-  HOLIDAY_TYPE_NATIONAL,
-} from "@/features/master/holiday/types/holiday.types";
 
-type YearOption = { value: string; label: string };
+type SelectOption = { value: string; label: string };
 
 type HolidayFormProps = {
   open: boolean;
   mode: "create" | "edit";
   holiday: Holiday | null;
-  yearOptions: YearOption[];
+  yearOptions: SelectOption[];
+  typeOptions: SelectOption[];
+  allTypeLabels?: Record<number, string>;
   saving: boolean;
   errorMessage?: string | null;
   onClose: () => void;
@@ -37,20 +35,24 @@ type FormState = {
   holiType: string;
 };
 
-function toFormState(holiday: Holiday | null, defaultYearSl: string): FormState {
+function toFormState(
+  holiday: Holiday | null,
+  defaultYearSl: string,
+  defaultHoliType: string,
+): FormState {
   if (!holiday) {
     return {
       yearSl: defaultYearSl,
       holidayDate: "",
       purpose: "",
-      holiType: String(HOLIDAY_TYPE_NATIONAL),
+      holiType: defaultHoliType,
     };
   }
   return {
     yearSl: String(holiday.yearSl),
     holidayDate: holiday.holidayDate,
     purpose: holiday.purpose,
-    holiType: String(holiday.holiType || HOLIDAY_TYPE_NATIONAL),
+    holiType: holiday.holiType > 0 ? String(holiday.holiType) : defaultHoliType,
   };
 }
 
@@ -59,6 +61,8 @@ export function HolidayForm({
   mode,
   holiday,
   yearOptions,
+  typeOptions,
+  allTypeLabels,
   saving,
   errorMessage,
   onClose,
@@ -67,6 +71,7 @@ export function HolidayForm({
   const t = useTranslations("master.holiday");
   const formKey = mode === "edit" ? `edit-${holiday?.id ?? 0}` : "create";
   const defaultYearSl = yearOptions[0]?.value ?? "";
+  const defaultHoliType = typeOptions[0]?.value ?? "";
 
   return (
     <Modal
@@ -100,7 +105,10 @@ export function HolidayForm({
         mode={mode}
         holiday={holiday}
         yearOptions={yearOptions}
+        typeOptions={typeOptions}
+        allTypeLabels={allTypeLabels}
         defaultYearSl={defaultYearSl}
+        defaultHoliType={defaultHoliType}
         errorMessage={errorMessage}
         onSubmit={onSubmit}
       />
@@ -112,23 +120,49 @@ function HolidayFormBody({
   mode,
   holiday,
   yearOptions,
+  typeOptions,
+  allTypeLabels,
   defaultYearSl,
+  defaultHoliType,
   errorMessage,
   onSubmit,
 }: {
   mode: "create" | "edit";
   holiday: Holiday | null;
-  yearOptions: YearOption[];
+  yearOptions: SelectOption[];
+  typeOptions: SelectOption[];
+  allTypeLabels?: Record<number, string>;
   defaultYearSl: string;
+  defaultHoliType: string;
   errorMessage?: string | null;
   onSubmit: (input: HolidaySaveInput) => Promise<void> | void;
 }) {
   const t = useTranslations("master.holiday");
   const tUi = useTranslations("ui");
   const [form, setForm] = useState<FormState>(() =>
-    toFormState(holiday, defaultYearSl),
+    toFormState(holiday, defaultYearSl, defaultHoliType),
   );
+  const [typeTouched, setTypeTouched] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (mode === "create" && !typeTouched && !form.holiType && defaultHoliType) {
+      setForm((prev) => (prev.holiType ? prev : { ...prev, holiType: defaultHoliType }));
+    }
+  }, [defaultHoliType, form.holiType, mode, typeTouched]);
+
+  const resolvedTypeOptions = useMemo(() => {
+    if (!holiday || holiday.holiType <= 0) return typeOptions;
+    const currentValue = String(holiday.holiType);
+    if (typeOptions.some((option) => option.value === currentValue)) {
+      return typeOptions;
+    }
+    const label =
+      holiday.holiTypeDesc ||
+      allTypeLabels?.[holiday.holiType] ||
+      currentValue;
+    return [{ value: currentValue, label }, ...typeOptions];
+  }, [allTypeLabels, holiday, typeOptions]);
 
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -139,14 +173,15 @@ function HolidayFormBody({
     setFieldErrors({});
 
     const yearSl = Number(form.yearSl);
-    const holiType = Number(form.holiType);
+    const trimmedType = form.holiType.trim();
+    const holiType = trimmedType === "" ? undefined : Number(trimmedType);
 
     const payload: HolidaySaveInput = {
       ...(mode === "edit" && holiday ? { id: holiday.id } : {}),
       yearSl: Number.isFinite(yearSl) ? yearSl : 0,
       holidayDate: form.holidayDate.trim(),
       purpose: form.purpose.trim(),
-      holiType: Number.isFinite(holiType) ? holiType : undefined,
+      holiType: holiType != null && Number.isFinite(holiType) ? holiType : undefined,
     };
 
     const parsed = holidaySaveInputSchema.safeParse(payload);
@@ -205,22 +240,16 @@ function HolidayFormBody({
       <SelectField
         label={t("fields.holiType")}
         value={form.holiType}
-        searchable={false}
+        searchable={resolvedTypeOptions.length > 5}
         placeholder={t("fields.holiTypePlaceholder")}
         searchPlaceholder={tUi("selectSearch")}
         emptyMessage={tUi("selectEmpty")}
         error={fieldErrors.holiType || undefined}
-        onChange={(holiType) => updateField("holiType", holiType)}
-        options={[
-          {
-            value: String(HOLIDAY_TYPE_NATIONAL),
-            label: t("types.national"),
-          },
-          {
-            value: String(HOLIDAY_TYPE_FESTIVAL),
-            label: t("types.festival"),
-          },
-        ]}
+        onChange={(holiType) => {
+          setTypeTouched(true);
+          updateField("holiType", holiType);
+        }}
+        options={resolvedTypeOptions}
       />
     </form>
   );

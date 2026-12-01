@@ -150,6 +150,7 @@ export const endpoints = {
   depositSchemeSlab: {
     list: "/api/DepositSchemeSlabList",
     add: "/api/DepositSchemeSlabAdd",
+    edit: "/api/DepositSchemeSlabEdit",
     status: "/api/DepositSchemeSlabStatus",
   },
   depositSlabCharges: {

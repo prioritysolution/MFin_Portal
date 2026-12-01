@@ -53,6 +53,7 @@ export const savingsTransactionDtoSchema = z
     approved_at: optionalText,
     voucher_id: optionalInt.nullish(),
     voucher_no: optionalText,
+    voucher_note: optionalText,
   })
   .passthrough();
 
@@ -132,6 +133,8 @@ export const savingsAccountBalanceSchema = z
     can_deposit: optionalBoolean.nullish(),
     can_withdraw: optionalBoolean.nullish(),
     withdrawable_amount: optionalNumber.nullish(),
+    max_partial_withdrawal: optionalNumber.nullish(),
+    pending_withdrawals: optionalNumber.nullish(),
     deposit_remaining: optionalNumber.nullish(),
     inst_amount: optionalNumber.nullish(),
     maturity_date: optionalText,

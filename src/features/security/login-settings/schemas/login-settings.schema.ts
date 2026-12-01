@@ -30,18 +30,18 @@ export const securityPolicyDtoSchema = z.object({
 
 export const loginSecurityDraftSchema = z
   .object({
-    maxAttempts: z.number().int().min(1).max(20),
-    lockMinutes: z.number().int().min(1).max(1440),
+    maxAttempts: z.number().int().min(1),
+    lockMinutes: z.number().int().min(1),
     dailyResetTime: z.string().regex(timePattern),
-    minLength: z.number().int().min(6).max(64),
-    maxLength: z.number().int().min(6).max(128),
+    minLength: z.number().int().min(1),
+    maxLength: z.number().int().min(1),
     requireUppercase: z.boolean(),
     requireLowercase: z.boolean(),
     requireDigit: z.boolean(),
     requireSpecial: z.boolean(),
-    uniquePasswordCount: z.number().int().min(0).max(24),
+    uniquePasswordCount: z.number().int().min(0),
     expirationEnabled: z.boolean(),
-    expirationDays: z.number().int().min(1).max(365),
+    expirationDays: z.number().int().min(0),
   })
   .refine((value) => value.maxLength >= value.minLength, {
     path: ["maxLength"],

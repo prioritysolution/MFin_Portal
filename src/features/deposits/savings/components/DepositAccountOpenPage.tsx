@@ -9,7 +9,6 @@ import { useRouter } from "@/i18n/navigation";
 import { SAVINGS_DEPOSIT_TYPE, TERM_DEPOSIT_TYPE } from "../deposit-account.constants";
 import { accountDetailHref } from "../deposit-account.rules";
 import {
-  addDepositNominees,
   createDepositAccount,
   editDepositSignatory,
   fetchDepositSignatories,
@@ -39,7 +38,6 @@ export function DepositAccountOpenPage({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [savedResult, setSavedResult] = useState<DepositAccountSaveResult | null>(null);
-  const nomineesSaved = useRef(false);
   const createdSignatoryIds = useRef<number[] | null>(null);
   const createdInput = useRef<string | null>(null);
   const savedImages = useRef(new Map<number, { signatureFile?: File; photoFile?: File }>());
@@ -75,21 +73,15 @@ export function DepositAccountOpenPage({
         saved = await createDepositAccount({
           ...input,
           signatories: signatories.add.map(({ custId }) => ({ custId })),
+          ...(nominees.add.length ? { nominees: nominees.add } : {}),
         });
         createdSignatoryIds.current = signatoryIds;
-        createdInput.current = JSON.stringify(input);
+        createdInput.current = JSON.stringify({ input, nominees: nominees.add });
         setSavedResult(saved);
       } else if (createdSignatoryIds.current?.join(",") !== signatoryIds.join(",")) {
         throw { status: 422, message: "The account has already been created. Open it to change its signatories." };
-      } else if (createdInput.current !== JSON.stringify(input)) {
+      } else if (createdInput.current !== JSON.stringify({ input, nominees: nominees.add })) {
         throw { status: 422, message: "The account has already been created. Open it to review or change its details." };
-      }
-      if (!nomineesSaved.current && nominees.add.length > 0) {
-        await addDepositNominees({
-          accountId: saved.account.accountId,
-          nominees: nominees.add,
-        });
-        nomineesSaved.current = true;
       }
       const pendingImages = signatories.add.filter((item) => {
         if (!item.signatureFile && !item.photoFile) return false;
@@ -130,21 +122,20 @@ export function DepositAccountOpenPage({
 
   return (
     <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-      <div className="flex min-w-0 items-start gap-2">
-        <Button
-          variant="ghost"
-          icon={ArrowLeft}
-          tooltip={t("form.back")}
-          aria-label={t("form.back")}
-          disabled={saving}
-          onClick={leave}
-        />
-        <PageHeader
-          className="min-w-0 flex-1"
-          title={isTerm ? t("form.term.createTitle") : t("form.createTitle")}
-          description={isTerm ? t("form.term.stepHint") : t("form.stepHint")}
-        />
-      </div>
+      <PageHeader
+        leading={
+          <Button
+            variant="ghost"
+            icon={ArrowLeft}
+            tooltip={t("form.back")}
+            aria-label={t("form.back")}
+            disabled={saving}
+            onClick={leave}
+          />
+        }
+        title={isTerm ? t("form.term.createTitle") : t("form.createTitle")}
+        description={isTerm ? t("form.term.stepHint") : t("form.stepHint")}
+      />
       <DepositAccountForm
         open
         layout="page"

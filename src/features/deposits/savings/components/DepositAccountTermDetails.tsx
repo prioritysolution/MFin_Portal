@@ -194,15 +194,13 @@ export function DepositAccountTermDetails({
         onChange={(tdsDeduct) => onChange({ tdsDeduct })}
       />
       <div className="space-y-3 rounded-xl border border-border p-4">
-        <CheckboxField label={t("collectNow")} checked={draft.collectDeposit} onChange={(collectDeposit) => onChange({ collectDeposit })} />
-        {draft.collectDeposit ? <>
+        <h3 className="text-sm font-semibold text-slate-900">{t("collectNow")}</h3>
           <p className="text-xs text-muted">{t("collectNowHint")}</p>
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField label={t("collectPaymentMode")} required value={draft.paymentModeCd} onChange={(paymentModeCd) => onChange({ paymentModeCd })} options={paymentModes.filter((option) => option.isActive && [1, 2, 3].includes(option.optCode)).map((option) => ({ value: String(option.optCode), label: option.optDescription }))} error={errors.tdPaymentMode} />
             <TextField label={t("collectAmount")} readOnly value={draft.instAmount} />
           </div>
           <TextAreaField label={t("collectRemarks")} value={draft.remarks} onChange={(remarks) => onChange({ remarks })} maxLength={250} />
-        </> : null}
       </div>
       <section className="space-y-3 rounded-xl border border-border bg-surface-muted p-4" aria-label={t("calculationTitle")}>
         <h3 className="text-sm font-semibold text-slate-900">{t("calculationTitle")}</h3>

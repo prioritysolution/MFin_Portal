@@ -15,6 +15,10 @@ export const holidayDtoSchema = z.object({
   holiday_date: z.string(),
   purpose: z.string(),
   holi_type: z.coerce.number(),
+  holi_type_desc: z
+    .union([z.string(), z.null()])
+    .optional()
+    .transform((value) => (value == null || value === "" ? null : value)),
 });
 
 export const paginationMetaDtoSchema = z.object({
@@ -25,30 +29,16 @@ export const paginationMetaDtoSchema = z.object({
   has_more: z.boolean(),
 });
 
-export const holidaySaveInputSchema = z
-  .object({
-    id: z.number().int().positive().optional(),
-    yearSl: z.number().int().positive({ message: "Financial year is required" }),
-    holidayDate: ymdSchema,
-    purpose: z
-      .string()
-      .trim()
-      .min(1, { message: "Purpose is required" })
-      .max(100, { message: "Purpose must be at most 100 characters" }),
-    holiType: z.number().int().optional(),
-  })
-  .superRefine((value, ctx) => {
-    if (
-      value.holiType != null &&
-      value.holiType !== 1 &&
-      value.holiType !== 2
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["holiType"],
-        message: "Holiday type must be National or Festival",
-      });
-    }
-  });
+export const holidaySaveInputSchema = z.object({
+  id: z.number().int().positive().optional(),
+  yearSl: z.number().int().positive({ message: "Financial year is required" }),
+  holidayDate: ymdSchema,
+  purpose: z
+    .string()
+    .trim()
+    .min(1, { message: "Purpose is required" })
+    .max(100, { message: "Purpose must be at most 100 characters" }),
+  holiType: z.number().int().positive({ message: "Select a valid holiday type" }).optional(),
+});
 
 export type HolidaySaveInputParsed = z.infer<typeof holidaySaveInputSchema>;

@@ -8,6 +8,7 @@ import { ThemeProvider } from "@/features/theme/ThemeProvider";
 import { THEME_BOOT_SCRIPT, THEME_COOKIE, isThemeMode } from "@/features/theme/theme";
 import { MENU_BOOT_SCRIPT } from "@/features/navigation/utils/menu-boot-script";
 import { FormErrorFocus } from "@/components/shared/FormErrorFocus";
+import { NumberInputWheelGuard } from "@/components/shared/NumberInputWheelGuard";
 import { ServiceWorkerRegister } from "@/components/shared/ServiceWorkerRegister";
 import "./globals.css";
 
@@ -64,6 +65,7 @@ export default async function RootLayout({ children }: RootLayoutProps) {
     >
       <body className="min-h-full bg-background font-sans text-foreground">
         <FormErrorFocus />
+        <NumberInputWheelGuard />
         <ServiceWorkerRegister />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         <Script
