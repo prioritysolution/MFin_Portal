@@ -2351,7 +2351,7 @@
       "statusActive": "Active",
       "statusInactive": "Inactive",
       "confirmItemType": "Interest Slab",
-      "overlapWarning": "An active slab for this scheme already covers this amount range on the same effective date.",
+      "overlapWarning": "Overlaps existing active slab {range} ({roi}%, effective {date}). Adjust the amount range, deactivate that slab first, or uncheck Active to save as inactive.",
       "filters": {
         "scheme": "Loan Scheme",
         "schemeAll": "All schemes",
@@ -2383,7 +2383,8 @@
         "roi": "RoI must be between 0 and 100, with at most 2 decimals.",
         "maxDuration": "Max duration must be a whole number from 1 to 32767.",
         "amtPer1000": "Amount per 1000 must be from 0 to 999999.99, with at most 2 decimals.",
-        "effectFrom": "Effective from must be a valid date."
+        "effectFrom": "Effective from must be a valid date.",
+        "schemeInactive": "Only active loan schemes can accept new slabs."
       },
       "slabChargesGroupHint": "Open a loan scheme to see its slabs and manage charges.",
       "slabChargesExpand": "Show charges",
@@ -2393,7 +2394,11 @@
       "slabChargesChargeCol": "Charge",
       "slabChargesPricingCol": "Pricing",
       "slabChargesSchemeSummary": "{slabs, plural, one {# slab} other {# slabs}} · {charges, plural, one {# charge} other {# charges}}",
-      "slabChargesSlabCount": "{slabs, plural, one {# slab} other {# slabs}}"
+      "slabChargesSlabCount": "{slabs, plural, one {# slab} other {# slabs}}",
+      "overlapFieldError": "Overlaps active slab {range} ({roi}%).",
+      "overlapTitle": "Active Slab Conflict Detected",
+      "overlapMultipleWarning": "Overlaps {count} active slabs: {slabs}. Adjust the amount range, deactivate conflicting slabs first, or uncheck Active to save as inactive.",
+      "activeSlabsLabel": "Existing active slabs:"
     },
     "loanEligibility": {
       "title": "Loan Eligibility Setup",

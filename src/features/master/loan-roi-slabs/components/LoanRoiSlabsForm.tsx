@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { AlertTriangle, Save } from "lucide-react";
+import { Alert } from "@/components/ui/Alert";
 import { Modal } from "@/components/ui/Modal";
-import { PageToast } from "@/components/ui/PageToast";
 import { Button } from "@/components/ui/Button";
 import {
   CheckboxField,
@@ -12,6 +12,7 @@ import {
   SelectField,
   TextField,
 } from "@/components/ui/Form";
+import { formatDateDMY } from "@/lib/date-format";
 import { loanSchemeSlabSaveInputSchema } from "../schemas/loan-roi-slabs.schema";
 import { fetchLoanSchemeSlabs } from "../services/loan-roi-slabs-client";
 import type {
@@ -19,6 +20,10 @@ import type {
   LoanSchemeSlab,
   LoanSchemeSlabSaveInput,
 } from "../types/loan-roi-slabs.types";
+
+const MAX_AMOUNT = 9_999_999_999;
+const MAX_DURATION = 32767;
+const MAX_AMT_PER_1000 = 999_999.99;
 
 type LoanRoiSlabsFormProps = {
   mode: "create" | "edit";
@@ -70,11 +75,25 @@ function createFormState(
   };
 }
 
-function readNumber(value: string): number | undefined {
+function parseIntegerInput(value: string): number | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
+  if (!/^\d+$/.test(trimmed)) return Number.NaN;
   const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : undefined;
+  return Number.isSafeInteger(parsed) ? parsed : Number.NaN;
+}
+
+function parseDecimalInput(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) return Number.NaN;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
+function hasMaxTwoDecimals(value: number): boolean {
+  const scaled = value * 100;
+  return Math.abs(scaled - Math.round(scaled)) < 1e-6;
 }
 
 function rangesOverlap(
@@ -149,9 +168,11 @@ function LoanRoiSlabsFormBody({
 }) {
   const t = useTranslations("master.loanRoiSlabs");
   const tUi = useTranslations("ui");
+  const locale = useLocale();
   const [form, setForm] = useState<FormState>(() =>
     createFormState(slab, defaultDate),
   );
+  const [minAmountTouched, setMinAmountTouched] = useState(mode === "edit");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [peerState, setPeerState] = useState<{
     schemeId: string;
@@ -165,16 +186,25 @@ function LoanRoiSlabsFormBody({
     const schemeId = form.schemeId;
     async function loadPeers() {
       try {
-        const result = await fetchLoanSchemeSlabs({
-          schemeId: Number(schemeId),
-          perPage: 200,
-          isActive: 1,
-        });
-        if (cancelled) return;
+        const collected: LoanSchemeSlab[] = [];
+        let page = 1;
+        let hasMore = false;
+        do {
+          const result = await fetchLoanSchemeSlabs({
+            schemeId: Number(schemeId),
+            page,
+            perPage: 200,
+            isActive: 1,
+          });
+          if (cancelled) return;
+          collected.push(...result.items);
+          hasMore = result.meta?.hasMore === true && result.items.length > 0;
+          page += 1;
+        } while (hasMore && page <= 20);
         setPeerState({
           schemeId,
-          items: result.items,
-          complete: result.meta?.hasMore !== true,
+          items: collected,
+          complete: !hasMore,
         });
       } catch {
         if (!cancelled) {
@@ -187,6 +217,47 @@ function LoanRoiSlabsFormBody({
       cancelled = true;
     };
   }, [form.schemeId]);
+
+  const otherActivePeers = useMemo(() => {
+    if (peerState.schemeId !== form.schemeId) return [];
+    return peerState.items
+      .filter((peer) => !slab || peer.id !== slab.id)
+      .slice()
+      .sort((a, b) => a.minAmount - b.minAmount || a.maxAmount - b.maxAmount);
+  }, [form.schemeId, peerState.items, peerState.schemeId, slab]);
+
+  useEffect(() => {
+    if (
+      mode !== "create" ||
+      minAmountTouched ||
+      !form.schemeId ||
+      peerState.schemeId !== form.schemeId ||
+      !peerState.complete
+    ) {
+      return;
+    }
+    const maxExisting = peerState.items.reduce(
+      (highest, peer) => Math.max(highest, peer.maxAmount),
+      -1,
+    );
+    const suggested =
+      maxExisting >= 0
+        ? maxExisting < MAX_AMOUNT
+          ? String(maxExisting + 1)
+          : ""
+        : "0";
+    if (!suggested) return;
+    setForm((current) =>
+      current.minAmount === suggested ? current : { ...current, minAmount: suggested },
+    );
+  }, [
+    form.schemeId,
+    minAmountTouched,
+    mode,
+    peerState.complete,
+    peerState.items,
+    peerState.schemeId,
+  ]);
 
   const selectedScheme = schemes.find(
     (scheme) => scheme.id === Number(form.schemeId),
@@ -216,47 +287,140 @@ function LoanRoiSlabsFormBody({
     return options;
   }, [form.schemeId, schemes, slab]);
 
-  const overlap = useMemo(() => {
+  const wholeFormat = useMemo(
+    () => new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }),
+    [locale],
+  );
+  const roiFormat = useMemo(
+    () => new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    [locale],
+  );
+
+  const overlappingPeers = useMemo(() => {
     if (!form.isActive || peerState.schemeId !== form.schemeId || !peerState.complete) {
-      return null;
+      return [];
     }
-    const minAmount = readNumber(form.minAmount);
-    const maxAmount = readNumber(form.maxAmount);
-    if (minAmount == null || maxAmount == null || !form.effectFrom) return null;
-    return (
-      peerState.items.find((peer) => {
-        if (slab && peer.id === slab.id) return false;
-        if (peer.effectFrom.slice(0, 10) !== form.effectFrom) return false;
-        return rangesOverlap(minAmount, maxAmount, peer.minAmount, peer.maxAmount);
-      }) ?? null
+    const minAmount = parseIntegerInput(form.minAmount);
+    const maxAmount = parseIntegerInput(form.maxAmount);
+    if (
+      minAmount == null ||
+      maxAmount == null ||
+      !Number.isFinite(minAmount) ||
+      !Number.isFinite(maxAmount) ||
+      maxAmount < minAmount
+    ) {
+      return [];
+    }
+    return otherActivePeers.filter((peer) =>
+      rangesOverlap(minAmount, maxAmount, peer.minAmount, peer.maxAmount),
     );
   }, [
-    form.effectFrom,
     form.isActive,
     form.maxAmount,
     form.minAmount,
     form.schemeId,
-    peerState,
-    slab,
+    otherActivePeers,
+    peerState.complete,
+    peerState.schemeId,
   ]);
 
+  const overlap = overlappingPeers[0] ?? null;
+
+  const overlappingIds = useMemo(
+    () => new Set(overlappingPeers.map((peer) => peer.id)),
+    [overlappingPeers],
+  );
+
+  const overlapTitleText = t.has("overlapTitle")
+    ? t("overlapTitle")
+    : "Active Slab Conflict Detected";
+
+  const overlapBannerText = useMemo(() => {
+    if (!overlap) return "";
+    if (overlappingPeers.length > 1) {
+      const slabs = overlappingPeers
+        .map(
+          (peer) =>
+            `${wholeFormat.format(peer.minAmount)} – ${wholeFormat.format(peer.maxAmount)} (${roiFormat.format(peer.roi)}%, ${formatDateDMY(peer.effectFrom)})`,
+        )
+        .join(", ");
+      if (t.has("overlapMultipleWarning")) {
+        return t("overlapMultipleWarning", {
+          count: overlappingPeers.length,
+          slabs,
+        });
+      }
+      return `Overlaps ${overlappingPeers.length} active slabs: ${slabs}. Adjust the amount range, deactivate conflicting slabs first, or uncheck Active to save as inactive.`;
+    }
+    const range = `${wholeFormat.format(overlap.minAmount)} – ${wholeFormat.format(overlap.maxAmount)}`;
+    const roi = roiFormat.format(overlap.roi);
+    const date = formatDateDMY(overlap.effectFrom);
+    if (
+      t.has("overlapWarning") &&
+      String(t.raw("overlapWarning")).includes("{range}")
+    ) {
+      return t("overlapWarning", { range, roi, date });
+    }
+    return `Overlaps existing active slab ${range} (${roi}%, effective ${date}). Adjust the amount range, deactivate that slab first, or uncheck Active to save as inactive.`;
+  }, [overlap, overlappingPeers, roiFormat, t, wholeFormat]);
+
+  const overlapFieldText = useMemo(() => {
+    if (!overlap) return "";
+    const range = `${wholeFormat.format(overlap.minAmount)} – ${wholeFormat.format(overlap.maxAmount)}`;
+    const roi = roiFormat.format(overlap.roi);
+    if (t.has("overlapFieldError")) {
+      return t("overlapFieldError", { range, roi });
+    }
+    return `Overlaps active slab ${range} (${roi}%).`;
+  }, [overlap, roiFormat, t, wholeFormat]);
+
+  const activeSlabsLabelText = t.has("activeSlabsLabel")
+    ? t("activeSlabsLabel")
+    : "Existing active slabs:";
+
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
+    if (key === "minAmount") setMinAmountTouched(true);
+    if (key === "schemeId" && mode === "create") setMinAmountTouched(false);
     setForm((current) => ({ ...current, [key]: value }));
+    setFieldErrors((current) => {
+      if (
+        !current[key] &&
+        !(key === "minAmount" && current.maxAmount) &&
+        !(key === "maxAmount" && current.minAmount)
+      ) {
+        return current;
+      }
+      const next = { ...current, [key]: "" };
+      if (key === "minAmount") next.maxAmount = "";
+      if (key === "maxAmount") next.minAmount = "";
+      return next;
+    });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFieldErrors({});
 
+    if (mode === "create" && selectedScheme && !selectedScheme.isActive) {
+      setFieldErrors({
+        schemeId: t.has("errors.schemeInactive")
+          ? t("errors.schemeInactive")
+          : "Only active loan schemes can accept new slabs.",
+      });
+      return;
+    }
+
     const parsed = loanSchemeSlabSaveInputSchema.safeParse({
       ...(mode === "edit" && slab ? { id: slab.id } : {}),
-      schemeId: readNumber(form.schemeId),
-      minAmount: readNumber(form.minAmount),
-      maxAmount: readNumber(form.maxAmount),
-      roi: readNumber(form.roi),
-      maxDuration: readNumber(form.maxDuration),
+      schemeId: parseIntegerInput(form.schemeId),
+      minAmount: parseIntegerInput(form.minAmount),
+      maxAmount: parseIntegerInput(form.maxAmount),
+      roi: parseDecimalInput(form.roi),
+      maxDuration: parseIntegerInput(form.maxDuration),
       amtPer1000:
-        form.amtPer1000.trim() === "" ? null : readNumber(form.amtPer1000),
+        form.amtPer1000.trim() === ""
+          ? null
+          : parseDecimalInput(form.amtPer1000),
       effectFrom: form.effectFrom,
       isActive: form.isActive,
     });
@@ -278,7 +442,7 @@ function LoanRoiSlabsFormBody({
     }
 
     if (overlap) {
-      setFieldErrors({ maxAmount: t("overlapWarning") });
+      setFieldErrors({ maxAmount: overlapFieldText });
       return;
     }
 
@@ -286,17 +450,48 @@ function LoanRoiSlabsFormBody({
   }
 
   return (
-    <form autoComplete="off"
+    <form
+      autoComplete="off"
       id="loan-roi-slab-form"
       className="space-y-4"
       onSubmit={(event) => void handleSubmit(event)}
     >
-      <PageToast message={errorMessage ?? null} tone="error" />
+      {errorMessage ? <Alert tone="error">{errorMessage}</Alert> : null}
 
       {overlap ? (
-        <div className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>{t("overlapWarning")}</p>
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-xl border border-amber-300/80 bg-amber-50/90 p-3.5 text-xs text-amber-900 shadow-xs"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div className="space-y-1">
+            <p className="font-semibold text-amber-950">{overlapTitleText}</p>
+            <p className="leading-relaxed">{overlapBannerText}</p>
+          </div>
+        </div>
+      ) : null}
+
+      {otherActivePeers.length > 0 ? (
+        <div className="space-y-1.5 rounded-lg border border-border bg-surface-muted/60 px-3 py-2 text-xs text-muted">
+          <p className="font-semibold text-foreground">{activeSlabsLabelText}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {otherActivePeers.map((peer) => {
+              const isConflicting = overlappingIds.has(peer.id);
+              return (
+                <span
+                  key={peer.id}
+                  className={
+                    isConflicting
+                      ? "rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 font-medium text-amber-900"
+                      : "rounded-md border border-border bg-surface px-2 py-0.5 text-foreground"
+                  }
+                >
+                  {wholeFormat.format(peer.minAmount)} – {wholeFormat.format(peer.maxAmount)} (
+                  {roiFormat.format(peer.roi)}% · {formatDateDMY(peer.effectFrom)})
+                </span>
+              );
+            })}
+          </div>
         </div>
       ) : null}
 
@@ -324,7 +519,16 @@ function LoanRoiSlabsFormBody({
           value={form.minAmount}
           required
           inputMode="numeric"
+          maxLength={10}
           error={fieldErrors.minAmount || undefined}
+          validate={(value, final) => {
+            if (!value.trim()) return final ? t("errors.minAmount") : undefined;
+            const parsed = parseIntegerInput(value);
+            if (parsed == null || !Number.isFinite(parsed) || parsed < 0 || parsed > MAX_AMOUNT) {
+              return t("errors.minAmount");
+            }
+            return undefined;
+          }}
           onChange={(value) => updateField("minAmount", value)}
         />
         <TextField
@@ -332,7 +536,20 @@ function LoanRoiSlabsFormBody({
           value={form.maxAmount}
           required
           inputMode="numeric"
-          error={fieldErrors.maxAmount || undefined}
+          maxLength={10}
+          error={fieldErrors.maxAmount || (overlap ? overlapFieldText : undefined)}
+          validate={(value, final) => {
+            if (!value.trim()) return final ? t("errors.maxAmount") : undefined;
+            const parsed = parseIntegerInput(value);
+            if (parsed == null || !Number.isFinite(parsed) || parsed < 1 || parsed > MAX_AMOUNT) {
+              return t("errors.maxAmount");
+            }
+            const min = parseIntegerInput(form.minAmount);
+            if (final && min != null && Number.isFinite(min) && parsed < min) {
+              return t("errors.maxAmount");
+            }
+            return undefined;
+          }}
           onChange={(value) => updateField("maxAmount", value)}
         />
         <TextField
@@ -340,7 +557,23 @@ function LoanRoiSlabsFormBody({
           value={form.roi}
           required
           inputMode="decimal"
+          maxLength={6}
           error={fieldErrors.roi || undefined}
+          validate={(value, final) => {
+            if (!value.trim()) return final ? t("errors.roi") : undefined;
+            if (!final && /^\d+\.$/.test(value.trim())) return undefined;
+            const parsed = parseDecimalInput(value);
+            if (
+              parsed == null ||
+              !Number.isFinite(parsed) ||
+              parsed < 0 ||
+              parsed > 100 ||
+              !hasMaxTwoDecimals(parsed)
+            ) {
+              return t("errors.roi");
+            }
+            return undefined;
+          }}
           onChange={(value) => updateField("roi", value)}
         />
         <TextField
@@ -348,16 +581,41 @@ function LoanRoiSlabsFormBody({
           value={form.maxDuration}
           required
           inputMode="numeric"
+          maxLength={5}
           hint={t("fields.maxDurationHint", { unit: durationUnit })}
           error={fieldErrors.maxDuration || undefined}
+          validate={(value, final) => {
+            if (!value.trim()) return final ? t("errors.maxDuration") : undefined;
+            const parsed = parseIntegerInput(value);
+            if (parsed == null || !Number.isFinite(parsed) || parsed < 1 || parsed > MAX_DURATION) {
+              return t("errors.maxDuration");
+            }
+            return undefined;
+          }}
           onChange={(value) => updateField("maxDuration", value)}
         />
         <TextField
           label={t("fields.amtPer1000")}
           value={form.amtPer1000}
           inputMode="decimal"
+          maxLength={9}
           hint={t("fields.amtPer1000Hint")}
           error={fieldErrors.amtPer1000 || undefined}
+          validate={(value, final) => {
+            if (!value.trim()) return undefined;
+            if (!final && /^\d+\.$/.test(value.trim())) return undefined;
+            const parsed = parseDecimalInput(value);
+            if (
+              parsed == null ||
+              !Number.isFinite(parsed) ||
+              parsed < 0 ||
+              parsed > MAX_AMT_PER_1000 ||
+              !hasMaxTwoDecimals(parsed)
+            ) {
+              return t("errors.amtPer1000");
+            }
+            return undefined;
+          }}
           onChange={(value) => updateField("amtPer1000", value)}
         />
         <div className="flex items-end pb-2">

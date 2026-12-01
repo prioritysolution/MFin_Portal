@@ -2351,7 +2351,7 @@
       "statusActive": "सक्रिय",
       "statusInactive": "निष्क्रिय",
       "confirmItemType": "ब्याज स्लैब",
-      "overlapWarning": "इस योजना का एक सक्रिय स्लैब उसी प्रभावी तिथि पर इस राशि सीमा को पहले से कवर करता है।",
+      "overlapWarning": "मौजूदा सक्रिय स्लैब {range} ({roi}%, प्रभावी {date}) के साथ राशि सीमा ओवरलैप हो रही है। राशि सीमा बदलें, पहले उस स्लैब को निष्क्रिय करें, या इसे निष्क्रिय के रूप में सहेजें।",
       "filters": {
         "scheme": "ऋण योजना",
         "schemeAll": "सभी योजनाएँ",
@@ -2383,7 +2383,8 @@
         "roi": "ब्याज दर 0 से 100 के बीच होनी चाहिए, अधिकतम 2 दशमलव।",
         "maxDuration": "अधिकतम अवधि 1 से 32767 की पूर्ण संख्या होनी चाहिए।",
         "amtPer1000": "प्रति 1000 राशि 0 से 999999.99 होनी चाहिए, अधिकतम 2 दशमलव।",
-        "effectFrom": "प्रभावी तिथि मान्य होनी चाहिए।"
+        "effectFrom": "प्रभावी तिथि मान्य होनी चाहिए।",
+        "schemeInactive": "नया स्लैब केवल सक्रिय ऋण योजनाओं में जोड़ा जा सकता है।"
       },
       "slabChargesGroupHint": "स्लैब देखने और शुल्क प्रबंधित करने के लिए एक ऋण योजना खोलें।",
       "slabChargesExpand": "शुल्क दिखाएँ",
@@ -2393,7 +2394,11 @@
       "slabChargesChargeCol": "शुल्क",
       "slabChargesPricingCol": "दर नीति",
       "slabChargesSchemeSummary": "{slabs, plural, one {# स्लैब} other {# स्लैब}} · {charges, plural, one {# शुल्क} other {# शुल्क}}",
-      "slabChargesSlabCount": "{slabs, plural, one {# स्लैब} other {# स्लैब}}"
+      "slabChargesSlabCount": "{slabs, plural, one {# स्लैब} other {# स्लैब}}",
+      "overlapFieldError": "सक्रिय स्लैब {range} ({roi}%) के साथ ओवरलैप हो रहा है।",
+      "overlapTitle": "सक्रिय स्लैब टकराव का पता चला",
+      "overlapMultipleWarning": "{count} सक्रिय स्लैब के साथ ओवरलैप हो रहा है: {slabs}। राशि सीमा बदलें, पहले संबंधित स्लैब निष्क्रिय करें, या इसे निष्क्रिय के रूप में सहेजें।",
+      "activeSlabsLabel": "मौजूदा सक्रिय स्लैब:"
     },
     "loanEligibility": {
       "title": "ऋण पात्रता सेटअप",

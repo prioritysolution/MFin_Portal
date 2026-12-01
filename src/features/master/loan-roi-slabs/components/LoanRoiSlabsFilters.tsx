@@ -59,9 +59,12 @@ export function LoanRoiSlabsFilters({
           value={values.amount}
           inputMode="decimal"
           placeholder={t("filters.amountPlaceholder")}
-          onChange={(event) =>
-            onChange({ ...values, amount: event.target.value })
-          }
+          onChange={(event) => {
+            const sanitized = event.target.value
+              .replace(/[^\d.]/g, "")
+              .replace(/(\..*)\./g, "$1");
+            onChange({ ...values, amount: sanitized });
+          }}
         />
       </label>
 

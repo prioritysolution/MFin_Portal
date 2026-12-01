@@ -1,3 +1,4 @@
+import { apiDateToIso } from "@/lib/date-format";
 import type {
   LoanSchemeSlab,
   LoanSchemeSlabSaveInput,
@@ -23,7 +24,9 @@ function asFlag(value: unknown): boolean {
 
 function asDate(value: unknown): string {
   const text = asText(value);
-  return text.length >= 10 ? text.slice(0, 10) : text;
+  if (!text) return "";
+  const iso = apiDateToIso(text) ?? text;
+  return iso.length >= 10 ? iso.slice(0, 10) : iso;
 }
 
 export function parseLoanSchemeSlabRow(raw: unknown): LoanSchemeSlab | null {
