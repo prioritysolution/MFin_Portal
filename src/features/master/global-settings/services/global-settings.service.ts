@@ -5,22 +5,22 @@ import { endpoints } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
 import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
 import {
-  mapGlobalSettings,
-  mapGlobalSettingsUpdateToDto,
+  mapGlobalSettingDto,
+  mapGlobalSettingUpdateToDto,
 } from "@/features/master/global-settings/mappers/global-settings.mapper";
 import {
-  globalSettingsDtoSchema,
-  globalSettingsUpdateInputSchema,
+  globalSettingDtoSchema,
+  globalSettingLanguageDtoSchema,
+  globalSettingUpdateInputSchema,
 } from "@/features/master/global-settings/schemas/global-settings.schema";
 import type {
-  GlobalSettingsDto,
-  GlobalSettingsView,
+  GlobalSetting,
+  GlobalSettingDto,
+  GlobalSettingLanguage,
+  GlobalSettingLanguageDto,
 } from "@/features/master/global-settings/types/global-settings.types";
-import {
-  getSecurityPolicy,
-  updateSecurityPolicy,
-} from "@/features/security/login-settings/services/login-settings.service";
-import type { LoginSecurityDraft } from "@/features/security/login-settings/types/login-settings.types";
+
+type Raw = Record<string, unknown>;
 
 async function requireAccessToken(): Promise<string> {
   const token = await getAccessToken();
@@ -45,87 +45,101 @@ async function withUnauthorizedClear<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-function parseDto(data: unknown) {
-  if (data == null) return null;
-  const parsed = globalSettingsDtoSchema.safeParse(data);
-  if (!parsed.success) {
-    throw new ApiError({
-      message: "Global settings response shape was unexpected",
-      status: 500,
-      code: "UNEXPECTED",
-      details: parsed.error.flatten(),
-    });
-  }
-  return parsed.data;
+function normalizeRow(row: unknown): unknown {
+  if (!row || typeof row !== "object") return row;
+  const raw = row as Raw;
+  return {
+    id: raw.id ?? raw.Id,
+    purpose: raw.purpose ?? raw.Purpose,
+    value: raw.value ?? raw.Value ?? 0,
+  };
 }
 
-/** Laravel: GET /api/GlobalSettingsGet + GET /api/SecurityPolicyGet */
-export async function getGlobalSettings(): Promise<GlobalSettingsView> {
+function parseRow(row: unknown): GlobalSetting | null {
+  const parsed = globalSettingDtoSchema.safeParse(normalizeRow(row));
+  if (!parsed.success) return null;
+  return mapGlobalSettingDto(parsed.data);
+}
+
+/** Laravel: GET /api/GlobalSettingsList */
+export async function listGlobalSettings(): Promise<GlobalSetting[]> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
-    const [data, policy] = await Promise.all([
-      api.get<GlobalSettingsDto | null>(endpoints.globalSettings.get, {
+    const data = await api.get<GlobalSettingDto[]>(
+      endpoints.globalSettings.list,
+      {
         accessToken: token,
         expectEnvelope: true,
-      }),
-      getSecurityPolicy(),
-    ]);
-    const dto = parseDto(data);
-    return {
-      ...mapGlobalSettings(dto, policy),
-      configured: dto != null,
-      updatedByName: dto?.updated_by_name ?? null,
-      updatedAt: dto?.updated_at ?? null,
-    };
+      },
+    );
+
+    const rows = Array.isArray(data) ? data : [];
+    return rows
+      .flatMap((row) => {
+        const item = parseRow(row);
+        return item ? [item] : [];
+      })
+      .sort((a, b) => a.id - b.id);
   });
 }
 
-/** Laravel: POST /api/GlobalSettingsUpdate, then POST /api/SecurityPolicyUpdate for the two security fields. */
-export async function updateGlobalSettings(input: unknown): Promise<GlobalSettingsView> {
-  const validated = globalSettingsUpdateInputSchema.safeParse(input);
+/** Laravel: GET /api/GlobalSettingsLanguages */
+export async function listGlobalSettingLanguages(): Promise<
+  GlobalSettingLanguage[]
+> {
+  return withUnauthorizedClear(async () => {
+    const token = await requireAccessToken();
+    const data = await api.get<GlobalSettingLanguageDto[]>(
+      endpoints.globalSettings.languages,
+      {
+        accessToken: token,
+        expectEnvelope: true,
+      },
+    );
+
+    const rows = Array.isArray(data) ? data : [];
+    return rows.flatMap((row) => {
+      if (!row || typeof row !== "object") return [];
+      const raw = row as Raw;
+      const parsed = globalSettingLanguageDtoSchema.safeParse({
+        value: raw.value ?? raw.Value,
+        code: raw.code ?? raw.Code,
+        name: raw.name ?? raw.Name,
+      });
+      return parsed.success ? [parsed.data] : [];
+    });
+  });
+}
+
+/** Laravel: POST /api/GlobalSettingsUpdate */
+export async function updateGlobalSetting(input: unknown): Promise<GlobalSetting> {
+  const validated = globalSettingUpdateInputSchema.safeParse(input);
   if (!validated.success) {
     throw new ApiError({
-      message: "Validation failed",
+      message: validated.error.issues[0]?.message || "Validation failed",
       status: 422,
       code: "VALIDATION",
       details: validated.error.flatten(),
     });
   }
-  const settings = validated.data;
 
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
-    const data = await api.post<GlobalSettingsDto>(
+    const data = await api.post<GlobalSettingDto>(
       endpoints.globalSettings.update,
-      mapGlobalSettingsUpdateToDto(settings),
+      mapGlobalSettingUpdateToDto(validated.data),
       { accessToken: token, expectEnvelope: true },
     );
 
-    const current = await getSecurityPolicy();
-    const expiryOn = settings.passwordExpiryDays > 0;
-    const securityChanged =
-      current.maxAttempts !== settings.loginAttemptLimit ||
-      current.expirationEnabled !== expiryOn ||
-      (expiryOn && current.expirationDays !== settings.passwordExpiryDays);
-
-    let policy = current;
-    if (securityChanged) {
-      const { id: _id, ...draft } = current;
-      const next: LoginSecurityDraft = {
-        ...draft,
-        maxAttempts: settings.loginAttemptLimit,
-        expirationEnabled: expiryOn,
-        expirationDays: expiryOn ? settings.passwordExpiryDays : current.expirationDays,
-      };
-      policy = await updateSecurityPolicy(next);
+    const parsed = parseRow(data);
+    if (!parsed) {
+      throw new ApiError({
+        message: "Global setting response shape was unexpected",
+        status: 500,
+        code: "UNEXPECTED",
+      });
     }
 
-    const dto = parseDto(data);
-    return {
-      ...mapGlobalSettings(dto, policy),
-      configured: true,
-      updatedByName: dto?.updated_by_name ?? null,
-      updatedAt: dto?.updated_at ?? null,
-    };
+    return parsed;
   });
 }

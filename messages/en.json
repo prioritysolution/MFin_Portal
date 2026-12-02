@@ -683,69 +683,50 @@
     },
     "globalSettings": {
       "title": "Global Settings",
-      "description": "Institution-wide language, security, transaction, period-closing and KYC rules",
+      "description": "Configure institution-wide numeric thresholds and operational rules",
+      "summary": "{count} settings",
+      "readOnly": "Only head office users can modify global settings.",
       "loading": "Loading global settings…",
+      "loadError": "Unable to load global settings",
       "loadErrorTitle": "Unable to load global settings",
-      "notConfiguredHint": "Global settings have not been saved yet. Defaults are shown; review them and save to create the configuration.",
-      "save": "Save Global Settings",
+      "emptyTitle": "No global settings found",
+      "emptyMessage": "No global settings rows are available.",
+      "noMatchTitle": "No matching settings",
+      "noMatchMessage": "Try a different search term.",
+      "unsaved": "Unsaved",
+      "valueLabel": "Value",
+      "languageLabel": "Language",
+      "languageLoadError": "Unable to load supported languages.",
+      "save": "Save",
+      "saveAll": "Save All ({count})",
+      "saveAllSuccess": "{count} settings updated successfully.",
       "saving": "Saving…",
-      "saveSuccess": "Global settings saved successfully.",
-      "validationFailed": "Please check the form and correct the highlighted fields.",
-      "lastUpdated": "Last updated by {name} on {date}",
-      "sections": {
-        "general": {
-          "title": "General & Security",
-          "hint": "Default language and login security for all users."
-        },
-        "transactions": {
-          "title": "Transaction Controls",
-          "hint": "Whether users may post transactions with a past date, and how far back."
-        },
-        "closing": {
-          "title": "Period Closing",
-          "hint": "Closing processes that must be completed before the next period opens."
-        },
-        "kyc": {
-          "title": "Customer KYC & Onboarding",
-          "hint": "Documents and data required when registering a customer."
-        }
-      },
-      "fields": {
-        "defaultLanguage": "Default Language",
-        "passwordExpiryDays": "Password Expiry Days",
-        "loginAttemptLimit": "Login Attempt Limit",
-        "allowBackdatedTxn": "Allow Backdated Transactions",
-        "maxBackdateDays": "Maximum Backdate Days",
-        "dayEndRequired": "Day-End Required",
-        "monthEndRequired": "Month-End Required",
-        "yearEndRequired": "Year-End Closing Required",
-        "panRequired": "PAN Required",
-        "aadhaarRequired": "Aadhaar Required",
-        "voterIdRequired": "Voter ID Required",
-        "geoTaggingRequired": "Customer Geo-Tagging Required"
+      "saveError": "Unable to update the setting. Please try again.",
+      "saveSuccessRow": "{purpose} updated successfully.",
+      "filters": {
+        "search": "Search",
+        "searchPlaceholder": "Search by setting name or ID"
       },
       "hints": {
-        "passwordExpiryDays": "0 = passwords never expire. Shared with Login Settings.",
-        "loginAttemptLimit": "Failed attempts before the account is locked (1–20). Shared with Login Settings.",
-        "maxBackdateDays": "How many days in the past a transaction may be dated (1–365)."
+        "defaultLanguage": "Used as the default language for MenuTree when no language is specified.",
+        "groupLimit": "0 = no maximum limit. Allowed range: 0–{max}.",
+        "shareFaceValue": "Must be greater than 0.",
+        "shareHoldingLimit": "0 = no maximum shares per holder.",
+        "securityPolicyNote": "Login attempts and password expiry are currently enforced under Login & Security Policy (/security/login-settings); updating this value does not change that policy."
       },
-      "options": {
-        "language": {
-          "en": "English",
-          "bn": "বাংলা",
-          "hi": "हिन्दी",
-          "or": "ଓଡ଼ିଆ"
-        }
+      "errors": {
+        "invalidLanguage": "Select a supported language.",
+        "invalidInt": "Enter a whole number from 0 to {max}.",
+        "groupMax127": "Group member limit must be at most {max}.",
+        "groupMinExceedsMax": "Minimum members cannot exceed maximum members.",
+        "shareFacePositive": "Share face value must be greater than 0.",
+        "shareMaxBelowMin": "Maximum shares cannot be below minimum shares.",
+        "fixBeforeSave": "Correct highlighted fields before saving."
       },
-      "rangeError": "Enter a value between {min} and {max}.",
-      "flagHints": {
-        "dayEndRequired": "Block next-day postings until day-end is run.",
-        "monthEndRequired": "Block next-month postings until month-end is run.",
-        "yearEndRequired": "Block new-year postings until year-end closing is done.",
-        "panRequired": "PAN is mandatory during member registration.",
-        "aadhaarRequired": "Aadhaar is mandatory during member registration.",
-        "voterIdRequired": "Voter ID is mandatory during member registration.",
-        "geoTaggingRequired": "Capture location when onboarding a customer."
+      "columns": {
+        "id": "ID",
+        "setting": "Setting",
+        "value": "Value"
       }
     },
     "smsSettings": {
@@ -2532,6 +2513,99 @@
         "deactivatedCount": "{count, plural, one {# setting deactivated} other {# settings deactivated}}",
         "alreadyActive": "All selected settings are already active",
         "alreadyInactive": "All selected settings are already inactive"
+      },
+      "columns": {
+        "setting": "Setting",
+        "code": "Code",
+        "enabled": "Enabled"
+      },
+      "saveAllSuccess": "{count, plural, one {# setting updated successfully.} other {# settings updated successfully.}}"
+    },
+    "orgSettings": {
+      "title": "Organization Settings",
+      "description": "Manage global parameters, feature toggles, and default GL ledger mappings",
+      "tabs": {
+        "global": "Global Settings",
+        "globalDescription": "Core numeric thresholds & rules",
+        "general": "General Settings",
+        "generalDescription": "Module & operational toggles",
+        "defaultGl": "Default GL Settings",
+        "defaultGlDescription": "Default accounting ledger mappings"
+      },
+      "actions": {
+        "saveChanges": "Save Changes",
+        "saving": "Saving…",
+        "discard": "Discard",
+        "noChanges": "No unsaved changes",
+        "unsavedCount": "{count, plural, one {# unsaved change} other {# unsaved changes}}"
+      },
+      "unsavedDialog": {
+        "title": "Discard unsaved changes?",
+        "description": "You have unsaved changes in {tab}. Discard them and switch tabs?",
+        "confirm": "Discard & Switch",
+        "cancel": "Stay"
+      }
+    },
+    "acctDefault": {
+      "title": "Default GL Settings",
+      "description": "Map default accounting ledgers and toggle setting availability",
+      "summary": "{mapped} of {total} mapped",
+      "readOnly": "Only head office users can update default GL settings.",
+      "loading": "Loading default GL settings…",
+      "loadError": "Unable to load default GL settings",
+      "loadErrorTitle": "Unable to load default GL settings",
+      "emptyTitle": "No default GL settings found",
+      "emptyMessage": "No default accounting settings rows exist yet.",
+      "noMatchTitle": "No matching settings",
+      "noMatchMessage": "Try a different search or filter.",
+      "unsaved": "Unsaved",
+      "ledgerInactiveTag": "Inactive ledger",
+      "ledgerMissingTag": "Missing ledger",
+      "ledgerLoadError": "Unable to load active ledgers for the dropdown.",
+      "toggleLabel": "Turn {purpose} on or off",
+      "save": "Save",
+      "saveAll": "Save All ({count})",
+      "saveAllSuccess": "{count, plural, one {# setting updated successfully.} other {# settings updated successfully.}}",
+      "saving": "Saving…",
+      "saveError": "Unable to update default GL setting. Please try again.",
+      "saveSuccessRow": "{purpose} updated successfully.",
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive",
+        "unset": "Unset"
+      },
+      "filters": {
+        "search": "Search",
+        "searchPlaceholder": "Search by purpose, ledger name, or code",
+        "status": "Filter",
+        "all": "All",
+        "mapped": "Mapped",
+        "unmapped": "Unmapped",
+        "active": "Active",
+        "inactive": "Inactive"
+      },
+      "fields": {
+        "ledger": "Linked Ledger",
+        "ledgerPlaceholder": "Select ledger"
+      },
+      "errors": {
+        "activeRequiresActiveLedger": "Select an active ledger or clear the mapping before enabling.",
+        "fixBeforeSave": "Resolve highlighted ledger conflicts before saving."
+      },
+      "stats": {
+        "total": "Total settings",
+        "mapped": "Mapped",
+        "unmapped": "Not mapped"
+      },
+      "columns": {
+        "purpose": "Ledger purpose",
+        "ledger": "Linked ledger",
+        "mapping": "Mapping",
+        "enabled": "Enabled"
+      },
+      "mapping": {
+        "mapped": "Mapped",
+        "unmapped": "Not mapped"
       }
     }
   },

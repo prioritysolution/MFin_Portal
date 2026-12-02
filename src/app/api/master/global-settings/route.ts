@@ -1,15 +1,25 @@
 import { NextResponse } from "next/server";
 import {
-  getGlobalSettings,
-  updateGlobalSettings,
+  listGlobalSettingLanguages,
+  listGlobalSettings,
+  updateGlobalSetting,
 } from "@/features/master/global-settings/services/global-settings.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { assertHeadOffice, requireSessionUser } from "@/lib/auth/bff-scope";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await requireSessionUser();
-    const settings = await getGlobalSettings();
+    const { searchParams } = new URL(request.url);
+    if (searchParams.get("resource") === "languages") {
+      const languages = await listGlobalSettingLanguages();
+      return NextResponse.json({
+        success: true,
+        message: "Languages retrieved successfully",
+        data: languages,
+      });
+    }
+    const settings = await listGlobalSettings();
     return NextResponse.json({
       success: true,
       message: "Global settings retrieved successfully",
@@ -25,11 +35,11 @@ export async function POST(request: Request) {
     const user = await requireSessionUser();
     assertHeadOffice(user);
     const body: unknown = await request.json();
-    const settings = await updateGlobalSettings(body);
+    const setting = await updateGlobalSetting(body);
     return NextResponse.json({
       success: true,
-      message: "Global settings updated successfully",
-      data: settings,
+      message: "Global setting updated successfully",
+      data: setting,
     });
   } catch (error) {
     return toBffErrorResponse(error);

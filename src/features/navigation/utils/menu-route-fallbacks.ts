@@ -54,6 +54,9 @@ export const LOAN_ROI_SLABS_ROUTE = "/master/loan-roi-slabs";
 /** Canonical Loan Eligibility Setup page. */
 export const LOAN_ELIGIBILITY_ROUTE = "/master/loan-eligibility-setup";
 
+/** Canonical Organization Settings page (Global, General & Default GL Settings). */
+export const ORG_SETTINGS_ROUTE = "/master/org-settings";
+
 /** Stable keys: `${menuId}:${submenuId}` for children; `${menuId}` for parents. */
 const MENU_ROUTE_FALLBACKS: Record<string, string> = {
   // Master Menu → Business Hours (Operational Days)
@@ -90,6 +93,14 @@ export function resolveMenuRoute(options: {
 
   if (isDashboard && (!fromApi || fromApi === "/dashboard" || fromApi === "/home")) {
     return EXECUTIVE_DASHBOARD_ROUTE;
+  }
+
+  if (
+    fromApi === "/master/global-settings" ||
+    fromApi === "/master/general-settings" ||
+    fromApi === "/master/org-settings"
+  ) {
+    return ORG_SETTINGS_ROUTE;
   }
 
   if (fromApi) return fromApi;
@@ -205,6 +216,17 @@ export function resolveMenuRoute(options: {
     name === "loan eligibility parameter"
   ) {
     return LOAN_ELIGIBILITY_ROUTE;
+  }
+  if (
+    name === "global settings" ||
+    name === "general settings" ||
+    name === "org settings" ||
+    name === "organization settings" ||
+    name === "organisation settings" ||
+    name === "default accounting settings" ||
+    name === "default gl settings"
+  ) {
+    return ORG_SETTINGS_ROUTE;
   }
 
   return null;

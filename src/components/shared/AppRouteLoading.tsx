@@ -12,7 +12,6 @@ const FORM_ROUTES = new Set([
   "/master/company-profile",
   "/master/timings",
   "/master/rbi-policies",
-  "/master/global-settings",
 ]);
 
 /** Tab ids in the same order as the section switcher. */
@@ -31,6 +30,7 @@ const TAB_ORDER: Record<string, readonly string[]> = {
     "subledgers",
     "branches",
   ],
+  "/master/org-settings": ["global", "general", "default-gl"],
   "/master/deposit-schemes": ["setup", "charges"],
   "/master/loan-schemes": ["setup", "charges"],
   "/master/charges-setup": ["deposit", "loan"],

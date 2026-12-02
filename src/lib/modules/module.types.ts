@@ -20,8 +20,7 @@ export type ModuleId =
   | "master.center"
   | "master.staff"
   | "master.smsSettings"
-  | "master.globalSettings"
-  | "master.generalSettings"
+  | "master.orgSettings"
   | "master.makerChecker"
   | "master.depositSchemes"
   | "master.depositInterest"
@@ -198,17 +197,10 @@ export const masterModulePages = {
     titleKey: "title",
     descriptionKey: "description",
   }),
-  globalSettings: new ModulePage({
-    id: "master.globalSettings",
-    route: "/master/global-settings",
-    messageNamespace: "master.globalSettings",
-    titleKey: "title",
-    descriptionKey: "description",
-  }),
-  generalSettings: new ModulePage({
-    id: "master.generalSettings",
-    route: "/master/general-settings",
-    messageNamespace: "master.generalSettings",
+  orgSettings: new ModulePage({
+    id: "master.orgSettings",
+    route: "/master/org-settings",
+    messageNamespace: "master.orgSettings",
     titleKey: "title",
     descriptionKey: "description",
   }),

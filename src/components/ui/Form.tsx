@@ -341,6 +341,7 @@ type SelectFieldProps = {
   hint?: string;
   disabled?: boolean;
   searchable?: boolean;
+  clearable?: boolean;
   searchPlaceholder?: string;
   emptyMessage?: string;
 };
@@ -357,6 +358,7 @@ export function SelectField({
   hint,
   disabled,
   searchable,
+  clearable,
   searchPlaceholder,
   emptyMessage,
 }: SelectFieldProps) {
@@ -369,6 +371,7 @@ export function SelectField({
         placeholder={placeholder}
         disabled={disabled}
         searchable={searchable}
+        clearable={clearable}
         searchPlaceholder={searchPlaceholder}
         emptyMessage={emptyMessage}
         aria-label={label}

@@ -29,6 +29,7 @@ export const endpoints = {
     whatsAppSettings: "/api/master/whatsapp-settings",
     globalSettings: "/api/master/global-settings",
     generalSettings: "/api/master/general-settings",
+    acctDefault: "/api/master/acct-default",
     finYear: "/api/master/fin-year",
     holiday: "/api/master/holiday",
     center: "/api/master/center",
@@ -317,9 +318,10 @@ export const endpoints = {
     get: "/api/WhatsAppSettingsGet",
     update: "/api/WhatsAppSettingsUpdate",
   },
-  /** Contract: docs/global-settings-api.md. Not yet in apilist.txt. */
+  /** `mst_settings_global` IDs 1–9. */
   globalSettings: {
-    get: "/api/GlobalSettingsGet",
+    list: "/api/GlobalSettingsList",
+    languages: "/api/GlobalSettingsLanguages",
     update: "/api/GlobalSettingsUpdate",
   },
   /** `mst_settings_general`. Contract: docs/general-settings-api.md. */
@@ -327,6 +329,11 @@ export const endpoints = {
     list: "/api/GeneralSettingsList",
     status: "/api/GeneralSettingsStatus",
     bulkStatus: "/api/GeneralSettingsBulkStatus",
+  },
+  /** `mst_acct_default` default GL ledger mappings. */
+  acctDefault: {
+    list: "/api/AcctDefaultList",
+    update: "/api/AcctDefaultUpdate",
   },
   rbiLendingPolicy: {
     get: "/api/RbiLendingPolicyGet",

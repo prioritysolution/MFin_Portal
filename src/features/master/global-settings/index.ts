@@ -1,12 +1,13 @@
-export { GlobalSettingsForm } from "./components/GlobalSettingsForm";
+export { GlobalSettingsView } from "./components/GlobalSettingsView";
 export {
   fetchGlobalSettings,
+  fetchGlobalSettingLanguages,
+  updateGlobalSetting,
   isGlobalSettingsClientError,
-  saveGlobalSettings,
   type GlobalSettingsClientError,
 } from "./services/global-settings-client";
 export type {
-  GlobalSettings,
-  GlobalSettingsUpdateInput,
-  GlobalSettingsView,
+  GlobalSetting,
+  GlobalSettingLanguage,
+  GlobalSettingUpdateInput,
 } from "./types/global-settings.types";
