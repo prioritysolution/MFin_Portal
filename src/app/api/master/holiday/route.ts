@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  copyHolidayToNextYear,
   listHolidays,
   saveHoliday,
 } from "@/features/master/holiday/services/holiday.service";
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
       page: readOptionalNumber(searchParams.get("page")),
       perPage: readOptionalNumber(searchParams.get("per_page")),
       id: readOptionalNumber(searchParams.get("id")),
-      yearSl: readOptionalNumber(searchParams.get("year_sl")),
+      year: readOptionalNumber(searchParams.get("year")),
       holiType: readOptionalNumber(searchParams.get("holi_type")),
       search,
       fromDate: readOptionalText(searchParams.get("from_date")),
@@ -54,6 +55,23 @@ export async function POST(request: Request) {
     const user = await requireSessionUser();
     assertHeadOffice(user);
     const body: unknown = await request.json();
+
+    if (
+      typeof body === "object" &&
+      body !== null &&
+      "action" in body &&
+      (body as { action?: unknown }).action === "copy-next-year"
+    ) {
+      const holiday = await copyHolidayToNextYear(
+        (body as { id?: unknown }).id,
+      );
+      return NextResponse.json({
+        success: true,
+        message: "Holiday copied to next year successfully",
+        data: holiday,
+      });
+    }
+
     const holiday = await saveHoliday(body);
     const isUpdate =
       typeof body === "object" &&

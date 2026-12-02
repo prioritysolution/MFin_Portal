@@ -6,25 +6,28 @@ export const HOLIDAY_TYPE_OPT_GRP_ID = 1;
 export const HOLIDAY_TYPE_NATIONAL = 1;
 export const HOLIDAY_TYPE_FESTIVAL = 2;
 
+export const HOLIDAY_YEAR_MIN = 1000;
+export const HOLIDAY_YEAR_MAX = 9999;
+export const HOLIDAY_TYPE_MIN = 0;
+export const HOLIDAY_TYPE_MAX = 127;
+
 export type HolidayType = number;
 
 export type HolidayDto = {
   id: number;
-  year_sl: number;
-  year_name?: string | null;
-  holiday_date: string;
-  purpose: string;
-  holi_type: number;
+  year?: number | null;
+  holiday_date?: string | null;
+  purpose?: string | null;
+  holi_type?: number | null;
   holi_type_desc?: string | null;
 };
 
 export type Holiday = {
   id: number;
-  yearSl: number;
-  yearName: string | null;
+  year: number | null;
   holidayDate: string;
   purpose: string;
-  holiType: number;
+  holiType: number | null;
   holiTypeDesc?: string | null;
 };
 
@@ -33,7 +36,7 @@ export type HolidayListQuery = {
   /** Default 50, max 200 */
   perPage?: number;
   id?: number;
-  yearSl?: number;
+  year?: number;
   holiType?: number;
   /** Maps to Laravel `search` / `keyword` */
   search?: string;
@@ -65,7 +68,7 @@ export type HolidayListResult = {
 /** Upsert: omit id to insert; set id to update. */
 export type HolidaySaveInput = {
   id?: number;
-  yearSl: number;
+  year: number;
   holidayDate: string;
   purpose: string;
   holiType?: number;
@@ -73,7 +76,7 @@ export type HolidaySaveInput = {
 
 export type HolidaySaveDto = {
   id?: number;
-  year_sl: number;
+  year: number;
   holiday_date: string;
   purpose: string;
   holi_type?: number;

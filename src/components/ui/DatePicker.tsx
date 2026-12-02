@@ -275,6 +275,16 @@ export function DatePicker({
   }, [maxDate, minDate, today, viewMonth]);
 
   const days = useMemo(() => buildMonthGrid(viewMonth), [viewMonth]);
+  const prevMonthDisabled = useMemo(() => {
+    if (!minDate) return false;
+    const prevMonthEnd = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 0);
+    return isBeforeDay(prevMonthEnd, minDate);
+  }, [minDate, viewMonth]);
+  const nextMonthDisabled = useMemo(() => {
+    if (!maxDate) return false;
+    const nextMonthStart = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1);
+    return isAfterDay(nextMonthStart, maxDate);
+  }, [maxDate, viewMonth]);
 
   function isDisabledDay(day: Date): boolean {
     if (minDate && isBeforeDay(day, minDate)) return true;
@@ -415,16 +425,18 @@ export function DatePicker({
               <button
                 type="button"
                 aria-label={t("calendarPrevMonth")}
+                disabled={prevMonthDisabled}
                 onClick={() => setViewMonth((m) => addMonths(m, -1))}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-surface-muted"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-35"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 aria-label={t("calendarNextMonth")}
+                disabled={nextMonthDisabled}
                 onClick={() => setViewMonth((m) => addMonths(m, 1))}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-surface-muted"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-35"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>

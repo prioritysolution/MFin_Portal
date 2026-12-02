@@ -1085,7 +1085,7 @@
     },
     "holiday": {
       "title": "ଛୁଟି କ୍ୟାଲେଣ୍ଡର୍",
-      "description": "ଆର୍ଥିକ ବର୍ଷ ଅନୁଯାୟୀ ଜାତୀୟ ଓ ପର୍ବ ଛୁଟି ପରିଚାଳନା କରନ୍ତୁ",
+      "description": "କ୍ୟାଲେଣ୍ଡର୍ ବର୍ଷ ଅନୁଯାୟୀ ଜାତୀୟ ଓ ପର୍ବ ଛୁଟି ପରିଚାଳନା କରନ୍ତୁ",
       "add": "ଛୁଟି ଯୋଗ କରନ୍ତୁ",
       "edit": "ସମ୍ପାଦନା",
       "createTitle": "ଛୁଟି ଯୋଗ କରନ୍ତୁ",
@@ -1095,6 +1095,15 @@
       "cancel": "ବାତିଲ୍",
       "createSuccess": "ଛୁଟି ସଫଳତାର ସହିତ ତିଆରି ହୋଇଛି।",
       "updateSuccess": "ଛୁଟି ସଫଳତାର ସହିତ ଅଦ୍ୟତନ ହୋଇଛି।",
+      "copyNextYear": "{year} କୁ କପି କରନ୍ତୁ",
+      "copySuccess": "ଛୁଟି ସଫଳତାର ସହିତ {year} ({date}) କୁ କପି ହୋଇଛି।",
+      "copyUnavailableMissingDate": "ତାରିଖ ନଥିବାରୁ ପରବର୍ତ୍ତୀ ବର୍ଷକୁ କପି କରିହେବ ନାହିଁ।",
+      "copyUnavailableMaxYear": "୯୯୯୯ ବର୍ଷ ପରେ ଛୁଟି କପି କରିହେବ ନାହିଁ।",
+      "copyUnavailableLeapDay": "ପରବର୍ତ୍ତୀ ବର୍ଷରେ ୨୯ ଫେବୃଆରୀ ତାରିଖ ନାହିଁ।",
+      "copyDialogTitle": "{year} କୁ ଛୁଟି କପି କରିବେ?",
+      "copyDialogDescription": "ଏହା {currentDate} ର ଛୁଟି ରଖିବ ଏବଂ {nextDate} ରେ ଏକ ନୂଆ NI Act ଛୁଟି ସୃଷ୍ଟି କରିବ। {year} ରେ ମଧ୍ୟ {purpose} ସେହି ତାରିଖରେ ପାଳିତ ହେବ ବୋଲି ନିଶ୍ଚିତ କରନ୍ତୁ।",
+      "copyDialogConfirm": "{year} କୁ କପି କରନ୍ତୁ",
+      "copyItemType": "NI Act ଛୁଟି",
       "loadErrorTitle": "ଛୁଟି ଲୋଡ୍ କରିହେଲା ନାହିଁ",
       "emptyTitle": "କୌଣସି ଛୁଟି ମିଳିଲା ନାହିଁ",
       "emptyMessage": "ବର୍ତ୍ତମାନ ଫିଲ୍ଟର୍ ସହ ମେଳ ହେଉଥିବା କୌଣସି ଛୁଟି ନାହିଁ।",
@@ -1106,7 +1115,7 @@
       "filters": {
         "search": "ସନ୍ଧାନ",
         "searchPlaceholder": "ଉଦ୍ଦେଶ୍ୟ ଦ୍ୱାରା ଖୋଜନ୍ତୁ…",
-        "year": "ଆର୍ଥିକ ବର୍ଷ",
+        "year": "ବର୍ଷ",
         "yearAll": "ସବୁ ବର୍ଷ",
         "type": "ପ୍ରକାର",
         "typeAll": "ସବୁ ପ୍ରକାର",
@@ -1121,9 +1130,11 @@
         "actions": "କାର୍ଯ୍ୟ"
       },
       "fields": {
-        "year": "ଆର୍ଥିକ ବର୍ଷ",
-        "yearPlaceholder": "ଆର୍ଥିକ ବର୍ଷ ବାଛନ୍ତୁ",
+        "year": "ବର୍ଷ",
+        "yearPlaceholder": "ବର୍ଷ ବାଛନ୍ତୁ",
         "holidayDate": "ଛୁଟି ତାରିଖ",
+        "holidayDateYearHint": "କେବଳ {year} ମସିହାର ତାରିଖ ବାଛିହେବ।",
+        "holidayDateNoYearHint": "ପ୍ରଥମେ ଏକ ବର୍ଷ ବାଛନ୍ତୁ।",
         "purpose": "ଉଦ୍ଦେଶ୍ୟ",
         "holiType": "ଛୁଟି ପ୍ରକାର",
         "holiTypePlaceholder": "ପ୍ରକାର ବାଛନ୍ତୁ"

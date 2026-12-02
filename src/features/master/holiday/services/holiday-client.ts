@@ -70,7 +70,7 @@ function listQueryKey(query: HolidayListQuery): string {
   if (query.page != null) params.set("page", String(query.page));
   if (query.perPage != null) params.set("per_page", String(query.perPage));
   if (query.id != null) params.set("id", String(query.id));
-  if (query.yearSl != null) params.set("year_sl", String(query.yearSl));
+  if (query.year != null) params.set("year", String(query.year));
   if (query.holiType != null) params.set("holi_type", String(query.holiType));
   if (query.search) params.set("search", query.search);
   if (query.fromDate) params.set("from_date", query.fromDate);
@@ -109,6 +109,21 @@ export async function saveHoliday(input: HolidaySaveInput): Promise<Holiday> {
     },
     credentials: "same-origin",
     body: JSON.stringify(input),
+  });
+  const data = await parseEnvelope<Holiday>(response);
+  clearDedupe();
+  return data;
+}
+
+export async function copyHolidayToNextYear(id: number): Promise<Holiday> {
+  const response = await fetch(endpoints.bff.holiday, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    credentials: "same-origin",
+    body: JSON.stringify({ action: "copy-next-year", id }),
   });
   const data = await parseEnvelope<Holiday>(response);
   clearDedupe();

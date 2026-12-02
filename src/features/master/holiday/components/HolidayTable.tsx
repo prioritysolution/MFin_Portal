@@ -3,11 +3,12 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { formatDateDMY } from "@/lib/date-format";
-import { Pencil } from "lucide-react";
+import { CalendarPlus, Pencil } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
 import type { DataTableColumn } from "@/components/shared/DataTable";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { getHolidayNextYearTarget } from "@/features/master/holiday/mappers/holiday.mapper";
 import type {
   Holiday,
   PaginationMeta,
@@ -30,6 +31,8 @@ type HolidayTableProps = {
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
   onEdit: (row: Holiday) => void;
+  onCopyNextYear?: (row: Holiday) => void;
+  copyBusyId?: number | null;
   headerActions?: ReactNode;
 };
 
@@ -53,11 +56,25 @@ export function HolidayTable({
   onPageChange,
   onPageSizeChange,
   onEdit,
+  onCopyNextYear,
+  copyBusyId,
   headerActions,
 }: HolidayTableProps) {
   const t = useTranslations("master.holiday");
 
-  function typeLabel(row: Holiday): string {
+  function copyTooltip(row: Holiday): string | undefined {
+    const target = getHolidayNextYearTarget(row);
+    if (target.eligible) {
+      return t("copyNextYear", { year: String(target.nextYear) });
+    }
+    if (target.reason === "missingDate") return t("copyUnavailableMissingDate");
+    if (target.reason === "maxYear") return t("copyUnavailableMaxYear");
+    if (target.reason === "leapDay") return t("copyUnavailableLeapDay");
+    return undefined;
+  }
+
+  function typeLabel(row: Holiday): string | null {
+    if (row.holiType == null) return null;
     if (row.holiTypeDesc) return row.holiTypeDesc;
     const dynamicLabel = typeLabels[row.holiType];
     if (dynamicLabel) return dynamicLabel;
@@ -85,22 +102,28 @@ export function HolidayTable({
         ),
       },
       {
-        id: "yearName",
+        id: "year",
         header: t("columns.year"),
         cell: (row) => (
-          <span className="text-slate-700">
-            {row.yearName ?? String(row.yearSl)}
+          <span className="font-mono text-xs text-slate-700">
+            {row.year != null ? String(row.year) : "—"}
           </span>
         ),
       },
       {
         id: "holiType",
         header: t("columns.type"),
-        cell: (row) => (
-          <Badge tone={typeTone(row.holiType)} caps>
-            {typeLabel(row)}
-          </Badge>
-        ),
+        cell: (row) => {
+          const label = typeLabel(row);
+          if (row.holiType == null || !label) {
+            return <span className="text-muted-soft">—</span>;
+          }
+          return (
+            <Badge tone={typeTone(row.holiType)} caps>
+              {label}
+            </Badge>
+          );
+        },
       },
     ],
     // typeLabel uses t and typeLabels
@@ -127,16 +150,37 @@ export function HolidayTable({
       caption={t("tableCaption")}
       rowActions={{
         header: t("columns.actions"),
-        render: (row) => (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            icon={Pencil}
-            tooltip={t("edit")}
-            onClick={() => onEdit(row)}
-          />
-        ),
+        render: (row) => {
+          const copyTarget =
+            onCopyNextYear && row.holiType === HOLIDAY_TYPE_NATIONAL
+              ? getHolidayNextYearTarget(row)
+              : null;
+          return (
+            <div className="flex items-center gap-1.5">
+              {copyTarget ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  icon={CalendarPlus}
+                  disabled={!copyTarget.eligible || copyBusyId === row.id}
+                  tooltip={copyTooltip(row)}
+                  aria-label={copyTooltip(row)}
+                  onClick={() => onCopyNextYear?.(row)}
+                />
+              ) : null}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={Pencil}
+                tooltip={t("edit")}
+                aria-label={t("edit")}
+                onClick={() => onEdit(row)}
+              />
+            </div>
+          );
+        },
       }}
       pagination={{
         page,

@@ -1085,7 +1085,7 @@
     },
     "holiday": {
       "title": "अवकाश कैलेंडर",
-      "description": "वित्तीय वर्ष के अनुसार राष्ट्रीय और त्योहार अवकाश प्रबंधित करें",
+      "description": "कैलेंडर वर्ष के अनुसार राष्ट्रीय और त्योहार अवकाश प्रबंधित करें",
       "add": "अवकाश जोड़ें",
       "edit": "संपादित करें",
       "createTitle": "अवकाश जोड़ें",
@@ -1095,6 +1095,15 @@
       "cancel": "रद्द करें",
       "createSuccess": "अवकाश सफलतापूर्वक बनाया गया।",
       "updateSuccess": "अवकाश सफलतापूर्वक अपडेट हुआ।",
+      "copyNextYear": "{year} में कॉपी करें",
+      "copySuccess": "अवकाश {year} ({date}) में सफलतापूर्वक कॉपी हो गया।",
+      "copyUnavailableMissingDate": "तिथि न होने के कारण अगले वर्ष में कॉपी नहीं किया जा सकता।",
+      "copyUnavailableMaxYear": "वर्ष 9999 से आगे अवकाश कॉपी नहीं किया जा सकता।",
+      "copyUnavailableLeapDay": "अगले वर्ष में 29 फ़रवरी की तिथि नहीं होती।",
+      "copyDialogTitle": "{year} में अवकाश कॉपी करें?",
+      "copyDialogDescription": "इससे {currentDate} का अवकाश बना रहेगा और {nextDate} पर नया NI Act अवकाश बनेगा। पुष्टि करें कि {year} में भी {purpose} इसी तिथि को मनाया जाएगा।",
+      "copyDialogConfirm": "{year} में कॉपी करें",
+      "copyItemType": "NI Act अवकाश",
       "loadErrorTitle": "अवकाश लोड नहीं हो सके",
       "emptyTitle": "कोई अवकाश नहीं मिला",
       "emptyMessage": "वर्तमान फ़िल्टर से मेल खाने वाला कोई अवकाश नहीं है।",
@@ -1106,7 +1115,7 @@
       "filters": {
         "search": "खोजें",
         "searchPlaceholder": "उद्देश्य से खोजें…",
-        "year": "वित्तीय वर्ष",
+        "year": "वर्ष",
         "yearAll": "सभी वर्ष",
         "type": "प्रकार",
         "typeAll": "सभी प्रकार",
@@ -1121,9 +1130,11 @@
         "actions": "क्रियाएँ"
       },
       "fields": {
-        "year": "वित्तीय वर्ष",
-        "yearPlaceholder": "वित्तीय वर्ष चुनें",
+        "year": "वर्ष",
+        "yearPlaceholder": "वर्ष चुनें",
         "holidayDate": "अवकाश तिथि",
+        "holidayDateYearHint": "केवल {year} की तिथियाँ ही चुनी जा सकती हैं।",
+        "holidayDateNoYearHint": "पहले एक वर्ष चुनें।",
         "purpose": "उद्देश्य",
         "holiType": "अवकाश प्रकार",
         "holiTypePlaceholder": "प्रकार चुनें"

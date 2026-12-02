@@ -4,12 +4,14 @@ import { api } from "@/lib/api/client";
 import { endpoints } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
 import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
+import { isoDateToApi } from "@/lib/date-format";
 import {
   mapHolidayDto,
   mapHolidaySaveToDto,
   mapPaginationMetaDto,
 } from "@/features/master/holiday/mappers/holiday.mapper";
 import {
+  holidayCopyNextYearInputSchema,
   holidayDtoSchema,
   holidaySaveInputSchema,
   paginationMetaDtoSchema,
@@ -76,11 +78,15 @@ export async function listHolidays(
           page: query.page ?? 1,
           per_page: clampPerPage(query.perPage),
           id: query.id,
-          year_sl: query.yearSl,
+          year: query.year,
           holi_type: query.holiType,
           search: query.search,
-          from_date: query.fromDate,
-          to_date: query.toDate,
+          from_date: query.fromDate
+            ? (isoDateToApi(query.fromDate) ?? query.fromDate)
+            : undefined,
+          to_date: query.toDate
+            ? (isoDateToApi(query.toDate) ?? query.toDate)
+            : undefined,
         },
       },
     );
@@ -126,6 +132,18 @@ export async function listHolidays(
 
 /** Laravel: POST /api/HolidayUpdate (upsert). */
 export async function saveHoliday(input: unknown): Promise<Holiday> {
+  if (
+    typeof input === "object" &&
+    input !== null &&
+    ("year_sl" in input || "yearSl" in input)
+  ) {
+    throw new ApiError({
+      message: "Legacy financial year field year_sl is not supported; pass calendar year instead.",
+      status: 422,
+      code: "VALIDATION",
+    });
+  }
+
   const validated = holidaySaveInputSchema.safeParse(input);
   if (!validated.success) {
     throw new ApiError({
@@ -147,6 +165,47 @@ export async function saveHoliday(input: unknown): Promise<Holiday> {
     if (!data) {
       throw new ApiError({
         message: "Holiday save returned no data",
+        status: 500,
+        code: "UNEXPECTED",
+      });
+    }
+
+    const holiday = parseHolidayRow(data);
+    if (!holiday) {
+      throw new ApiError({
+        message: "Holiday response shape was unexpected",
+        status: 500,
+        code: "UNEXPECTED",
+      });
+    }
+
+    return holiday;
+  });
+}
+
+/** Laravel: POST /api/HolidayCopyNextYear. */
+export async function copyHolidayToNextYear(id: unknown): Promise<Holiday> {
+  const validated = holidayCopyNextYearInputSchema.safeParse({ id });
+  if (!validated.success) {
+    throw new ApiError({
+      message: "Valid holiday ID is required",
+      status: 422,
+      code: "VALIDATION",
+      details: validated.error.flatten(),
+    });
+  }
+
+  return withUnauthorizedClear(async () => {
+    const token = await requireAccessToken();
+    const data = await api.post<HolidayDto>(
+      endpoints.holiday.copyNextYear,
+      { id: validated.data.id },
+      { accessToken: token, expectEnvelope: true },
+    );
+
+    if (!data) {
+      throw new ApiError({
+        message: "Holiday copy returned no data",
         status: 500,
         code: "UNEXPECTED",
       });

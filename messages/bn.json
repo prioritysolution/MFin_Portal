@@ -1085,7 +1085,7 @@
     },
     "holiday": {
       "title": "ছুটির ক্যালেন্ডার",
-      "description": "অর্থবছর অনুযায়ী জাতীয় ও উৎসবের ছুটি পরিচালনা করুন",
+      "description": "ক্যালেন্ডার বছর অনুযায়ী জাতীয় ও উৎসবের ছুটি পরিচালনা করুন",
       "add": "ছুটি যোগ করুন",
       "edit": "সম্পাদনা",
       "createTitle": "ছুটি যোগ করুন",
@@ -1095,6 +1095,15 @@
       "cancel": "বাতিল",
       "createSuccess": "ছুটি সফলভাবে তৈরি হয়েছে।",
       "updateSuccess": "ছুটি সফলভাবে আপডেট হয়েছে।",
+      "copyNextYear": "{year}-এ কপি করুন",
+      "copySuccess": "ছুটি সফলভাবে {year} ({date})-এ কপি হয়েছে।",
+      "copyUnavailableMissingDate": "তারিখ না থাকায় পরবর্তী বছরে কপি করা যাবে না।",
+      "copyUnavailableMaxYear": "৯৯৯৯ সালের পরে ছুটি কপি করা যাবে না।",
+      "copyUnavailableLeapDay": "পরবর্তী বছরে ২৯ ফেব্রুয়ারি তারিখ নেই।",
+      "copyDialogTitle": "{year} সালে ছুটি কপি করবেন?",
+      "copyDialogDescription": "এতে {currentDate}-এর ছুটিটি বজায় থাকবে এবং {nextDate} তারিখে একটি নতুন এনআই অ্যাক্ট ছুটি তৈরি হবে। {year} সালেও {purpose} একই তারিখে পালিত হবে কিনা নিশ্চিত করুন।",
+      "copyDialogConfirm": "{year}-এ কপি করুন",
+      "copyItemType": "এনআই অ্যাক্ট ছুটি",
       "loadErrorTitle": "ছুটি লোড করা যায়নি",
       "emptyTitle": "কোনো ছুটি পাওয়া যায়নি",
       "emptyMessage": "বর্তমান ফিল্টারের সাথে মিলে এমন কোনো ছুটি নেই।",
@@ -1106,7 +1115,7 @@
       "filters": {
         "search": "অনুসন্ধান",
         "searchPlaceholder": "উদ্দেশ্য দিয়ে খুঁজুন…",
-        "year": "অর্থবছর",
+        "year": "বছর",
         "yearAll": "সব বছর",
         "type": "ধরন",
         "typeAll": "সব ধরন",
@@ -1121,9 +1130,11 @@
         "actions": "কার্যক্রম"
       },
       "fields": {
-        "year": "অর্থবছর",
-        "yearPlaceholder": "অর্থবছর নির্বাচন করুন",
+        "year": "বছর",
+        "yearPlaceholder": "বছর নির্বাচন করুন",
         "holidayDate": "ছুটির তারিখ",
+        "holidayDateYearHint": "শুধুমাত্র {year} সালের তারিখ নির্বাচন করা যাবে।",
+        "holidayDateNoYearHint": "প্রথমে একটি বছর নির্বাচন করুন।",
         "purpose": "উদ্দেশ্য",
         "holiType": "ছুটির ধরন",
         "holiTypePlaceholder": "ধরন নির্বাচন করুন"

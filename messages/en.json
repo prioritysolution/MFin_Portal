@@ -1085,7 +1085,7 @@
     },
     "holiday": {
       "title": "Holiday Calendar",
-      "description": "Manage national and festival holidays by financial year",
+      "description": "Manage national and festival holidays by calendar year",
       "add": "Add Holiday",
       "edit": "Edit",
       "createTitle": "Add Holiday",
@@ -1095,6 +1095,15 @@
       "cancel": "Cancel",
       "createSuccess": "Holiday created successfully.",
       "updateSuccess": "Holiday updated successfully.",
+      "copyNextYear": "Copy to {year}",
+      "copySuccess": "Holiday copied to {year} ({date}) successfully.",
+      "copyUnavailableMissingDate": "Cannot copy to next year because the date is missing.",
+      "copyUnavailableMaxYear": "Cannot copy holidays beyond year 9999.",
+      "copyUnavailableLeapDay": "29 February has no matching date in the following year.",
+      "copyDialogTitle": "Copy holiday to {year}?",
+      "copyDialogDescription": "This keeps the {currentDate} holiday and creates a new NI Act holiday on {nextDate}. Confirm that {purpose} is observed on the same date in {year}.",
+      "copyDialogConfirm": "Copy to {year}",
+      "copyItemType": "NI Act Holiday",
       "loadErrorTitle": "Unable to load holidays",
       "emptyTitle": "No holidays found",
       "emptyMessage": "No holidays match the current filters.",
@@ -1106,7 +1115,7 @@
       "filters": {
         "search": "Search",
         "searchPlaceholder": "Search by purpose…",
-        "year": "Financial year",
+        "year": "Year",
         "yearAll": "All years",
         "type": "Type",
         "typeAll": "All types",
@@ -1121,9 +1130,11 @@
         "actions": "Actions"
       },
       "fields": {
-        "year": "Financial year",
-        "yearPlaceholder": "Select financial year",
+        "year": "Year",
+        "yearPlaceholder": "Select year",
         "holidayDate": "Holiday date",
+        "holidayDateYearHint": "Only dates in {year} can be selected.",
+        "holidayDateNoYearHint": "Select a year first.",
         "purpose": "Purpose",
         "holiType": "Holiday type",
         "holiTypePlaceholder": "Select type"

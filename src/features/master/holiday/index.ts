@@ -5,6 +5,7 @@ export { HolidayForm } from "./components/HolidayForm";
 export {
   fetchHolidayList,
   saveHoliday,
+  copyHolidayToNextYear,
   isHolidayClientError,
 } from "./services/holiday-client";
 export type {

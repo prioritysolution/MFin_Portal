@@ -2,11 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Plus } from "lucide-react";
+import { CalendarPlus, Plus } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { ModulePageShell } from "@/components/shared/ModulePageShell";
 import { Button } from "@/components/ui/Button";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
+import { formatDateDMY } from "@/lib/date-format";
 import { masterModulePages } from "@/lib/modules/module.types";
 import {
   HolidayFilters,
@@ -14,15 +16,13 @@ import {
 } from "@/features/master/holiday/components/HolidayFilters";
 import { HolidayTable } from "@/features/master/holiday/components/HolidayTable";
 import { HolidayForm } from "@/features/master/holiday/components/HolidayForm";
+import { getHolidayNextYearTarget } from "@/features/master/holiday/mappers/holiday.mapper";
 import {
+  copyHolidayToNextYear,
   fetchHolidayList,
   isHolidayClientError,
   saveHoliday,
 } from "@/features/master/holiday/services/holiday-client";
-import {
-  fetchFinYearList,
-  isFinYearClientError,
-} from "@/features/master/fin-year/services/fin-year-client";
 import {
   fetchApplOptions,
   isApplOptionsClientError,
@@ -37,11 +37,10 @@ import {
   HOLIDAY_DEFAULT_PER_PAGE,
   HOLIDAY_TYPE_OPT_GRP_ID,
 } from "@/features/master/holiday/types/holiday.types";
-import type { FinYear } from "@/features/master/fin-year/types/fin-year.types";
 
 const DEFAULT_FILTERS: HolidayFilterValues = {
   search: "",
-  yearSl: "",
+  year: "",
   holiType: "",
   fromDate: "",
   toDate: "",
@@ -52,11 +51,30 @@ const SEARCH_DEBOUNCE_MS = 350;
 function filtersEqual(a: HolidayFilterValues, b: HolidayFilterValues): boolean {
   return (
     a.search === b.search &&
-    a.yearSl === b.yearSl &&
+    a.year === b.year &&
     a.holiType === b.holiType &&
     a.fromDate === b.fromDate &&
     a.toDate === b.toDate
   );
+}
+
+function buildYearOptions(items: Holiday[], editing: Holiday | null) {
+  const currentYear = new Date().getFullYear();
+  const minYear = Math.min(2020, currentYear - 5);
+  const maxYear = currentYear + 5;
+  const years = new Set<number>();
+  for (let year = maxYear; year >= minYear; year -= 1) {
+    years.add(year);
+  }
+  for (const item of items) {
+    if (item.year != null) years.add(item.year);
+  }
+  if (editing?.year != null) {
+    years.add(editing.year);
+  }
+  return Array.from(years)
+    .sort((a, b) => b - a)
+    .map((year) => ({ value: String(year), label: String(year) }));
 }
 
 export function HolidayView() {
@@ -77,7 +95,6 @@ export function HolidayView() {
   const [errorMessage, setErrorMessage] = useState<string | undefined>();
   const [reloadKey, setReloadKey] = useState(0);
 
-  const [finYears, setFinYears] = useState<FinYear[]>([]);
   const [holiTypeOptionsRaw, setHoliTypeOptionsRaw] = useState<ApplOption[]>([]);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -85,15 +102,14 @@ export function HolidayView() {
   const [editing, setEditing] = useState<Holiday | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [copyTarget, setCopyTarget] = useState<Holiday | null>(null);
+  const [copying, setCopying] = useState(false);
   const [successMessage, setSuccessMessage] = useToastText();
+  const [actionError, setActionError] = useToastText();
 
   const yearOptions = useMemo(
-    () =>
-      finYears.map((year) => ({
-        value: String(year.yearId),
-        label: year.yearName,
-      })),
-    [finYears],
+    () => buildYearOptions(items, editing),
+    [items, editing],
   );
 
   const sortedHoliTypes = useMemo(
@@ -136,29 +152,14 @@ export function HolidayView() {
     let cancelled = false;
 
     async function loadLookups() {
-      const [yearsResult, typesResult] = await Promise.allSettled([
-        fetchFinYearList({ perPage: 200 }),
-        fetchApplOptions(HOLIDAY_TYPE_OPT_GRP_ID, true),
-      ]);
-      if (cancelled) return;
-
-      if (yearsResult.status === "fulfilled") {
-        setFinYears(yearsResult.value.items);
-      } else if (
-        isFinYearClientError(yearsResult.reason) &&
-        yearsResult.reason.status === 401
-      ) {
-        router.replace("/login");
-        return;
-      }
-
-      if (typesResult.status === "fulfilled") {
-        setHoliTypeOptionsRaw(typesResult.value);
-      } else if (
-        isApplOptionsClientError(typesResult.reason) &&
-        typesResult.reason.status === 401
-      ) {
-        router.replace("/login");
+      try {
+        const types = await fetchApplOptions(HOLIDAY_TYPE_OPT_GRP_ID, true);
+        if (!cancelled) setHoliTypeOptionsRaw(types);
+      } catch (err) {
+        if (cancelled) return;
+        if (isApplOptionsClientError(err) && err.status === 401) {
+          router.replace("/login");
+        }
       }
     }
 
@@ -176,7 +177,7 @@ export function HolidayView() {
       setSuccessMessage(null);
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [filters, appliedFilters]);
+  }, [filters, appliedFilters, setSuccessMessage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -190,10 +191,10 @@ export function HolidayView() {
           page,
           perPage: pageSize,
           search: appliedFilters.search.trim() || undefined,
-          yearSl:
-            appliedFilters.yearSl === ""
+          year:
+            appliedFilters.year === ""
               ? undefined
-              : Number(appliedFilters.yearSl),
+              : Number(appliedFilters.year),
           holiType:
             appliedFilters.holiType === ""
               ? undefined
@@ -263,9 +264,47 @@ export function HolidayView() {
     }
   }
 
+  const copyTargetInfo = useMemo(
+    () => (copyTarget ? getHolidayNextYearTarget(copyTarget) : null),
+    [copyTarget],
+  );
+
+  async function executeCopyNextYear() {
+    if (!copyTarget || !copyTargetInfo?.eligible) return;
+    setCopying(true);
+    setSuccessMessage(null);
+    setActionError(null);
+    try {
+      const created = await copyHolidayToNextYear(copyTarget.id);
+      const nextYear = created.year ?? copyTargetInfo.nextYear;
+      const nextDate = formatDateDMY(
+        created.holidayDate || copyTargetInfo.nextIsoDate,
+      );
+      setSuccessMessage(
+        t("copySuccess", { year: String(nextYear), date: nextDate }),
+      );
+      setReloadKey((key) => key + 1);
+    } catch (err) {
+      if (isHolidayClientError(err) && err.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setActionError(
+        isHolidayClientError(err) ? err.message : tErrors("generic"),
+      );
+    } finally {
+      setCopying(false);
+      setCopyTarget(null);
+    }
+  }
+
+  const defaultFormYear =
+    appliedFilters.year || filters.year || String(new Date().getFullYear());
+
   return (
     <ModulePageShell page={pageMeta}>
       <PageToast message={successMessage} />
+      <PageToast message={actionError} tone="error" />
 
       <HolidayFilters
         values={filters}
@@ -296,6 +335,11 @@ export function HolidayView() {
           setPage(1);
         }}
         onEdit={openEdit}
+        onCopyNextYear={(row) => {
+          setActionError(null);
+          setCopyTarget(row);
+        }}
+        copyBusyId={copying ? copyTarget?.id ?? null : null}
         headerActions={
           <Button type="button" icon={Plus} onClick={openCreate}>
             {t("add")}
@@ -303,10 +347,49 @@ export function HolidayView() {
         }
       />
 
+      <ConfirmDialog
+        open={Boolean(copyTarget && copyTargetInfo?.eligible)}
+        onClose={() => {
+          if (!copying) setCopyTarget(null);
+        }}
+        onConfirm={executeCopyNextYear}
+        actionType="custom"
+        variant="primary"
+        icon={CalendarPlus}
+        loading={copying}
+        title={
+          copyTargetInfo?.eligible
+            ? t("copyDialogTitle", { year: String(copyTargetInfo.nextYear) })
+            : undefined
+        }
+        description={
+          copyTarget && copyTargetInfo?.eligible
+            ? t("copyDialogDescription", {
+                currentDate: formatDateDMY(copyTarget.holidayDate),
+                nextDate: formatDateDMY(copyTargetInfo.nextIsoDate),
+                purpose: copyTarget.purpose,
+                year: String(copyTargetInfo.nextYear),
+              })
+            : undefined
+        }
+        itemName={
+          copyTarget && copyTargetInfo?.eligible
+            ? `${copyTarget.purpose} · ${formatDateDMY(copyTargetInfo.nextIsoDate)}`
+            : undefined
+        }
+        itemType={t("copyItemType")}
+        confirmLabel={
+          copyTargetInfo?.eligible
+            ? t("copyDialogConfirm", { year: String(copyTargetInfo.nextYear) })
+            : undefined
+        }
+      />
+
       <HolidayForm
         open={formOpen}
         mode={formMode}
         holiday={editing}
+        defaultYear={defaultFormYear}
         yearOptions={yearOptions}
         typeOptions={activeTypeOptions}
         allTypeLabels={typeLabels}
