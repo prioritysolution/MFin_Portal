@@ -23,6 +23,10 @@ import type {
   AcctDefaultSetting,
   AcctDefaultUpdateInput,
 } from "@/features/master/acct-default/types/acct-default.types";
+import { fetchAcctCategoryList } from "@/features/master/acct-category/services/acct-category-client";
+import type { AcctCategory } from "@/features/master/acct-category/types/acct-category.types";
+import { fetchAcctHeadList } from "@/features/master/acct-head/services/acct-head-client";
+import type { AcctHead } from "@/features/master/acct-head/types/acct-head.types";
 import {
   fetchAcctLedgerList,
   isAcctLedgerClientError,
@@ -40,6 +44,11 @@ type RowDraft = {
   isActive: boolean | null;
 };
 
+type RowLedgerFilter = {
+  categId?: string;
+  mainhdId?: string;
+};
+
 type FilterMode = "all" | "mapped" | "unmapped" | "active" | "inactive";
 
 function formatLedgerPurpose(raw: string): string {
@@ -51,23 +60,36 @@ function padTwo(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-async function loadAllActiveLedgers(): Promise<AcctLedger[]> {
-  const byId = new Map<number, AcctLedger>();
+async function loadAllPages<T>(
+  fetchPage: (page: number) => Promise<{
+    items: T[];
+    meta: { hasMore: boolean } | null;
+  }>,
+  getKey: (item: T) => number,
+): Promise<T[]> {
+  const byId = new Map<number, T>();
   let page = 1;
   let hasMore = false;
   do {
-    const result = await fetchAcctLedgerList({
-      page,
-      perPage: 200,
-      isActive: 1,
-    });
-    for (const ledger of result.items) {
-      byId.set(ledger.ledgerId, ledger);
+    const result = await fetchPage(page);
+    for (const item of result.items) {
+      byId.set(getKey(item), item);
     }
     hasMore = result.meta?.hasMore === true && result.items.length > 0;
     page += 1;
   } while (hasMore && page <= 50);
   return Array.from(byId.values());
+}
+
+function formatLedgerLabel(ledger: {
+  ledgerId: number;
+  ledgerName?: string | null;
+  ledgerCode?: string | null;
+}): string {
+  if (ledger.ledgerName && ledger.ledgerCode) {
+    return `${ledger.ledgerName} (${ledger.ledgerCode})`;
+  }
+  return ledger.ledgerName || ledger.ledgerCode || `#${ledger.ledgerId}`;
 }
 
 export function DefaultGlSettingsView({
@@ -78,11 +100,18 @@ export function DefaultGlSettingsView({
   const t = useTranslations("master.acctDefault");
   const tUi = useTranslations("ui");
   const tOrg = useTranslations("master.orgSettings");
+  const tHead = useTranslations("master.acctHead");
+  const tLedger = useTranslations("master.acctLedger");
 
   const [items, setItems] = useState<AcctDefaultSetting[]>([]);
   const [ledgers, setLedgers] = useState<AcctLedger[]>([]);
+  const [categories, setCategories] = useState<AcctCategory[]>([]);
+  const [mainHeads, setMainHeads] = useState<AcctHead[]>([]);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<number, RowDraft>>({});
+  const [rowFilters, setRowFilters] = useState<Record<number, RowLedgerFilter>>(
+    {},
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -98,39 +127,70 @@ export function DefaultGlSettingsView({
 
     Promise.allSettled([
       fetchAcctDefaults(controller.signal),
-      loadAllActiveLedgers(),
+      loadAllPages(
+        (page) => fetchAcctLedgerList({ page, perPage: 200, isActive: 1 }),
+        (ledger) => ledger.ledgerId,
+      ),
+      loadAllPages(
+        (page) => fetchAcctCategoryList({ page, perPage: 200 }),
+        (category) => category.categId,
+      ),
+      loadAllPages(
+        (page) => fetchAcctHeadList({ page, perPage: 200 }),
+        (head) => head.mainhdId,
+      ),
     ])
-      .then(([defaultsResult, ledgersResult]) => {
-        if (controller.signal.aborted) return;
-        if (defaultsResult.status === "rejected") {
-          const err = defaultsResult.reason;
-          setError(isAcctDefaultClientError(err) ? err.message : t("loadError"));
-          return;
-        }
-        const rows = defaultsResult.value;
-        setItems(rows);
-        setDrafts(
-          Object.fromEntries(
-            rows.map((row) => [
-              row.id,
-              { ledgerId: row.ledgerId, isActive: row.isActive },
-            ]),
-          ),
-        );
-        if (ledgersResult.status === "fulfilled") {
-          setLedgers(ledgersResult.value);
-        } else {
-          setLedgers([]);
-          const err = ledgersResult.reason;
-          setLedgerError(
-            isAcctLedgerClientError(err)
-              ? err.message
-              : t.has("ledgerLoadError")
-                ? t("ledgerLoadError")
-                : "Unable to load active ledgers.",
+      .then(
+        ([
+          defaultsResult,
+          ledgersResult,
+          categoriesResult,
+          mainHeadsResult,
+        ]) => {
+          if (controller.signal.aborted) return;
+          if (defaultsResult.status === "rejected") {
+            const err = defaultsResult.reason;
+            setError(
+              isAcctDefaultClientError(err) ? err.message : t("loadError"),
+            );
+            return;
+          }
+          const rows = defaultsResult.value;
+          setItems(rows);
+          setDrafts(
+            Object.fromEntries(
+              rows.map((row) => [
+                row.id,
+                { ledgerId: row.ledgerId, isActive: row.isActive },
+              ]),
+            ),
           );
-        }
-      })
+          setRowFilters({});
+          if (ledgersResult.status === "fulfilled") {
+            setLedgers(ledgersResult.value);
+          } else {
+            setLedgers([]);
+            const err = ledgersResult.reason;
+            setLedgerError(
+              isAcctLedgerClientError(err)
+                ? err.message
+                : t.has("ledgerLoadError")
+                  ? t("ledgerLoadError")
+                  : "Unable to load active ledgers.",
+            );
+          }
+          setCategories(
+            categoriesResult.status === "fulfilled"
+              ? categoriesResult.value
+              : [],
+          );
+          setMainHeads(
+            mainHeadsResult.status === "fulfilled"
+              ? mainHeadsResult.value
+              : [],
+          );
+        },
+      )
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
@@ -148,6 +208,7 @@ export function DefaultGlSettingsView({
         ]),
       ),
     );
+    setRowFilters({});
   }, [discardToken, items]);
 
   const activeLedgerIds = useMemo(
@@ -155,16 +216,73 @@ export function DefaultGlSettingsView({
     [ledgers],
   );
 
-  const activeLedgerOptions = useMemo(
-    () =>
-      ledgers.map((ledger) => ({
-        value: String(ledger.ledgerId),
-        label: ledger.ledgerCode
-          ? `${ledger.ledgerName} (${ledger.ledgerCode})`
-          : ledger.ledgerName,
-      })),
+  const ledgerById = useMemo(
+    () => new Map(ledgers.map((ledger) => [ledger.ledgerId, ledger])),
     [ledgers],
   );
+
+  const categoryOptions = useMemo(() => {
+    if (categories.length > 0) {
+      return categories.map((category) => ({
+        value: String(category.categId),
+        label: category.categName,
+      }));
+    }
+    const derived = new Map<number, string>();
+    for (const ledger of ledgers) {
+      if (ledger.categId != null && ledger.categName) {
+        derived.set(ledger.categId, ledger.categName);
+      }
+    }
+    return Array.from(derived.entries()).map(([id, name]) => ({
+      value: String(id),
+      label: name,
+    }));
+  }, [categories, ledgers]);
+
+  const normalizedMainHeads = useMemo(() => {
+    if (mainHeads.length > 0) {
+      return mainHeads.map((head) => ({
+        mainhdId: head.mainhdId,
+        categId: head.categId,
+        label: head.mainhdCode
+          ? `${head.mainhdName} (${head.mainhdCode})`
+          : head.mainhdName,
+      }));
+    }
+    const derived = new Map<
+      number,
+      { mainhdId: number; categId: number | null; label: string }
+    >();
+    for (const ledger of ledgers) {
+      if (ledger.mainhdName) {
+        derived.set(ledger.mainhdId, {
+          mainhdId: ledger.mainhdId,
+          categId: ledger.categId,
+          label: ledger.mainhdCode
+            ? `${ledger.mainhdName} (${ledger.mainhdCode})`
+            : ledger.mainhdName,
+        });
+      }
+    }
+    return Array.from(derived.values());
+  }, [ledgers, mainHeads]);
+
+  function mainHeadOptionsForRow(rowCategId: string) {
+    const selectedCategory = rowCategId ? Number(rowCategId) : null;
+    return [
+      { value: "", label: tLedger("filters.mainHeadAll") },
+      ...normalizedMainHeads
+        .filter(
+          (head) =>
+            selectedCategory == null || head.categId === selectedCategory,
+        )
+        .map((head) => ({
+          value: String(head.mainhdId),
+          label: head.label,
+        })),
+    ];
+  }
 
   const mappedCount = useMemo(
     () =>
@@ -211,25 +329,35 @@ export function DefaultGlSettingsView({
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
+
     return items.filter((item) => {
       const draft = drafts[item.id] ?? {
         ledgerId: item.ledgerId,
         isActive: item.isActive,
       };
+      const mappedLedger =
+        draft.ledgerId != null ? ledgerById.get(draft.ledgerId) : undefined;
+
       if (filterMode === "mapped" && draft.ledgerId == null) return false;
       if (filterMode === "unmapped" && draft.ledgerId != null) return false;
       if (filterMode === "active" && draft.isActive !== true) return false;
       if (filterMode === "inactive" && draft.isActive !== false) return false;
+
       if (!term) return true;
       return (
         formatLedgerPurpose(item.purpose).toLowerCase().includes(term) ||
         item.purpose.toLowerCase().includes(term) ||
         (item.ledgerName?.toLowerCase().includes(term) ?? false) ||
         (item.ledgerCode?.toLowerCase().includes(term) ?? false) ||
+        (mappedLedger?.ledgerName.toLowerCase().includes(term) ?? false) ||
+        (mappedLedger?.ledgerCode.toLowerCase().includes(term) ?? false) ||
+        (mappedLedger?.categName?.toLowerCase().includes(term) ?? false) ||
+        (mappedLedger?.mainhdName?.toLowerCase().includes(term) ?? false) ||
+        (mappedLedger?.mainhdCode?.toLowerCase().includes(term) ?? false) ||
         String(item.id).includes(term)
       );
     });
-  }, [drafts, filterMode, items, search]);
+  }, [drafts, filterMode, items, ledgerById, search]);
 
   const filterOptions = [
     { value: "all", label: t("filters.all") },
@@ -242,7 +370,26 @@ export function DefaultGlSettingsView({
   function ledgerOptionsForRow(
     item: AcctDefaultSetting,
     selectedId: number | null,
+    rowCategId: string,
+    rowMainhdId: string,
   ) {
+    const selectedCategory = rowCategId ? Number(rowCategId) : null;
+    const selectedMainHead = rowMainhdId ? Number(rowMainhdId) : null;
+    const filteredLedgers = ledgers.filter((ledger) => {
+      if (selectedCategory != null && ledger.categId !== selectedCategory) {
+        return false;
+      }
+      if (selectedMainHead != null && ledger.mainhdId !== selectedMainHead) {
+        return false;
+      }
+      return true;
+    });
+    const filteredIds = new Set(filteredLedgers.map((l) => l.ledgerId));
+    const filteredOptions = filteredLedgers.map((ledger) => ({
+      value: String(ledger.ledgerId),
+      label: formatLedgerLabel(ledger),
+    }));
+
     if (
       selectedId != null &&
       !activeLedgerIds.has(selectedId) &&
@@ -252,16 +399,29 @@ export function DefaultGlSettingsView({
         item.ledgerIsActive === false
           ? t("ledgerInactiveTag")
           : t("ledgerMissingTag");
-      const base =
-        item.ledgerName && item.ledgerCode
-          ? `${item.ledgerName} (${item.ledgerCode})`
-          : item.ledgerName || item.ledgerCode || `#${item.ledgerId}`;
+      const base = formatLedgerLabel({
+        ledgerId: item.ledgerId,
+        ledgerName: item.ledgerName,
+        ledgerCode: item.ledgerCode,
+      });
       return [
         { value: String(item.ledgerId), label: `${base} — ${tag}` },
-        ...activeLedgerOptions,
+        ...filteredOptions,
       ];
     }
-    return activeLedgerOptions;
+    if (selectedId != null && !filteredIds.has(selectedId)) {
+      const selectedLedger = ledgerById.get(selectedId);
+      if (selectedLedger) {
+        return [
+          {
+            value: String(selectedLedger.ledgerId),
+            label: formatLedgerLabel(selectedLedger),
+          },
+          ...filteredOptions,
+        ];
+      }
+    }
+    return filteredOptions;
   }
 
   function handleDiscard() {
@@ -273,6 +433,7 @@ export function DefaultGlSettingsView({
         ]),
       ),
     );
+    setRowFilters({});
   }
 
   async function handleSaveAll() {
@@ -307,6 +468,12 @@ export function DefaultGlSettingsView({
             isActive: updated.isActive,
           },
         }));
+        setRowFilters((prev) => {
+          if (!(updated.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[updated.id];
+          return next;
+        });
       }
       if (savedCount > 0) {
         showToast(t("saveAllSuccess", { count: savedCount }));
@@ -432,13 +599,19 @@ export function DefaultGlSettingsView({
           <EmptyState title={t("noMatchTitle")} message={t("noMatchMessage")} />
         ) : (
           <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full min-w-[680px] border-collapse text-left text-[13px] sm:text-sm">
+            <table className="w-full min-w-[900px] border-collapse text-left text-[13px] sm:text-sm">
               <thead>
                 <tr className="border-b border-border bg-[#F8FAFC] text-xs font-semibold uppercase tracking-wide text-slate-600">
                   <th scope="col" className="px-4 py-2.5">
                     {t("columns.purpose")}
                   </th>
-                  <th scope="col" className="px-4 py-2.5">
+                  <th scope="col" className="px-3 py-2.5">
+                    {tHead("filters.category")}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5">
+                    {tLedger("filters.mainHead")}
+                  </th>
+                  <th scope="col" className="px-3 py-2.5">
                     {t("columns.ledger")}
                   </th>
                   <th scope="col" className="px-4 py-2.5">
@@ -455,6 +628,23 @@ export function DefaultGlSettingsView({
                     ledgerId: item.ledgerId,
                     isActive: item.isActive,
                   };
+                  const selectedLedger =
+                    draft.ledgerId != null
+                      ? ledgerById.get(draft.ledgerId)
+                      : undefined;
+                  const rowFilter = rowFilters[item.id];
+                  const effectiveCategId =
+                    rowFilter?.categId !== undefined
+                      ? rowFilter.categId
+                      : selectedLedger?.categId != null
+                        ? String(selectedLedger.categId)
+                        : "";
+                  const effectiveMainhdId =
+                    rowFilter?.mainhdId !== undefined
+                      ? rowFilter.mainhdId
+                      : selectedLedger?.mainhdId != null
+                        ? String(selectedLedger.mainhdId)
+                        : "";
                   const isDirty =
                     draft.ledgerId !== item.ledgerId ||
                     draft.isActive !== item.isActive;
@@ -473,7 +663,7 @@ export function DefaultGlSettingsView({
                         isDirty ? "bg-brand-soft/20" : "hover:bg-slate-50/70"
                       }`}
                     >
-                      <td className="px-4 py-2 align-middle">
+                      <td className="px-4 py-2.5 align-middle">
                         <div className="flex flex-col">
                           <span className="font-medium text-slate-900">
                             {formatLedgerPurpose(item.purpose)}
@@ -486,11 +676,69 @@ export function DefaultGlSettingsView({
                         </div>
                       </td>
 
-                      <td className="px-4 py-2 align-middle">
-                        <div className="w-[280px] max-w-full sm:w-[300px]">
+                      <td className="px-3 py-2.5 align-middle">
+                        <div className="w-[165px]">
+                          <Select
+                            aria-label={`${formatLedgerPurpose(item.purpose)} ${tHead("filters.category")}`}
+                            size="sm"
+                            menuMinWidth={220}
+                            value={effectiveCategId}
+                            searchable
+                            clearable
+                            disabled={!canEdit || saving}
+                            placeholder={tHead("filters.categoryAll")}
+                            searchPlaceholder={tUi("selectSearch")}
+                            emptyMessage={tUi("selectEmpty")}
+                            options={[
+                              { value: "", label: tHead("filters.categoryAll") },
+                              ...categoryOptions,
+                            ]}
+                            onChange={(value) => {
+                              setRowFilters((prev) => ({
+                                ...prev,
+                                [item.id]: {
+                                  categId: value,
+                                  mainhdId: "",
+                                },
+                              }));
+                            }}
+                          />
+                        </div>
+                      </td>
+
+                      <td className="px-3 py-2.5 align-middle">
+                        <div className="w-[185px]">
+                          <Select
+                            aria-label={`${formatLedgerPurpose(item.purpose)} ${tLedger("filters.mainHead")}`}
+                            size="sm"
+                            menuMinWidth={240}
+                            value={effectiveMainhdId}
+                            searchable
+                            clearable
+                            disabled={!canEdit || saving}
+                            placeholder={tLedger("filters.mainHeadAll")}
+                            searchPlaceholder={tUi("selectSearch")}
+                            emptyMessage={tUi("selectEmpty")}
+                            options={mainHeadOptionsForRow(effectiveCategId)}
+                            onChange={(value) => {
+                              setRowFilters((prev) => ({
+                                ...prev,
+                                [item.id]: {
+                                  categId: effectiveCategId,
+                                  mainhdId: value,
+                                },
+                              }));
+                            }}
+                          />
+                        </div>
+                      </td>
+
+                      <td className="px-3 py-2.5 align-middle">
+                        <div className="w-[230px]">
                           <Select
                             aria-label={formatLedgerPurpose(item.purpose)}
                             size="sm"
+                            menuMinWidth={280}
                             value={draft.ledgerId != null ? String(draft.ledgerId) : ""}
                             searchable
                             clearable
@@ -499,20 +747,34 @@ export function DefaultGlSettingsView({
                             searchPlaceholder={tUi("selectSearch")}
                             emptyMessage={tUi("selectEmpty")}
                             aria-invalid={ledgerBlockedError ? true : undefined}
-                            options={ledgerOptionsForRow(item, draft.ledgerId)}
+                            options={ledgerOptionsForRow(
+                              item,
+                              draft.ledgerId,
+                              effectiveCategId,
+                              effectiveMainhdId,
+                            )}
                             onChange={(value) => {
                               const nextLedgerId = value ? Number(value) : null;
+                              const resolvedLedgerId =
+                                nextLedgerId != null &&
+                                Number.isFinite(nextLedgerId)
+                                  ? nextLedgerId
+                                  : null;
                               setDrafts((prev) => ({
                                 ...prev,
                                 [item.id]: {
                                   ...draft,
-                                  ledgerId:
-                                    nextLedgerId != null &&
-                                    Number.isFinite(nextLedgerId)
-                                      ? nextLedgerId
-                                      : null,
+                                  ledgerId: resolvedLedgerId,
                                 },
                               }));
+                              if (resolvedLedgerId != null) {
+                                setRowFilters((prev) => {
+                                  if (!(item.id in prev)) return prev;
+                                  const next = { ...prev };
+                                  delete next[item.id];
+                                  return next;
+                                });
+                              }
                             }}
                           />
                         </div>

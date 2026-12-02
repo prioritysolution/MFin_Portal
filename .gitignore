@@ -48,3 +48,4 @@ next-env.d.ts
 /storage/specimen
 /storage/loc
 /storage/support-clients
+.env*
