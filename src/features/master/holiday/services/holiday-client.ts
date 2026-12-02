@@ -129,3 +129,18 @@ export async function copyHolidayToNextYear(id: number): Promise<Holiday> {
   clearDedupe();
   return data;
 }
+
+export async function deleteHoliday(id: number): Promise<{ id: number }> {
+  const response = await fetch(endpoints.bff.holiday, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    credentials: "same-origin",
+    body: JSON.stringify({ action: "delete", id }),
+  });
+  const data = await parseEnvelope<{ id: number }>(response);
+  clearDedupe();
+  return data;
+}

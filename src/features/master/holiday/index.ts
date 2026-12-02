@@ -6,6 +6,7 @@ export {
   fetchHolidayList,
   saveHoliday,
   copyHolidayToNextYear,
+  deleteHoliday,
   isHolidayClientError,
 } from "./services/holiday-client";
 export type {

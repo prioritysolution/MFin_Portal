@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { DataTableAlign, DataTableProps } from "./types";
 import { useTranslations } from "next-intl";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -136,7 +136,6 @@ export function DataTable<T>({
   const cardClass =
     `rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5 ${className}`.trim();
   const awaitingFirstRows = loading && data.length === 0;
-  const [showSkeleton, setShowSkeleton] = useState(false);
   const visibleRows = maxVisibleRows ?? (pagination ? 8 : undefined);
   const fixedRowsHeight = visibleRows == null
     ? undefined
@@ -145,40 +144,11 @@ export function DataTable<T>({
   const columnCount =
     columns.length + (rowActions ? 1 : 0) + (selection ? 1 : 0);
 
-  if (!awaitingFirstRows && showSkeleton) {
-    setShowSkeleton(false);
-  }
-
-  // Fast responses should not flash a skeleton. Shimmer only if the wait lasts.
-  useEffect(() => {
-    if (!awaitingFirstRows) return;
-    const id = window.setTimeout(() => setShowSkeleton(true), 180);
-    return () => window.clearTimeout(id);
-  }, [awaitingFirstRows]);
-
   const scrollMaxHeight = maxHeight ?? "50dvh";
 
   // Only show full skeleton on initial load when there is NO data yet.
   // When data is already present, keep the table visible and show a sleek background progress bar.
   if (awaitingFirstRows && !fixedRowsHeight) {
-    if (!showSkeleton) {
-      return (
-        <section
-          className={`flex flex-col ${defaultMinHeightClass} ${cardClass}`}
-          style={minHeight ? { minHeight } : undefined}
-          aria-busy="true"
-        >
-          {heading}
-          <div
-            className="relative mb-3 h-0.5 overflow-hidden bg-slate-100"
-            aria-hidden="true"
-          >
-            <div className="animate-table-progress h-full w-1/3 rounded-full bg-brand" />
-          </div>
-          <div className="flex-1 min-h-48" />
-        </section>
-      );
-    }
     if (!hasHeading) {
       return (
         <DataTableSkeleton columns={columnCount} className={className} />
@@ -186,9 +156,16 @@ export function DataTable<T>({
     }
     return (
       <section
-        className={`flex flex-col ${defaultMinHeightClass} ${cardClass}`}
+        className={`relative flex flex-col ${defaultMinHeightClass} ${cardClass}`}
         style={minHeight ? { minHeight } : undefined}
+        aria-busy="true"
       >
+        <div
+          className="relative -mx-4 -mt-2 mb-3 h-0.5 overflow-hidden bg-slate-100 sm:-mx-5"
+          aria-hidden="true"
+        >
+          <div className="animate-table-progress h-full w-1/3 rounded-full bg-brand" />
+        </div>
         {heading}
         <DataTableSkeleton bare columns={columnCount} />
       </section>
@@ -272,8 +249,13 @@ export function DataTable<T>({
         aria-label={caption || (typeof title === "string" ? title : t("tableRegion"))}
         tabIndex={0}
       >
-        {awaitingFirstRows && showSkeleton ? (
-          <DataTableSkeleton bare columns={columnCount} showPagination={false} />
+        {awaitingFirstRows ? (
+          <DataTableSkeleton
+            bare
+            columns={columnCount}
+            rows={visibleRows ?? 6}
+            showPagination={false}
+          />
         ) : null}
         {data.length === 0 && !loading ? (
           <div className="grid h-full place-items-center py-8">

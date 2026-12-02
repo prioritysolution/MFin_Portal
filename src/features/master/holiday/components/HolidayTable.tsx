@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { formatDateDMY } from "@/lib/date-format";
-import { CalendarPlus, Pencil } from "lucide-react";
+import { CalendarPlus, Pencil, Trash2 } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
 import type { DataTableColumn } from "@/components/shared/DataTable";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
@@ -33,6 +33,8 @@ type HolidayTableProps = {
   onEdit: (row: Holiday) => void;
   onCopyNextYear?: (row: Holiday) => void;
   copyBusyId?: number | null;
+  onDelete?: (row: Holiday) => void;
+  deleteBusyId?: number | null;
   headerActions?: ReactNode;
 };
 
@@ -58,6 +60,8 @@ export function HolidayTable({
   onEdit,
   onCopyNextYear,
   copyBusyId,
+  onDelete,
+  deleteBusyId,
   headerActions,
 }: HolidayTableProps) {
   const t = useTranslations("master.holiday");
@@ -178,6 +182,18 @@ export function HolidayTable({
                 aria-label={t("edit")}
                 onClick={() => onEdit(row)}
               />
+              {onDelete ? (
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  icon={Trash2}
+                  disabled={deleteBusyId === row.id}
+                  tooltip={t("delete")}
+                  aria-label={t("delete")}
+                  onClick={() => onDelete(row)}
+                />
+              ) : null}
             </div>
           );
         },

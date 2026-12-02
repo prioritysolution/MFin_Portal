@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   copyHolidayToNextYear,
+  deleteHoliday,
   listHolidays,
   saveHoliday,
 } from "@/features/master/holiday/services/holiday.service";
@@ -69,6 +70,20 @@ export async function POST(request: Request) {
         success: true,
         message: "Holiday copied to next year successfully",
         data: holiday,
+      });
+    }
+
+    if (
+      typeof body === "object" &&
+      body !== null &&
+      "action" in body &&
+      (body as { action?: unknown }).action === "delete"
+    ) {
+      const result = await deleteHoliday((body as { id?: unknown }).id);
+      return NextResponse.json({
+        success: true,
+        message: "Holiday deleted successfully",
+        data: result,
       });
     }
 

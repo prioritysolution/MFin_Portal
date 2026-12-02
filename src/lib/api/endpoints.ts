@@ -369,6 +369,7 @@ export const endpoints = {
     list: "/api/HolidayGet",
     update: "/api/HolidayUpdate",
     copyNextYear: "/api/HolidayCopyNextYear",
+    delete: "/api/HolidayDelete",
   },
   center: {
     list: "/api/CenterList",

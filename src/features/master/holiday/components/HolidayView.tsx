@@ -19,6 +19,7 @@ import { HolidayForm } from "@/features/master/holiday/components/HolidayForm";
 import { getHolidayNextYearTarget } from "@/features/master/holiday/mappers/holiday.mapper";
 import {
   copyHolidayToNextYear,
+  deleteHoliday,
   fetchHolidayList,
   isHolidayClientError,
   saveHoliday,
@@ -104,6 +105,8 @@ export function HolidayView() {
   const [formError, setFormError] = useState<string | null>(null);
   const [copyTarget, setCopyTarget] = useState<Holiday | null>(null);
   const [copying, setCopying] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Holiday | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [successMessage, setSuccessMessage] = useToastText();
   const [actionError, setActionError] = useToastText();
 
@@ -298,6 +301,34 @@ export function HolidayView() {
     }
   }
 
+  async function executeDeleteHoliday() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setSuccessMessage(null);
+    setActionError(null);
+    try {
+      await deleteHoliday(deleteTarget.id);
+      setSuccessMessage(
+        t("deleteSuccess", {
+          purpose: deleteTarget.purpose,
+          date: formatDateDMY(deleteTarget.holidayDate),
+        }),
+      );
+      setReloadKey((key) => key + 1);
+    } catch (err) {
+      if (isHolidayClientError(err) && err.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      setActionError(
+        isHolidayClientError(err) ? err.message : tErrors("generic"),
+      );
+    } finally {
+      setDeleting(false);
+      setDeleteTarget(null);
+    }
+  }
+
   const defaultFormYear =
     appliedFilters.year || filters.year || String(new Date().getFullYear());
 
@@ -340,6 +371,11 @@ export function HolidayView() {
           setCopyTarget(row);
         }}
         copyBusyId={copying ? copyTarget?.id ?? null : null}
+        onDelete={(row) => {
+          setActionError(null);
+          setDeleteTarget(row);
+        }}
+        deleteBusyId={deleting ? deleteTarget?.id ?? null : null}
         headerActions={
           <Button type="button" icon={Plus} onClick={openCreate}>
             {t("add")}
@@ -383,6 +419,32 @@ export function HolidayView() {
             ? t("copyDialogConfirm", { year: String(copyTargetInfo.nextYear) })
             : undefined
         }
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+        onConfirm={executeDeleteHoliday}
+        actionType="delete"
+        loading={deleting}
+        title={t("deleteDialogTitle")}
+        description={
+          deleteTarget
+            ? t("deleteDialogDescription", {
+                purpose: deleteTarget.purpose,
+                date: formatDateDMY(deleteTarget.holidayDate),
+              })
+            : undefined
+        }
+        itemName={
+          deleteTarget
+            ? `${deleteTarget.purpose} · ${formatDateDMY(deleteTarget.holidayDate)}`
+            : undefined
+        }
+        itemType={t("deleteItemType")}
+        confirmLabel={t("deleteDialogConfirm")}
       />
 
       <HolidayForm

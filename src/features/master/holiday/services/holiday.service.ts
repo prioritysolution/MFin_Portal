@@ -183,8 +183,7 @@ export async function saveHoliday(input: unknown): Promise<Holiday> {
   });
 }
 
-/** Laravel: POST /api/HolidayCopyNextYear. */
-export async function copyHolidayToNextYear(id: unknown): Promise<Holiday> {
+function requireValidHolidayId(id: unknown): number {
   const validated = holidayCopyNextYearInputSchema.safeParse({ id });
   if (!validated.success) {
     throw new ApiError({
@@ -194,12 +193,18 @@ export async function copyHolidayToNextYear(id: unknown): Promise<Holiday> {
       details: validated.error.flatten(),
     });
   }
+  return validated.data.id;
+}
+
+/** Laravel: POST /api/HolidayCopyNextYear. */
+export async function copyHolidayToNextYear(id: unknown): Promise<Holiday> {
+  const validId = requireValidHolidayId(id);
 
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const data = await api.post<HolidayDto>(
       endpoints.holiday.copyNextYear,
-      { id: validated.data.id },
+      { id: validId },
       { accessToken: token, expectEnvelope: true },
     );
 
@@ -221,5 +226,25 @@ export async function copyHolidayToNextYear(id: unknown): Promise<Holiday> {
     }
 
     return holiday;
+  });
+}
+
+/** Laravel: POST /api/HolidayDelete. */
+export async function deleteHoliday(id: unknown): Promise<{ id: number }> {
+  const validId = requireValidHolidayId(id);
+
+  return withUnauthorizedClear(async () => {
+    const token = await requireAccessToken();
+    const data = await api.post<{ id?: unknown } | null>(
+      endpoints.holiday.delete,
+      { id: validId },
+      { accessToken: token, expectEnvelope: true },
+    );
+
+    const deletedId =
+      data && typeof data === "object" && "id" in data ? Number(data.id) : validId;
+    return {
+      id: Number.isInteger(deletedId) && deletedId > 0 ? deletedId : validId,
+    };
   });
 }
