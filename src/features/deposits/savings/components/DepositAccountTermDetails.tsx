@@ -30,6 +30,7 @@ type DepositAccountTermDetailsProps = {
   draft: TermDraft;
   prodTypeCd: number | null;
   applDate: string;
+  minStartDate?: string;
   schemeId: string;
   slabs: DepositSchemeSlab[];
   slabStatus: "idle" | "loading" | "ready" | "error";
@@ -58,6 +59,7 @@ export function DepositAccountTermDetails({
   draft,
   prodTypeCd,
   applDate,
+  minStartDate,
   schemeId, slabs, slabStatus, selectedSlab, validSlab, tenure, tenureUnit,
   interestType, interestPayout, onRetrySlabs, onSlabSelect, onTenureChange,
   quote, quoteStatus, quoteError, onRetryQuote,
@@ -94,7 +96,7 @@ export function DepositAccountTermDetails({
           label={t("startDate")}
           required
           value={termStartDate(draft, applDate)}
-          min={applDate || undefined}
+          min={minStartDate || undefined}
           max={todayYmd()}
           error={errors.tdStartDate}
           onChange={(startDate) => onChange({ startDate, startTouched: true })}

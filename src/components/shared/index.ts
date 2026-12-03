@@ -9,6 +9,8 @@ export type {
 } from "./DataTable";
 
 export { BrandLogo } from "./BrandLogo";
+export { BrandLoader } from "./BrandLoader";
+export { BrandLoaderBase } from "./BrandLoaderBase";
 export { PageHeader } from "./PageHeader";
 export { FilterPanel } from "./FilterPanel";
 export { PrintFrame, PRINT_PAGE_TOKEN, PRINT_PAGES_TOKEN } from "./PrintFrame";

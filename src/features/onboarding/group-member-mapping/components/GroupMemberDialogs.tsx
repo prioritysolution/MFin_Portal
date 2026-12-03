@@ -8,7 +8,6 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { DateField, SelectField, TextAreaField, TextField } from "@/components/ui/Form";
 import { Select, type SelectOption } from "@/components/ui/Select";
-import { DatePicker } from "@/components/ui/DatePicker";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { showToast } from "@/components/ui/toast";
 import { fetchGroups } from "@/features/onboarding/group-management/services/group-client";
@@ -303,6 +302,7 @@ export function MoveMemberModal({
   open,
   group,
   row,
+  minMembers = MIN_GROUP_MEMBERS,
   onClose,
   onSaved,
   onWarning,
@@ -310,6 +310,7 @@ export function MoveMemberModal({
   open: boolean;
   group: Group | null;
   row: GroupMembership | null;
+  minMembers?: number;
   onClose: () => void;
   onSaved: (message: string) => void;
   onWarning: (message: string) => void;
@@ -462,9 +463,9 @@ export function MoveMemberModal({
         {roleName !== "Member" ? (
           <p className="text-amber-800">{t("willLoseRole", { group: group?.groupName ?? "", role: t(`roles.${roleName}`) })}</p>
         ) : null}
-        {active - 1 < MIN_GROUP_MEMBERS ? (
+        {active - 1 < minMembers ? (
           <p className="text-amber-800">
-            {t("willDropBelow", { group: group?.groupName ?? "", count: Math.max(0, active - 1), minimum: MIN_GROUP_MEMBERS })}
+            {t("willDropBelow", { group: group?.groupName ?? "", count: Math.max(0, active - 1), minimum: minMembers })}
           </p>
         ) : null}
       </div>
@@ -555,21 +556,22 @@ export function EditMembershipModal({
         }
       >
         <div className="space-y-4">
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-slate-700">{t("role")}</span>
-            <Select
-              aria-label={t("role")}
-              value={role}
-              onChange={(value) => setRole(value as MemberRole)}
-              options={MEMBER_ROLES.filter((item) => item === "Member" || item === role || !taken.has(item)).map(
-                (item) => ({ value: item, label: t(`roles.${item}`) }),
-              )}
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-slate-700">{t("joinDate")}</span>
-            <DatePicker value={joinDate} onChange={setJoinDate} max={todayYmd()} aria-label={t("joinDate")} />
-          </label>
+          <SelectField
+            label={t("role")}
+            searchable={false}
+            clearable={false}
+            value={role}
+            onChange={(value) => setRole(value as MemberRole)}
+            options={MEMBER_ROLES.filter((item) => item === "Member" || item === role || !taken.has(item)).map(
+              (item) => ({ value: item, label: t(`roles.${item}`) }),
+            )}
+          />
+          <DateField
+            label={t("joinDate")}
+            value={joinDate}
+            onChange={setJoinDate}
+            max={todayYmd()}
+          />
           {error ? <p className="text-sm text-danger">{error}</p> : null}
         </div>
       </Modal>
@@ -594,6 +596,7 @@ export function ExitMemberModal({
   open,
   group,
   row,
+  minMembers = MIN_GROUP_MEMBERS,
   onClose,
   onSaved,
   onWarning,
@@ -601,6 +604,7 @@ export function ExitMemberModal({
   open: boolean;
   group: Group | null;
   row: GroupMembership | null;
+  minMembers?: number;
   onClose: () => void;
   onSaved: (message: string) => void;
   onWarning: (message: string) => void;
@@ -661,33 +665,33 @@ export function ExitMemberModal({
       }
     >
       <div className="space-y-4 text-sm">
-        <label className="block">
-          <span className="mb-1 block font-medium text-slate-700">{t("reason")}</span>
-          <textarea autoComplete="off"
-            value={reason}
-            maxLength={200}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder={t("reasonPlaceholder")}
-            className="input min-h-20 w-full"
-          />
-          {error ? <span className="mt-1 block text-danger">{error}</span> : null}
-        </label>
-        <label className="block">
-          <span className="mb-1 block font-medium text-slate-700">{t("exitDate")}</span>
-          <DatePicker
-            value={exitDate}
-            onChange={setExitDate}
-            min={row?.joinDate ?? undefined}
-            max={todayYmd()}
-            aria-label={t("exitDate")}
-          />
-        </label>
+        <TextAreaField
+          label={t("reason")}
+          required
+          rows={3}
+          maxLength={200}
+          value={reason}
+          onChange={(value) => {
+            setReason(value);
+            if (error) setError("");
+          }}
+          placeholder={t("reasonPlaceholder")}
+          hint={`${reason.length}/200`}
+          error={error || undefined}
+        />
+        <DateField
+          label={t("exitDate")}
+          value={exitDate}
+          onChange={setExitDate}
+          min={row?.joinDate ?? undefined}
+          max={todayYmd()}
+        />
         {roleName !== "Member" ? (
           <p className="text-amber-800">{t("willLoseRole", { group: group?.groupName ?? "", role: t(`roles.${roleName}`) })}</p>
         ) : null}
-        {active - 1 < MIN_GROUP_MEMBERS ? (
+        {active - 1 < minMembers ? (
           <p className="text-amber-800">
-            {t("willDropBelow", { group: group?.groupName ?? "", count: Math.max(0, active - 1), minimum: MIN_GROUP_MEMBERS })}
+            {t("willDropBelow", { group: group?.groupName ?? "", count: Math.max(0, active - 1), minimum: minMembers })}
           </p>
         ) : null}
       </div>

@@ -180,6 +180,23 @@ body {
   animation: skeleton-pulse 1.5s ease-in-out infinite;
 }
 
+@keyframes brand-loader-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(60%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.brand-loader-bar {
+  background: linear-gradient(90deg, var(--brand), var(--accent-blue), var(--brand));
+  animation: brand-loader-slide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 .skeleton-block--inverse {
   background: color-mix(in srgb, white 32%, transparent);
 }
@@ -458,6 +475,8 @@ html.dark .toast-card--info {
   .page-transition--loading,
   .content-settle,
   .skeleton-block,
+  .brand-loader-bar,
+  .animate-table-progress,
   .modal-panel,
   .toast-card,
   .toast-card--leaving,
@@ -467,6 +486,13 @@ html.dark .toast-card--info {
   .toast-life {
     animation: none;
     transition: none;
+  }
+
+  .brand-loader-bar,
+  .animate-table-progress {
+    width: 100%;
+    transform: none;
+    opacity: 0.65;
   }
 }
 

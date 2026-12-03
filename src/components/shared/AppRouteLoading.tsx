@@ -7,12 +7,22 @@ import {
   PageFormSkeleton,
   PageListSkeleton,
 } from "@/components/shared/skeletons";
+import { DepositAccountDetailSkeleton } from "@/features/deposits/savings/components/DepositAccountDetailSkeleton";
 
 const FORM_ROUTES = new Set([
   "/master/company-profile",
   "/master/timings",
+  "/master/business-hours",
   "/master/rbi-policies",
+  "/master/wifi-sync",
+  "/security/login-settings",
+  "/account/change-password",
+  "/profile",
+  "/onboarding/membership-closure",
+  "/support/raise-ticket",
 ]);
+
+const DETAIL_ROUTES = new Set(["/onboarding/member-360-enquiry"]);
 
 /** Tab ids in the same order as the section switcher. */
 const TAB_ORDER: Record<string, readonly string[]> = {
@@ -60,20 +70,37 @@ function tabSelection(
   return { count: order.length, active: index >= 0 ? index : 0 };
 }
 
+function isCreateOrEditRoute(pathname: string): boolean {
+  return /^\/.+\/(new|open|edit|create)$/.test(pathname);
+}
+
+function isDetailRoute(pathname: string): boolean {
+  if (DETAIL_ROUTES.has(pathname)) return true;
+  if (/^\/deposits\/savings\/(?!new$|open$)[^/]+$/.test(pathname)) return true;
+  if (/^\/deposits\/fd-settlement\/[^/]+$/.test(pathname)) return true;
+  return false;
+}
+
 /**
- * Path-aware route loading UI for (app) navigations and first paint.
+ * Path-aware skeleton loading UI for (app) navigations and refreshes.
+ * Keeps Header, Sidebar, and Footer mounted inside AppShell.
  */
 export function AppRouteLoading() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const tabs = tabSelection(pathname, searchParams.get("tab"));
+
   let content = (
     <PageListSkeleton tabs={tabs?.count ?? 0} activeTab={tabs?.active ?? 0} />
   );
   if (pathname === "/" || pathname === "" || pathname === "/dashboard") {
     content = <DashboardSkeleton />;
+  } else if (isCreateOrEditRoute(pathname)) {
+    content = <PageFormSkeleton fields={10} />;
   } else if (FORM_ROUTES.has(pathname)) {
     content = <PageFormSkeleton />;
+  } else if (isDetailRoute(pathname)) {
+    content = <DepositAccountDetailSkeleton showHeader />;
   }
 
   return (

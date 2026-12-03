@@ -4,6 +4,7 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
+import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
 import type {
   GlobalSetting,
   GlobalSettingLanguage,
@@ -66,18 +67,29 @@ export function isGlobalSettingsClientError(
   );
 }
 
+const GLOBAL_SETTINGS_CACHE_KEY = "master:global-settings";
+
+export function clearGlobalSettingsCache(): void {
+  clearDedupe(GLOBAL_SETTINGS_CACHE_KEY);
+}
+
 export async function fetchGlobalSettings(
   signal?: AbortSignal,
 ): Promise<GlobalSetting[]> {
-  const response = await fetch(endpoints.bff.globalSettings, {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    credentials: "same-origin",
-    cache: "no-store",
-    signal,
-  });
-  const result = await parseEnvelope<GlobalSetting[]>(response);
-  return Array.isArray(result.data) ? result.data : [];
+  const load = async () => {
+    const response = await fetch(endpoints.bff.globalSettings, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+    });
+    const result = await parseEnvelope<GlobalSetting[]>(response);
+    return Array.isArray(result.data) ? result.data : [];
+  };
+  if (signal) return load();
+  const rows = await dedupeRequest(GLOBAL_SETTINGS_CACHE_KEY, load, 60_000);
+  return rows.map((row) => ({ ...row }));
 }
 
 export async function fetchGlobalSettingLanguages(
@@ -110,5 +122,6 @@ export async function updateGlobalSetting(
     body: JSON.stringify(input),
   });
   const result = await parseEnvelope<GlobalSetting>(response);
+  clearGlobalSettingsCache();
   return result.data;
 }

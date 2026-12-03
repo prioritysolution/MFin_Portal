@@ -26,7 +26,7 @@ import {
 import { TimePicker } from "@/components/ui/TimePicker";
 import { Link } from "@/i18n/navigation";
 import type { SelectOption } from "@/components/ui/Select";
-import type { Group, GroupSaveInput } from "../types/group.types";
+import type { Group, GroupMemberLimits, GroupSaveInput } from "../types/group.types";
 import type { Branch } from "@/features/master/branch/types/branch.types";
 import type { Center } from "@/features/master/center/types/center.types";
 import type { State } from "@/features/master/organization/types/organization.types";
@@ -34,6 +34,8 @@ import type { Staff } from "@/features/master/staff/types/staff.types";
 import type { ApplOption } from "@/features/master/appl-options/types/appl-options.types";
 import { fetchCenterList } from "@/features/master/center/services/center-client";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
+import { fetchMemberships } from "@/features/onboarding/group-member-mapping/services/member-group-client";
+import type { GroupMembership } from "@/features/onboarding/group-member-mapping/types/member-group.types";
 
 export type GroupFormState = {
   groupName: string;
@@ -81,7 +83,7 @@ const EMPTY_FORM: GroupFormState = {
   formationDate: "",
   registrationNo: "",
   registrationDate: "",
-  memberNo: "10",
+  memberNo: "",
   groupGenderCd: "",
   foId: "",
   meetingFrequencyCd: "",
@@ -121,10 +123,74 @@ export type GroupManagementFormProps = {
   dayOptions: ApplOption[];
   isBranchBound?: boolean;
   defaultBranchId?: number;
+  memberLimits?: GroupMemberLimits | null;
   serverFieldErrors?: Partial<Record<keyof GroupFormState, string>>;
   onClose: () => void;
   onSubmit: (input: GroupSaveInput) => void;
 };
+
+function getMemberCountError(
+  raw: string,
+  limits: GroupMemberLimits | null | undefined,
+  isEdit: boolean,
+  activeMembers: number,
+): string | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return isEdit ? undefined : "Number of members is required.";
+  }
+  if (!/^\d+$/.test(trimmed)) {
+    return "Enter a valid positive whole number.";
+  }
+  const num = Number(trimmed);
+  if (num < 1) {
+    return "Enter at least 1 member.";
+  }
+  const cfgMin = limits && limits.min > 0 ? limits.min : null;
+  const cfgMax = limits && limits.max > 0 ? limits.max : null;
+  if (cfgMin != null && num < cfgMin) {
+    return `Must be at least ${cfgMin} members (per Global Settings).`;
+  }
+  if (isEdit && num < activeMembers) {
+    return `Cannot be below current active member count (${activeMembers}).`;
+  }
+  if (cfgMax != null && num > cfgMax) {
+    return `Must be at most ${cfgMax} members (per Global Settings).`;
+  }
+  return undefined;
+}
+
+function describeMemberLimits(
+  limits: GroupMemberLimits | null | undefined,
+  activeMembers: number,
+  isEdit: boolean,
+): {
+  minAttr: number;
+  maxAttr: number | undefined;
+  placeholder: string;
+  hint: string;
+} {
+  const cfgMin = limits && limits.min > 0 ? limits.min : null;
+  const cfgMax = limits && limits.max > 0 ? limits.max : null;
+  const minAttr = Math.max(cfgMin ?? 1, isEdit ? activeMembers : 0);
+  const maxAttr = cfgMax ?? undefined;
+
+  let placeholder = isEdit ? "Optional" : "Enter member count";
+  let hint = "No global limit configured";
+
+  if (cfgMin != null && cfgMax != null) {
+    placeholder = `${minAttr}–${cfgMax}`;
+    hint = "Per Global Settings";
+  } else if (cfgMin != null) {
+    placeholder = `Min ${minAttr}`;
+    hint = `Minimum ${cfgMin} (per Global Settings)`;
+  } else if (cfgMax != null) {
+    placeholder = `${minAttr}–${cfgMax}`;
+    hint = `Maximum ${cfgMax} (per Global Settings)`;
+  }
+
+  return { minAttr, maxAttr, placeholder, hint };
+}
 
 export function GroupManagementForm({
   open,
@@ -138,6 +204,7 @@ export function GroupManagementForm({
   dayOptions,
   isBranchBound = false,
   defaultBranchId,
+  memberLimits = null,
   serverFieldErrors = {},
   onClose,
   onSubmit,
@@ -154,7 +221,7 @@ export function GroupManagementForm({
         formationDate: editing.formationDate ?? "",
         registrationNo: editing.registrationNo ?? "",
         registrationDate: editing.registrationDate ?? "",
-        memberNo: editing.memberNo ? String(editing.memberNo) : "10",
+        memberNo: editing.memberNo != null ? String(editing.memberNo) : "",
         groupGenderCd: editing.groupGenderCd ? String(editing.groupGenderCd) : "",
         foId: editing.foId ? String(editing.foId) : "",
         meetingFrequencyCd: editing.meetingFrequencyCd
@@ -213,7 +280,7 @@ export function GroupManagementForm({
         formationDate: editing.formationDate ?? "",
         registrationNo: editing.registrationNo ?? "",
         registrationDate: editing.registrationDate ?? "",
-        memberNo: editing.memberNo ? String(editing.memberNo) : "10",
+        memberNo: editing.memberNo != null ? String(editing.memberNo) : "",
         groupGenderCd: editing.groupGenderCd ? String(editing.groupGenderCd) : "",
         foId: editing.foId ? String(editing.foId) : "",
         meetingFrequencyCd: editing.meetingFrequencyCd
@@ -266,9 +333,35 @@ export function GroupManagementForm({
 
   const [formCenters, setFormCenters] = useState<Center[]>([]);
   const [formStaff, setFormStaff] = useState<Staff[]>([]);
+  const [groupMembers, setGroupMembers] = useState<GroupMembership[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
   const [lookupBranch, setLookupBranch] = useState("");
   const [lookupStatus, setLookupStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [lookupReload, setLookupReload] = useState(0);
+
+  const editingGroupId = editing?.groupId ?? null;
+  useEffect(() => {
+    if (!open || !editingGroupId) {
+      setGroupMembers([]);
+      setMembersLoading(false);
+      return;
+    }
+    let active = true;
+    setMembersLoading(true);
+    fetchMemberships({ groupId: editingGroupId, isActive: true, perPage: 200 })
+      .then((res) => {
+        if (active) setGroupMembers(res.items);
+      })
+      .catch(() => {
+        if (active) setGroupMembers([]);
+      })
+      .finally(() => {
+        if (active) setMembersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, editingGroupId]);
 
   useEffect(() => {
     const branchId = Number(form.branchId);
@@ -355,8 +448,39 @@ export function GroupManagementForm({
     [dayOptions],
   );
 
+  const memberLimitMeta = useMemo(
+    () => describeMemberLimits(memberLimits, editing?.activeMembers ?? 0, Boolean(editing)),
+    [memberLimits, editing],
+  );
+
+  const officeBearerBaseOptions: SelectOption[] = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const member of groupMembers) {
+      const id = String(member.memberId);
+      const code = member.memberCode || `ID ${member.memberId}`;
+      map.set(id, `${member.memberName} (${code})`);
+    }
+    if (editing) {
+      const existing: Array<[number | null, string | null]> = [
+        [editing.presidentMemberId, editing.presidentName],
+        [editing.secretaryMemberId, editing.secretaryName],
+        [editing.treasurerMemberId, editing.treasurerName],
+      ];
+      for (const [id, name] of existing) {
+        if (id && !map.has(String(id))) {
+          map.set(String(id), name ? `${name} (ID ${id})` : `Member #${id}`);
+        }
+      }
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [groupMembers, editing]);
+
+  const filterBearerOptions = (excludeA: string, excludeB: string) =>
+    officeBearerBaseOptions.filter(
+      (opt) => opt.value !== excludeA && opt.value !== excludeB,
+    );
+
   // Office bearer options (president / secretary / treasurer)
-  // For Edit, show president / secretary / treasurer and allow entering member ID or selecting
   const isBranchLocked = Boolean(
     isBranchBound || (editing && editing.activeMembers > 0),
   );
@@ -415,13 +539,14 @@ export function GroupManagementForm({
         "Registration date must be on or after formation date.";
     }
 
-    // Member number (min 4, max 10)
-    const minMembers = editing ? Math.max(4, editing.activeMembers) : 4;
-    if (form.memberNo) {
-      const num = Number(form.memberNo);
-      if (!/^\d+$/.test(form.memberNo) || num < minMembers || num > 10) {
-        errors.memberNo = `Allowed range is ${minMembers}–10 members.`;
-      }
+    const memberError = getMemberCountError(
+      form.memberNo,
+      memberLimits,
+      Boolean(editing),
+      editing?.activeMembers ?? 0,
+    );
+    if (memberError) {
+      errors.memberNo = memberError;
     }
 
     // PIN code: 6 digits, not starting with 0
@@ -689,15 +814,36 @@ export function GroupManagementForm({
               {/* No. of Members */}
               <TextField
                 label={t("memberCount")}
+                required={!editing}
                 type="number"
-                min={editing ? Math.max(4, editing.activeMembers) : 4}
-                max={10}
-                placeholder="4–10"
+                step={1}
+                restrict="digits"
+                min={memberLimitMeta.minAttr}
+                max={memberLimitMeta.maxAttr}
+                placeholder={memberLimitMeta.placeholder}
                 value={form.memberNo}
-                error={fieldErrors.memberNo}
-                hint={`Allowed ${
-                  editing ? Math.max(4, editing.activeMembers) : 4
-                }–10`}
+                error={
+                  fieldErrors.memberNo ??
+                  (editing && form.memberNo.trim() !== ""
+                    ? getMemberCountError(
+                        form.memberNo,
+                        memberLimits,
+                        true,
+                        editing.activeMembers,
+                      )
+                    : undefined)
+                }
+                hint={memberLimitMeta.hint}
+                validate={(val, final) =>
+                  final
+                    ? getMemberCountError(
+                        val,
+                        memberLimits,
+                        Boolean(editing),
+                        editing?.activeMembers ?? 0,
+                      )
+                    : undefined
+                }
                 onChange={(val) => updateField("memberNo", val)}
               />
 
@@ -925,43 +1071,50 @@ export function GroupManagementForm({
                 </Link>
               </div>
 
-              {editing.activeMembers === 0 ? (
+              {editing.activeMembers === 0 && groupMembers.length === 0 ? (
                 <div className="mb-3 rounded-xl border border-dashed border-amber-300 bg-amber-50/70 p-3">
                   <p className="text-xs text-amber-800">
-                    No active members mapped in this group yet. You can assign Member IDs below now, or map members first in Group Member Mapping.
+                    No active members mapped in this group yet. Add members first in{" "}
+                    <Link
+                      href={`/onboarding/group-member-mapping?groupId=${editing.groupId}`}
+                      className="font-semibold underline"
+                    >
+                      Group Member Mapping
+                    </Link>{" "}
+                    before assigning office bearers.
                   </p>
                 </div>
               ) : null}
 
               <div className="grid gap-4 sm:grid-cols-3">
-                <TextField
-                  label={t("presidentId")}
-                  restrict="digits"
-                  placeholder="Enter member ID (e.g. 9001)"
+                <SelectField
+                  label={t("president")}
+                  options={filterBearerOptions(form.secretaryMemberId, form.treasurerMemberId)}
                   value={form.presidentMemberId}
                   error={fieldErrors.presidentMemberId}
+                  disabled={membersLoading && officeBearerBaseOptions.length === 0}
+                  placeholder={membersLoading ? "Loading members..." : "Select president"}
                   onChange={(val) => updateField("presidentMemberId", val)}
-                  hint={editing.presidentName ? `Current: ${editing.presidentName}` : undefined}
                 />
 
-                <TextField
-                  label={t("secretaryId")}
-                  restrict="digits"
-                  placeholder="Enter member ID (e.g. 9002)"
+                <SelectField
+                  label={t("secretary")}
+                  options={filterBearerOptions(form.presidentMemberId, form.treasurerMemberId)}
                   value={form.secretaryMemberId}
                   error={fieldErrors.secretaryMemberId}
+                  disabled={membersLoading && officeBearerBaseOptions.length === 0}
+                  placeholder={membersLoading ? "Loading members..." : "Select secretary"}
                   onChange={(val) => updateField("secretaryMemberId", val)}
-                  hint={editing.secretaryName ? `Current: ${editing.secretaryName}` : undefined}
                 />
 
-                <TextField
-                  label={t("treasurerId")}
-                  restrict="digits"
-                  placeholder="Enter member ID (e.g. 9003)"
+                <SelectField
+                  label={t("treasurer")}
+                  options={filterBearerOptions(form.presidentMemberId, form.secretaryMemberId)}
                   value={form.treasurerMemberId}
                   error={fieldErrors.treasurerMemberId}
+                  disabled={membersLoading && officeBearerBaseOptions.length === 0}
+                  placeholder={membersLoading ? "Loading members..." : "Select treasurer"}
                   onChange={(val) => updateField("treasurerMemberId", val)}
-                  hint={editing.treasurerName ? `Current: ${editing.treasurerName}` : undefined}
                 />
               </div>
             </section>

@@ -3010,11 +3010,20 @@
       "requestFailed": "The KYC document could not be saved",
       "numberHint": {
         "1": "12 digits, not starting with 0 or 1",
-        "2": "3 letters and 7 digits",
-        "3": "4–20 letters, digits, / or -",
-        "4": "1 letter and 7 digits",
-        "5": "State, RTO, then 9–12 characters",
-        "6": "3–25 letters, digits, / or -"
+        "2": "5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)",
+        "3": "3 letters and 7 digits",
+        "4": "4–20 letters, digits, / or -",
+        "5": "1 letter and 7 digits",
+        "6": "State, RTO, then 9–12 characters"
+      },
+      "numberHintByKind": {
+        "aadhaar": "12 digits, not starting with 0 or 1",
+        "pan": "5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)",
+        "voter": "3 letters and 7 digits",
+        "ration": "4–20 letters, digits, / or -",
+        "passport": "1 letter and 7 digits",
+        "dl": "State, RTO, then 9–12 characters",
+        "others": "3–25 letters, digits, / or -"
       },
       "emptyHint": "Add Aadhaar, PAN, Voter ID or other documents to complete this member's KYC."
     },
@@ -3112,11 +3121,33 @@
       },
       "numberHint": {
         "1": "12 digits, not starting with 0 or 1",
-        "2": "3 letters and 7 digits",
-        "3": "4–20 letters, digits, / or -",
-        "4": "1 letter and 7 digits",
-        "5": "State, RTO, then 9–12 characters",
-        "6": "3–25 letters, digits, / or -"
+        "2": "5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)",
+        "3": "3 letters and 7 digits",
+        "4": "4–20 letters, digits, / or -",
+        "5": "1 letter and 7 digits",
+        "6": "State, RTO, then 9–12 characters"
+      },
+      "numberHintByKind": {
+        "aadhaar": "12 digits, not starting with 0 or 1",
+        "pan": "5 letters, 4 digits, 1 letter (e.g. ABCDE1234F)",
+        "voter": "3 letters and 7 digits",
+        "ration": "4–20 letters, digits, / or -",
+        "passport": "1 letter and 7 digits",
+        "dl": "State, RTO, then 9–12 characters",
+        "others": "3–25 letters, digits, / or -"
+      },
+      "checklistTitle": "Verification checklist",
+      "checkName": "Name matches",
+      "checkDob": "DOB matches",
+      "checkPhoto": "Photo matches",
+      "checkNumber": "Number legible",
+      "quickReasons": {
+        "imageUnclear": "Image not clear",
+        "nameMismatch": "Name mismatch",
+        "dobMismatch": "DOB mismatch",
+        "numberMismatch": "Number mismatch",
+        "documentExpired": "Document expired",
+        "tampered": "Suspected tampering"
       }
     },
     "groupMemberMapping": {
@@ -4141,7 +4172,7 @@
           "refAcNo": "Reference Account No",
           "tdsDeduct": "Deduct TDS",
           "errors": {
-            "start": "Start date cannot be before the application date or in the future.",
+            "start": "Start date must be between the financial year start date and today.",
             "ref": "Reference account number must be 15 characters or fewer.",
             "periodRange": "Period must be 0–50 years, 0–120 months and 0–120 days.",
             "periodRequired": "Enter a deposit period.",
@@ -4183,7 +4214,7 @@
           "productType": "Select a product type.",
           "customerType": "This customer type does not match the product. Choose another customer.",
           "sbRemarks": "Remarks must be 250 characters or fewer.",
-          "sbStart": "Start date cannot be before the application date or in the future.",
+          "sbStart": "Start date must be between the financial year start date and today.",
           "sbAccount": "Account number must be from 1 to 32767.",
           "sbRef": "Reference account number must be 15 characters or fewer.",
           "sbCbs": "CBS account number must be 25 characters or fewer.",

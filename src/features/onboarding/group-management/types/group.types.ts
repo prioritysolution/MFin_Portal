@@ -137,3 +137,9 @@ export type GroupTabCounts = {
   suspended: number;
   closed: number;
 };
+
+/** Global Settings limits (`mst_settings_global` IDs 3 & 4); `0` disables that limit. */
+export type GroupMemberLimits = {
+  min: number;
+  max: number;
+};

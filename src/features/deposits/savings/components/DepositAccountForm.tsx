@@ -28,6 +28,7 @@ import { DepositAccountSummaryStep } from "./DepositAccountSummaryStep";
 import { fetchMemberNominees, isMemberClientError } from "@/features/onboarding/member-registration/services/member-client";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
+import { fetchFinYearList } from "@/features/master/fin-year";
 import { fetchDepositSchemeSlabs } from "@/features/master/deposit-interest/services/deposit-interest-client";
 import type { DepositSchemeSlab } from "@/features/master/deposit-interest/types/deposit-interest.types";
 import type { Branch } from "@/features/master/branch/types/branch.types";
@@ -187,6 +188,7 @@ function FormSection({
 
 function SavingsDetails({
   form,
+  minStartDate,
   locked,
   showAccountNo,
   scheme,
@@ -195,6 +197,7 @@ function SavingsDetails({
   onChange,
 }: {
   form: FormState;
+  minStartDate?: string;
   locked: boolean;
   showAccountNo: boolean;
   scheme: DepositProductScheme | null;
@@ -227,7 +230,7 @@ function SavingsDetails({
           label={t("form.sb.startDate")}
           required
           value={startDate}
-          min={form.applDate || undefined}
+          min={minStartDate || undefined}
           max={todayYmd()}
           disabled={locked}
           error={errors.sbStartDate}
@@ -340,6 +343,7 @@ type FormState = {
   specialCatgCd: string;
   nomRegd: boolean;
   applDate: string;
+  applDateTouched: boolean;
   applNo: string;
   branchId: string;
   foId: string;
@@ -415,6 +419,7 @@ function emptyState(): FormState {
     specialCatgCd: String(SPECIAL_NORMAL),
     nomRegd: false,
     applDate: todayYmd(),
+    applDateTouched: false,
     applNo: "",
     branchId: "",
     foId: "",
@@ -451,6 +456,7 @@ function stateFromAccount(account: DepositAccount): FormState {
         : String(SPECIAL_NORMAL),
     nomRegd: account.nomRegd,
     applDate: account.applDate || todayYmd(),
+    applDateTouched: true,
     applNo: account.applNo,
     branchId: account.branchId != null ? String(account.branchId) : "",
     foId: account.foId != null ? String(account.foId) : "",
@@ -584,6 +590,7 @@ function DepositAccountFormBody({
   const [opModes, setOpModes] = useState<ApplOption[]>([]);
   const [categories, setCategories] = useState<ApplOption[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [finYearStart, setFinYearStart] = useState<string | null>(null);
   const [paymentModes, setPaymentModes] = useState<ApplOption[]>([]);
   const [maturityOptions, setMaturityOptions] = useState<ApplOption[]>([]);
   const [termSlabs, setTermSlabs] = useState<DepositSchemeSlab[]>([]);
@@ -656,6 +663,16 @@ function DepositAccountFormBody({
   const selectedHolderCount = new Set([form.customer?.id, form.joint1?.id, form.joint2?.id].filter((id): id is number => id != null)).size;
   const maxSignatories = signatoryLimit(Number(form.opModeCd), signatoryMode === "holders" ? selectedHolderCount : undefined);
   const prodTypeCd = form.prodTypeCd ? Number(form.prodTypeCd) : null;
+  const effectiveMinStart = (touched: boolean) => {
+    if (mode === "edit" && !touched && account?.startDate) {
+      return !finYearStart || account.startDate < finYearStart
+        ? account.startDate
+        : finYearStart;
+    }
+    return finYearStart ?? undefined;
+  };
+  const sbMinStartDate = effectiveMinStart(form.sbStartTouched);
+  const tdMinStartDate = effectiveMinStart(form.term.startTouched);
   const termStart = termStartDate(form.term, form.applDate);
   const selectedTermSlab = termSlab?.schemeId === form.schemeId && termSlab.startDate === termStart
     ? termSlab.slab : null;
@@ -667,7 +684,7 @@ function DepositAccountFormBody({
     tenureNumber <= selectedTermSlab.maxDuration;
   const quoteKey = useMemo(() => {
     if (!isTerm || mode !== "create" || !validTermSlab || !selectedTermSlab || !prodTypeCd) return "";
-    const problems = termIssues(form.term, form.applDate, prodTypeCd);
+    const problems = termIssues(form.term, form.applDate, prodTypeCd, tdMinStartDate);
     if (problems.tdStartDate || problems.tdPeriod || problems.tdInstAmount || problems.tdInstNo) return "";
     if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(form.term.instAmount.trim())) return "";
     const request: TermQuoteRequest = {
@@ -679,7 +696,7 @@ function DepositAccountFormBody({
       tds_deduct: form.term.tdsDeduct,
     };
     return JSON.stringify(request);
-  }, [isTerm, mode, validTermSlab, selectedTermSlab, prodTypeCd, form.term, form.applDate, form.schemeId, termStart, tenureNumber, termUnit]);
+  }, [isTerm, mode, validTermSlab, selectedTermSlab, prodTypeCd, form.term, form.applDate, form.schemeId, termStart, tenureNumber, termUnit, tdMinStartDate]);
   const activeQuote = quoteKey && quoteResult?.key === quoteKey && quoteStatus === "ready" ? quoteResult.quote : null;
 
   useEffect(() => {
@@ -799,9 +816,10 @@ function DepositAccountFormBody({
     let cancelled = false;
     async function load() {
       setOptionLoadError(false);
-      const [groups, branchResult] = await Promise.all([
+      const [groups, branchResult, finYearResult] = await Promise.all([
         fetchApplOptionsBatch([OPT_CUST_TYPE, OPT_STATUS, OPT_OP_MODE, OPT_SPECIAL, OPT_RELATION, OPT_PAYMENT_MODE]).catch(() => null),
         fetchBranchList({ page: 1, perPage: 200, isActive: 1 }).catch((): null => null),
+        fetchFinYearList({ isActive: 1, page: 1, perPage: 200 }).catch(() => null),
       ]);
       if (cancelled) return;
       if (!groups) { setOptionLoadError(true); return; }
@@ -817,6 +835,12 @@ function DepositAccountFormBody({
       setPaymentModes(groups[OPT_PAYMENT_MODE] ?? []);
       if (branchResult?.items) {
         setBranches(branchResult.items);
+      }
+      const activeYear =
+        finYearResult?.items.find((year) => year.isActive) ??
+        finYearResult?.items[0];
+      if (activeYear?.startDate && parseYmd(activeYear.startDate)) {
+        setFinYearStart(activeYear.startDate.slice(0, 10));
       }
     }
     void load();
@@ -1114,9 +1138,19 @@ function DepositAccountFormBody({
   );
 
   function patch(partial: Partial<FormState>) {
-    setForm((current) => ({ ...current, ...partial }));
-    const nextForm = { ...form, ...partial };
-    const changed = Object.keys(partial);
+    const resolved: Partial<FormState> = { ...partial };
+    if (
+      "sbStartDate" in partial &&
+      partial.sbStartDate &&
+      !form.applDateTouched &&
+      partial.sbStartDate < form.applDate &&
+      (!form.customer?.anchorDate || partial.sbStartDate >= form.customer.anchorDate)
+    ) {
+      resolved.applDate = partial.sbStartDate;
+    }
+    setForm((current) => ({ ...current, ...resolved }));
+    const nextForm = { ...form, ...resolved };
+    const changed = Object.keys(resolved);
     setFieldErrors((current) => {
       const next = { ...current };
       const check = (key: string, invalid: boolean, message: string) => {
@@ -1127,14 +1161,14 @@ function DepositAccountFormBody({
       if (changed.includes("applDate")) {
         check("applDate", !nextForm.applDate || nextForm.applDate > todayYmd() || Boolean(nextForm.customer?.anchorDate && nextForm.applDate < nextForm.customer.anchorDate), t("form.errors.applDate"));
         if (isTerm && current.tdStartDate) {
-          const issue = termIssues(nextForm.term, nextForm.applDate, prodTypeCd).tdStartDate;
+          const issue = termIssues(nextForm.term, nextForm.applDate, prodTypeCd, tdMinStartDate).tdStartDate;
           if (issue) next.tdStartDate = termError(issue);
           else delete next.tdStartDate;
         }
       }
       if (changed.includes("sbStartDate") || changed.includes("applDate")) {
         const start = nextForm.sbStartTouched ? nextForm.sbStartDate : nextForm.applDate;
-        check("sbStartDate", !start || start < nextForm.applDate || start > todayYmd(), t("form.errors.sbStart"));
+        check("sbStartDate", !start || Boolean(sbMinStartDate && start < sbMinStartDate) || start > todayYmd(), t("form.errors.sbStart"));
       }
       if (changed.includes("sbOpening")) {
         const value = Number(nextForm.sbOpening);
@@ -1158,9 +1192,21 @@ function DepositAccountFormBody({
   }
 
   function patchTerm(partial: Partial<TermDraft>) {
-    setForm((current) => ({ ...current, term: { ...current.term, ...partial } }));
+    const nextApplDate =
+      "startDate" in partial &&
+      partial.startDate &&
+      !form.applDateTouched &&
+      partial.startDate < form.applDate &&
+      (!form.customer?.anchorDate || partial.startDate >= form.customer.anchorDate)
+        ? partial.startDate
+        : form.applDate;
+    setForm((current) => ({
+      ...current,
+      ...(nextApplDate !== current.applDate ? { applDate: nextApplDate } : {}),
+      term: { ...current.term, ...partial },
+    }));
     const updated = { ...form.term, ...partial };
-    const issues = termIssues(updated, form.applDate, prodTypeCd);
+    const issues = termIssues(updated, nextApplDate, prodTypeCd, tdMinStartDate);
     const affected = new Set<string>();
     if ("startDate" in partial || "startTouched" in partial) affected.add("tdStartDate");
     if ("refAcNo" in partial) affected.add("tdRefAcNo");
@@ -1308,7 +1354,7 @@ function DepositAccountFormBody({
       }
     }
     if (step === 4 && isTerm) {
-      const issues = termIssues(form.term, form.applDate, prodTypeCd);
+      const issues = termIssues(form.term, form.applDate, prodTypeCd, tdMinStartDate);
       for (const [field, issue] of Object.entries(issues)) {
         if (issue) next[field] = termError(issue);
       }
@@ -1318,7 +1364,7 @@ function DepositAccountFormBody({
     }
     if (step === 4 && !isTerm) {
       const start = form.sbStartTouched ? form.sbStartDate : form.applDate;
-      if (!start || start < form.applDate || start > todayYmd()) {
+      if (!start || (sbMinStartDate && start < sbMinStartDate) || start > todayYmd()) {
         next.sbStartDate = t("form.errors.sbStart");
       }
       if (form.sbAccountNo.trim()) {
@@ -2129,6 +2175,7 @@ function DepositAccountFormBody({
               draft={form.term}
               prodTypeCd={prodTypeCd}
               applDate={form.applDate}
+              minStartDate={tdMinStartDate}
               schemeId={form.schemeId}
               slabs={termSlabs}
               slabStatus={termSlabStatus}
@@ -2159,6 +2206,7 @@ function DepositAccountFormBody({
           ) : (
             <SavingsDetails
               form={form}
+              minStartDate={sbMinStartDate}
               locked={sbLocked}
               showAccountNo={mode === "edit"}
               scheme={selectedScheme}
@@ -2184,7 +2232,7 @@ function DepositAccountFormBody({
             min={form.customer?.anchorDate || undefined}
             max={todayYmd()}
             error={fieldErrors.applDate}
-            onChange={(applDate) => patch({ applDate })}
+            onChange={(applDate) => patch({ applDate, applDateTouched: true })}
           />
           <SelectField
             label={t("form.branch")}

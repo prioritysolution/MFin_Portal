@@ -1,7 +1,9 @@
-import { get, put } from "@vercel/blob";
-import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 
+import {
+  getMemberKycFile,
+  uploadMemberKycFile,
+} from "@/features/onboarding/member-kyc/services/member-kyc.service";
 import { listMembers } from "@/features/onboarding/member-registration/services/member.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { ApiError } from "@/lib/api/errors";
@@ -9,19 +11,25 @@ import {
   requireSessionUser,
   resolveBranchFilter as scopedBranch,
 } from "@/lib/auth/bff-scope";
-
-export const runtime = "nodejs";
+import { withRequestSessionCache } from "@/lib/auth/session";
 
 const MAX_BYTES = 2 * 1024 * 1024;
+const ALLOWED_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "application/pdf",
+]);
+const ALLOWED_EXT = /\.(jpg|jpeg|png|pdf)$/i;
 
-const TYPES: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "application/pdf": "pdf",
-};
+function isAllowedKycFile(file: File): boolean {
+  const mime = file.type.trim().toLowerCase();
+  if (mime) return ALLOWED_TYPES.has(mime);
+  return ALLOWED_EXT.test(file.name);
+}
 
 const SAFE_PATH =
-  /^kyc\/([1-9]\d*)\/([0-9a-f-]{36})\.(jpg|png|pdf)$/;
+  /^kyc\/([1-9]\d*)\/([A-Za-z0-9._-]+)\.(jpg|jpeg|png|pdf)$/i;
 
 function validationError(message: string): ApiError {
   return new ApiError({
@@ -31,31 +39,41 @@ function validationError(message: string): ApiError {
   });
 }
 
-/**
- * orgId must come from the authenticated server-side session,
- * never from the request body or query string.
- */
-function organizationId(user: unknown): number {
-  const value = (user as { orgId?: unknown } | null)?.orgId;
-  const id = Number(value);
-
-  if (!Number.isSafeInteger(id) || id <= 0) {
+function parseSafePath(relative: string): { memberId: number; path: string } {
+  if (!relative || relative.includes("..")) {
     throw new ApiError({
-      message: "Organization context is unavailable",
-      status: 403,
-      code: "FORBIDDEN",
+      message: "Invalid file",
+      status: 404,
+      code: "NOT_FOUND",
     });
   }
 
-  return id;
+  const match = SAFE_PATH.exec(relative);
+  if (!match) {
+    throw new ApiError({
+      message: "Invalid file",
+      status: 404,
+      code: "NOT_FOUND",
+    });
+  }
+
+  const memberId = Number(match[1]);
+  if (!Number.isSafeInteger(memberId) || memberId <= 0) {
+    throw new ApiError({
+      message: "Invalid file",
+      status: 404,
+      code: "NOT_FOUND",
+    });
+  }
+
+  return { memberId, path: relative };
 }
 
-async function assertMember(
+async function assertMemberBranch(
   memberId: number,
   branchId: number | undefined,
 ): Promise<void> {
-  // Check the member for head-office users too. The Laravel API must
-  // enforce the authenticated tenant and branch scope.
+  if (branchId == null) return;
   const result = await listMembers({
     memberId,
     branchId,
@@ -72,132 +90,68 @@ async function assertMember(
   }
 }
 
-function blobPath(orgId: number, relative: string): string {
-  if (!SAFE_PATH.test(relative)) {
-    throw new ApiError({
-      message: "Invalid file",
-      status: 404,
-      code: "NOT_FOUND",
-    });
-  }
-
-  // Organization ID is server-derived, so overlapping member IDs
-  // in different tenants do not share a storage namespace.
-  return `organizations/${orgId}/${relative}`;
-}
-
 export async function POST(request: Request) {
-  try {
-    const user = await requireSessionUser();
-    const orgId = organizationId(user);
+  return withRequestSessionCache(async () => {
+    try {
+      const user = await requireSessionUser();
+      const form = await request.formData();
+      const memberId = Number(form.get("member_id"));
+      const file = form.get("file");
 
-    const form = await request.formData();
-    const memberId = Number(form.get("member_id"));
-    const file = form.get("file");
+      if (
+        !Number.isSafeInteger(memberId) ||
+        memberId <= 0 ||
+        !(file instanceof File)
+      ) {
+        throw validationError("Member and image are required");
+      }
 
-    if (
-      !Number.isSafeInteger(memberId) ||
-      memberId <= 0 ||
-      !(file instanceof File)
-    ) {
-      throw validationError("Member and image are required");
+      await assertMemberBranch(memberId, scopedBranch(user, undefined));
+
+      if (!isAllowedKycFile(file)) {
+        throw validationError("Use a JPG, PNG, or PDF");
+      }
+      if (file.size <= 0 || file.size > MAX_BYTES) {
+        throw validationError("Image must be 2 MB or smaller");
+      }
+
+      const uploaded = await uploadMemberKycFile(memberId, file);
+
+      return NextResponse.json({
+        success: true,
+        message: uploaded.message,
+        data: {
+          path: uploaded.path,
+          ...(uploaded.url ? { url: uploaded.url } : {}),
+          ...(uploaded.scanStatus ? { scan_status: uploaded.scanStatus } : {}),
+        },
+      });
+    } catch (error) {
+      return toBffErrorResponse(error);
     }
-
-    const extension = TYPES[file.type];
-
-    if (!extension) {
-      throw validationError("Use a JPG, PNG, or PDF");
-    }
-
-    if (file.size <= 0 || file.size > MAX_BYTES) {
-      throw validationError("File must be 2 MB or smaller");
-    }
-
-    await assertMember(memberId, scopedBranch(user, undefined));
-
-    const relative = `kyc/${memberId}/${randomUUID()}.${extension}`;
-
-    await put(blobPath(orgId, relative), file, {
-      access: "private",
-      contentType: file.type,
-      addRandomSuffix: false,
-    });
-
-    return NextResponse.json({
-      success: true,
-      message: "Image uploaded",
-      data: { path: relative },
-    });
-  } catch (error) {
-    // Log only the error type; do not log tokens or document contents.
-    console.error("Member KYC upload failed", {
-      errorType: error instanceof Error ? error.name : "UnknownError",
-    });
-
-    return toBffErrorResponse(error);
-  }
+  });
 }
 
 export async function GET(request: Request) {
-  try {
-    const user = await requireSessionUser();
-    const orgId = organizationId(user);
+  return withRequestSessionCache(async () => {
+    try {
+      const user = await requireSessionUser();
+      const rawPath = new URL(request.url).searchParams.get("path") ?? "";
+      const { memberId, path } = parseSafePath(rawPath);
 
-    const relative = new URL(request.url).searchParams.get("path") ?? "";
-    const match = SAFE_PATH.exec(relative);
+      await assertMemberBranch(memberId, scopedBranch(user, undefined));
 
-    if (!match) {
-      throw new ApiError({
-        message: "Invalid file",
-        status: 404,
-        code: "NOT_FOUND",
+      const file = await getMemberKycFile(memberId, path);
+
+      return new NextResponse(file.body, {
+        headers: {
+          "Content-Type": file.contentType,
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
       });
+    } catch (error) {
+      return toBffErrorResponse(error);
     }
-
-    const memberId = Number(match[1]);
-
-    if (!Number.isSafeInteger(memberId) || memberId <= 0) {
-      throw new ApiError({
-        message: "Invalid file",
-        status: 404,
-        code: "NOT_FOUND",
-      });
-    }
-
-    await assertMember(memberId, scopedBranch(user, undefined));
-
-    const result = await get(blobPath(orgId, relative), {
-      access: "private",
-    });
-
-    if (!result || result.statusCode !== 200) {
-      throw new ApiError({
-        message: "File not found",
-        status: 404,
-        code: "NOT_FOUND",
-      });
-    }
-
-    const extension = match[3];
-    const contentType =
-      extension === "png"
-        ? "image/png"
-        : extension === "pdf"
-          ? "application/pdf"
-          : "image/jpeg";
-
-    return new NextResponse(result.stream, {
-      headers: {
-        "Content-Type": contentType,
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
-  } catch (error) {
-    console.error("Member KYC file read failed", {
-      errorType: error instanceof Error ? error.name : "UnknownError",
-    });
-
-    return toBffErrorResponse(error);
-  }
+  });
 }

@@ -33,6 +33,7 @@ export type ModuleId =
   | "onboarding.memberRegistration"
   | "onboarding.groupManagement"
   | "onboarding.groupMemberMapping"
+  | "onboarding.shareSubscription"
   | "onboarding.customerKyc"
   | "loan.module";
 
@@ -297,6 +298,13 @@ export const onboardingModulePages = {
     id: "onboarding.groupMemberMapping",
     route: "/onboarding/group-member-mapping",
     messageNamespace: "onboarding.groupMemberMapping",
+    titleKey: "title",
+    descriptionKey: "description",
+  }),
+  shareSubscription: new ModulePage({
+    id: "onboarding.shareSubscription",
+    route: "/onboarding/share-subscription",
+    messageNamespace: "onboarding.shareSubscription",
     titleKey: "title",
     descriptionKey: "description",
   }),

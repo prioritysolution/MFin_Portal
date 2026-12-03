@@ -74,6 +74,7 @@ export const endpoints = {
     memberLedger: "/api/deposits/member-ledger",
     memberLedgerTransactions: "/api/deposits/member-ledger/transactions",
     memberKyc: "/api/onboarding/member-kyc",
+    memberKycFile: "/api/onboarding/member-kyc/file",
     groupKyc: "/api/onboarding/group-kyc",
     groupKycFile: "/api/onboarding/group-kyc/file",
     memberLocation: "/api/onboarding/member-location",
@@ -410,6 +411,8 @@ export const endpoints = {
     edit: "/api/MemberKycEdit",
     verify: "/api/MemberKycVerify",
     status: "/api/MemberKycStatus",
+    fileUpload: "/api/MemberKycFileUpload",
+    fileGet: "/api/MemberKycFileGet",
   },
   /** Contract: docs/group-kyc-api.md. Not yet in apilist.txt. */
   groupKyc: {

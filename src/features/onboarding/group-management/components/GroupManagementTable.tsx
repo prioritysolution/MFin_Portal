@@ -27,6 +27,7 @@ export type GroupManagementTableProps = {
   meta: GroupListResult["meta"] | null;
   page: number;
   pageSize: number;
+  minGroupMembers?: number;
   loading: boolean;
   error: boolean;
   errorMessage?: string;
@@ -48,6 +49,7 @@ export function GroupManagementTable({
   meta,
   page,
   pageSize,
+  minGroupMembers = 0,
   loading,
   error,
   errorMessage,
@@ -153,7 +155,7 @@ export function GroupManagementTable({
           const percent = Math.min(100, Math.max(0, ratio));
 
           const isOver = declared > 0 && active > declared;
-          const isBelowMin = active < 4;
+          const isBelowMin = minGroupMembers > 0 && active < minGroupMembers;
 
           const textColor = isOver
             ? "text-rose-600 font-semibold"
@@ -232,7 +234,7 @@ export function GroupManagementTable({
         },
       },
     ],
-    [onView, t],
+    [onView, t, minGroupMembers],
   );
 
   if (loading && items.length === 0) {
@@ -415,7 +417,7 @@ export function GroupManagementTable({
         pageSize,
         total: meta?.total ?? items.length,
         totalPages: meta?.lastPage,
-        pageSizeOptions: [10, 20, 50, 100],
+        pageSizeOptions: [25, 50, 100, 200],
         onPageChange,
         onPageSizeChange,
       }}

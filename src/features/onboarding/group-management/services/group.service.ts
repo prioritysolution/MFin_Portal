@@ -57,9 +57,11 @@ function mapGroup(row: unknown): Group | null {
   const groupName = text(raw, "group_name", "groupName", "Group_Name");
   if (groupId == null || branchId == null || !groupName) return null;
 
+  const rawCode = getField(raw, "group_code", "groupCode", "Group_Code");
+
   return {
     groupId,
-    groupCode: (getField(raw, "group_code", "groupCode", "Group_Code") ?? groupId) as number | string,
+    groupCode: rawCode != null && String(rawCode).trim() !== "" ? String(rawCode).trim() : String(groupId),
     refCode: text(raw, "ref_code", "refCode", "Ref_Code"),
     groupName,
     branchId,
@@ -172,120 +174,121 @@ export async function listGroups(query: GroupListQuery = {}): Promise<GroupListR
   });
 }
 
-export async function saveGroup(input: GroupSaveInput): Promise<Group | null> {
+function addField(
+  target: Record<string, unknown>,
+  snakeKey: string,
+  value: unknown,
+  includeNull = false,
+) {
+  if (value === undefined) return;
+  if (value === null && !includeNull) return;
+  target[snakeKey] = value;
+}
+
+export async function saveGroup(
+  input: GroupSaveInput,
+): Promise<{ item: Group | null; message: string }> {
   return run(async (accessToken) => {
     const { groupId, ...body } = input;
     const isEdit = groupId != null;
 
-    const baseRequestBody: Record<string, unknown> = {
+    const requestBody: Record<string, unknown> = {
+      ...(isEdit ? { group_id: groupId } : {}),
       group_name: body.groupName,
-      Group_Name: body.groupName,
       branch_id: body.branchId,
-      Branch_Id: body.branchId,
       group_type_cd: body.groupTypeCd,
-      Group_Type_Cd: body.groupTypeCd,
-      ref_code: body.refCode ?? null,
-      Ref_Code: body.refCode ?? null,
-      center_id: body.centerId ?? null,
-      Center_Id: body.centerId ?? null,
-      formation_date: body.formationDate ?? null,
-      Formation_Date: body.formationDate ?? null,
-      registration_no: body.registrationNo ?? null,
-      Registration_No: body.registrationNo ?? null,
-      registration_date: body.registrationDate ?? null,
-      Registration_Date: body.registrationDate ?? null,
-      member_no: body.memberNo ?? null,
-      Member_No: body.memberNo ?? null,
-      group_gender_cd: body.groupGenderCd ?? null,
-      Group_Gender_Cd: body.groupGenderCd ?? null,
-      meeting_frequency_cd: body.meetingFrequencyCd ?? null,
-      Meeting_Frequency_Cd: body.meetingFrequencyCd ?? null,
-      meeting_day_cd: body.meetingDayCd ?? null,
-      Meeting_Day_Cd: body.meetingDayCd ?? null,
-      meeting_time: body.meetingTime ?? null,
-      Meeting_Time: body.meetingTime ?? null,
-      village_name: body.villageName ?? null,
-      Village_Name: body.villageName ?? null,
-      gp_name: body.gpName ?? null,
-      Gp_Name: body.gpName ?? null,
-      block_name: body.blockName ?? null,
-      Block_Name: body.blockName ?? null,
-      district_name: body.districtName ?? null,
-      District_Name: body.districtName ?? null,
-      state_cd: body.stateCd ?? null,
-      State_Cd: body.stateCd ?? null,
-      pin_code: body.pinCode ?? null,
-      Pin_Code: body.pinCode ?? null,
-      fo_id: body.foId ?? null,
-      Fo_Id: body.foId ?? null,
-      bank_name: body.bankName ?? null,
-      Bank_Name: body.bankName ?? null,
-      bank_branch: body.bankBranch ?? null,
-      Bank_Branch: body.bankBranch ?? null,
-      bank_account_no: body.bankAccountNo ?? null,
-      Bank_Account_No: body.bankAccountNo ?? null,
-      ifsc_code: body.ifscCode ? body.ifscCode.toUpperCase() : null,
-      Ifsc_Code: body.ifscCode ? body.ifscCode.toUpperCase() : null,
-      savings_amount: body.savingsAmount ?? null,
-      Savings_Amount: body.savingsAmount ?? null,
-      internal_lending: Boolean(body.internalLending),
-      Internal_Lending: Boolean(body.internalLending),
-      grade: body.grade ? body.grade.toUpperCase() : null,
-      Grade: body.grade ? body.grade.toUpperCase() : null,
-      grade_date: body.gradeDate ?? null,
-      Grade_Date: body.gradeDate ?? null,
-      adm_fees: body.admFees ?? null,
-      Adm_Fees: body.admFees ?? null,
-      remarks: body.remarks ?? null,
-      Remarks: body.remarks ?? null,
     };
 
-    if (isEdit) {
-      // Edit allows president/secretary/treasurer and requires group_id
-      const editBody = {
-        group_id: groupId,
-        Group_Id: groupId,
-        ...baseRequestBody,
-        president_member_id: body.presidentMemberId ?? null,
-        President_Member_Id: body.presidentMemberId ?? null,
-        secretary_member_id: body.secretaryMemberId ?? null,
-        Secretary_Member_Id: body.secretaryMemberId ?? null,
-        treasurer_member_id: body.treasurerMemberId ?? null,
-        Treasurer_Member_Id: body.treasurerMemberId ?? null,
-      };
-      const data = await api.post<RawGroup>(endpoints.group.edit, editBody, {
-        accessToken,
-        expectEnvelope: true,
-      });
-      return mapGroup(data);
-    } else {
-      // Add: president/secretary/treasurer not allowed. Status allowed (1 active or 2 inactive).
-      const addBody = {
-        ...baseRequestBody,
-        ...(body.statusCd != null ? { status_cd: body.statusCd, Status_Cd: body.statusCd } : {}),
-        ...(body.isActive != null ? { is_active: body.isActive, Is_Active: body.isActive } : {}),
-      };
-      const data = await api.post<RawGroup>(endpoints.group.add, addBody, {
-        accessToken,
-        expectEnvelope: true,
-      });
-      return mapGroup(data);
+    const optionalFields: Array<[string, unknown]> = [
+      ["ref_code", body.refCode],
+      ["center_id", body.centerId],
+      ["formation_date", body.formationDate],
+      ["registration_no", body.registrationNo],
+      ["registration_date", body.registrationDate],
+      ["member_no", body.memberNo],
+      ["group_gender_cd", body.groupGenderCd],
+      ["meeting_frequency_cd", body.meetingFrequencyCd],
+      ["meeting_day_cd", body.meetingDayCd],
+      ["meeting_time", body.meetingTime],
+      ["village_name", body.villageName],
+      ["gp_name", body.gpName],
+      ["block_name", body.blockName],
+      ["district_name", body.districtName],
+      ["state_cd", body.stateCd],
+      ["pin_code", body.pinCode],
+      ["fo_id", body.foId],
+      ["bank_name", body.bankName],
+      ["bank_branch", body.bankBranch],
+      ["bank_account_no", body.bankAccountNo],
+      ["ifsc_code", body.ifscCode ? body.ifscCode.toUpperCase() : body.ifscCode],
+      ["savings_amount", body.savingsAmount],
+      ["grade", body.grade ? body.grade.toUpperCase() : body.grade],
+      ["grade_date", body.gradeDate],
+      ["adm_fees", body.admFees],
+      ["remarks", body.remarks],
+    ];
+
+    for (const [key, val] of optionalFields) {
+      addField(requestBody, key, val, isEdit);
     }
+
+    if (body.internalLending !== undefined) {
+      requestBody.internal_lending = Boolean(body.internalLending);
+    }
+
+    if (isEdit) {
+      addField(requestBody, "president_member_id", body.presidentMemberId, true);
+      addField(requestBody, "secretary_member_id", body.secretaryMemberId, true);
+      addField(requestBody, "treasurer_member_id", body.treasurerMemberId, true);
+    } else {
+      if (body.statusCd != null) requestBody.status_cd = body.statusCd;
+      if (body.isActive != null) requestBody.is_active = body.isActive;
+    }
+
+    const endpoint = isEdit ? endpoints.group.edit : endpoints.group.add;
+    const payload = await api.post<LaravelResponse<RawGroup>>(endpoint, requestBody, {
+      accessToken,
+      expectEnvelope: false,
+    });
+    if (!payload?.success) {
+      throw new ApiError({
+        message: payload?.message || "Failed to save group",
+        status: 422,
+        code: "VALIDATION",
+      });
+    }
+    return {
+      item: mapGroup(payload.data),
+      message:
+        payload.message ||
+        (isEdit ? "Group updated successfully" : "Group created successfully"),
+    };
   });
 }
 
-export async function changeGroupStatus(groupId: number, statusCd: GroupStatus): Promise<Group | null> {
+export async function changeGroupStatus(
+  groupId: number,
+  statusCd: GroupStatus,
+): Promise<{ item: Group | null; message: string }> {
   return run(async (accessToken) => {
-    const data = await api.post<RawGroup>(
+    const payload = await api.post<LaravelResponse<RawGroup>>(
       endpoints.group.status,
       {
         group_id: groupId,
-        Group_Id: groupId,
         status_cd: statusCd,
-        Status_Cd: statusCd,
       },
-      { accessToken, expectEnvelope: true },
+      { accessToken, expectEnvelope: false },
     );
-    return mapGroup(data);
+    if (!payload?.success) {
+      throw new ApiError({
+        message: payload?.message || "Unable to change group status",
+        status: 422,
+        code: "VALIDATION",
+      });
+    }
+    return {
+      item: mapGroup(payload.data),
+      message: payload.message || "Group status updated successfully",
+    };
   });
 }

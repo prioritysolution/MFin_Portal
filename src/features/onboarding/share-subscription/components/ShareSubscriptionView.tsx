@@ -1,100 +1,203 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Search, Send } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { Alert } from "@/components/ui/Alert";
-import { PageToast, useToastNotice, useToastText } from "@/components/ui/PageToast";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { ModulePageShell } from "@/components/shared/ModulePageShell";
 import { Button } from "@/components/ui/Button";
-import { DateField, SelectField, TextField } from "@/components/ui/Form";
-import { fetchApplOptions, fetchApplOptionsBatch } from "@/features/master/appl-options";
+import { TextAreaField } from "@/components/ui/Form";
+import { PageToast, useToastNotice } from "@/components/ui/PageToast";
+import type { SelectOption } from "@/components/ui/Select";
+import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
 import { todayYmd } from "@/features/deposits/savings/deposit-account.rules";
-import { SubscriberPickerModal, type Subscriber } from "./SubscriberPickerModal";
-import { cents, moneyAmount, wholeNumber } from "../share-subscription.utils";
+import { fetchApplOptions, fetchApplOptionsBatch } from "@/features/master/appl-options";
+import { fetchBranchList } from "@/features/master/branch/services/branch-client";
+import type { Branch } from "@/features/master/branch/types/branch.types";
+import { useRouter } from "@/i18n/navigation";
+import { onboardingModulePages } from "@/lib/modules/module.types";
 import {
-  CUST_TYPE_INDIVIDUAL,
+  CUST_TYPE_GROUP,
   CUST_TYPES,
   OPT_CUST_TYPE,
   OPT_PAYMENT_MODE,
-  PAYMENT_MODE_CASH,
   PAYMENT_MODES,
-  STATUS_ENTERED,
+  STATUS_CODES,
 } from "../share-subscription.constants";
 import {
-  addShareSubscription,
-  fetchShareHolding,
+  approveShareSubscription,
+  fetchShareSubscriptions,
   isShareSubscriptionClientError,
 } from "../services/share-subscription-client";
-import type { ShareHolding } from "../types/share-subscription.types";
+import type {
+  ShareSubscription,
+  ShareSubscriptionListResult,
+} from "../types/share-subscription.types";
+import { ShareSubscriptionDetailModal } from "./ShareSubscriptionDetailModal";
+import { ShareSubscriptionEditModal } from "./ShareSubscriptionEditModal";
+import {
+  ShareSubscriptionFilters,
+  type ShareSubscriptionFilterValues,
+} from "./ShareSubscriptionFilters";
+import { ShareSubscriptionFormModal } from "./ShareSubscriptionFormModal";
+import { ShareSubscriptionTable } from "./ShareSubscriptionTable";
 
-type Option = { value: string; label: string };
+const DEFAULT_FILTERS: ShareSubscriptionFilterValues = {
+  keyword: "",
+  custTypeCd: "",
+  branchId: "",
+  statusCd: "",
+  fromDate: "",
+  toDate: "",
+};
+
+function updateUrlQuery(params: Record<string, string | number | undefined | null>) {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  for (const [key, val] of Object.entries(params)) {
+    if (val != null && val !== "") {
+      url.searchParams.set(key, String(val));
+    } else {
+      url.searchParams.delete(key);
+    }
+  }
+  window.history.replaceState(null, "", url.toString());
+}
 
 export function ShareSubscriptionView() {
   const t = useTranslations("onboarding.shareSubscription");
+  const tCommon = useTranslations("common");
   const format = useFormatter();
+  const router = useRouter();
   const today = todayYmd();
+  const pageMeta = useMemo(() => onboardingModulePages.shareSubscription.toJSON(), []);
+
+  const [user, setUser] = useState<ReturnType<typeof getStoredAuthUser>>(null);
+  const [initialized, setInitialized] = useState(false);
+  const isBranchBound = Boolean(user && !user.isHead && !user.isAdmin && user.branchId);
+
+  const [filters, setFilters] = useState<ShareSubscriptionFilterValues>(DEFAULT_FILTERS);
+  const [debouncedKeyword, setDebouncedKeyword] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [custTypeOptions, setCustTypeOptions] = useState<SelectOption[]>([]);
+  const [paymentModeOptions, setPaymentModeOptions] = useState<SelectOption[]>([]);
+
+  const [items, setItems] = useState<ShareSubscription[]>([]);
+  const [meta, setMeta] = useState<ShareSubscriptionListResult["meta"]>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [notice, setNotice] = useToastNotice();
-
-  const [custTypeOptions, setCustTypeOptions] = useState<Option[]>([]);
-  const [paymentModeOptions, setPaymentModeOptions] = useState<Option[]>([]);
-
-  const [custTypeCd, setCustTypeCd] = useState(String(CUST_TYPE_INDIVIDUAL));
-  const [subscribers, setSubscribers] = useState<Subscriber[]>([]);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [customerId, setCustomerId] = useState("");
-  const [holding, setHolding] = useState<ShareHolding | null>(null);
-  const [holdingLoading, setHoldingLoading] = useState(false);
-  const [holdingError, setHoldingError] = useState<string | null>(null);
-  const [subscriptionDate, setSubscriptionDate] = useState(today);
-  const [shares, setShares] = useState("");
-  const [paid, setPaid] = useState("");
-  const [paidTouched, setPaidTouched] = useState(false);
-  const [paymentModeCd, setPaymentModeCd] = useState(String(PAYMENT_MODE_CASH));
-  const [refNo, setRefNo] = useState("");
-  const [remarks, setRemarks] = useState("");
-  const [formError, setFormError] = useToastText();
-  const [saving, setSaving] = useState(false);
-
-  const selected = subscribers.find((item) => String(item.id) === customerId) ?? null;
-  const shareCount = wholeNumber(shares);
-  const subscriptionAmount =
-    holding && shareCount != null ? cents(shareCount * holding.faceValue) / 100 : null;
-  const paidValue = paidTouched ? moneyAmount(paid) : subscriptionAmount;
-  const outstanding =
-    subscriptionAmount != null && paidValue != null
-      ? cents(subscriptionAmount - paidValue) / 100
-      : null;
+  const [formOpen, setFormOpen] = useState(false);
+  const [viewing, setViewing] = useState<ShareSubscription | null>(null);
+  const [editing, setEditing] = useState<ShareSubscription | null>(null);
+  const [decision, setDecision] = useState<{
+    row: ShareSubscription;
+    approve: boolean;
+  } | null>(null);
+  const [decisionRemarks, setDecisionRemarks] = useState("");
+  const [decisionError, setDecisionError] = useState("");
+  const [deciding, setDeciding] = useState(false);
 
   const money = useCallback(
-    (value: number | null) =>
-      value == null ? "—" : format.number(value, { style: "currency", currency: "INR" }),
+    (value: number) =>
+      format.number(value, {
+        style: "currency",
+        currency: "INR",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }),
     [format],
   );
 
   useEffect(() => {
+    const storedUser = getStoredAuthUser();
+    const params = new URLSearchParams(window.location.search);
+    const branchBound = Boolean(
+      storedUser && !storedUser.isHead && !storedUser.isAdmin && storedUser.branchId,
+    );
+    const keyword = params.get("keyword") || "";
+    const initialPage = Number(params.get("page"));
+    const initialPageSize = Number(params.get("per_page"));
+    setUser(storedUser);
+    setFilters({
+      keyword,
+      custTypeCd: params.get("cust_type_cd") || "",
+      branchId:
+        branchBound && storedUser?.branchId
+          ? String(storedUser.branchId)
+          : params.get("branch_id") || "",
+      statusCd: params.get("tr_status_cd") || "",
+      fromDate: params.get("from_date") || "",
+      toDate: params.get("to_date") || "",
+    });
+    setDebouncedKeyword(keyword);
+    setPage(Number.isFinite(initialPage) && initialPage > 0 ? initialPage : 1);
+    setPageSize(
+      Number.isFinite(initialPageSize) && initialPageSize > 0 ? initialPageSize : 50,
+    );
+    setInitialized(true);
+  }, []);
+
+  useEffect(() => {
+    if (!initialized) return;
+    const timer = setTimeout(() => {
+      setDebouncedKeyword(filters.keyword);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [filters.keyword, initialized]);
+
+  useEffect(() => {
     let cancelled = false;
-    async function loadOptions() {
-      const [custTypes, paymentModes] = await fetchApplOptionsBatch([OPT_CUST_TYPE, OPT_PAYMENT_MODE])
-        .then((groups) => [groups[OPT_CUST_TYPE] ?? [], groups[OPT_PAYMENT_MODE] ?? []])
-        .catch(() => Promise.all([fetchApplOptions(OPT_CUST_TYPE).catch(() => []), fetchApplOptions(OPT_PAYMENT_MODE).catch(() => [])]));
+    async function loadLookups() {
+      const [branchResult, optionGroups] = await Promise.all([
+        fetchBranchList({ isActive: 1, page: 1, perPage: 200 }).catch(() => null),
+        fetchApplOptionsBatch([OPT_CUST_TYPE, OPT_PAYMENT_MODE])
+          .then((groups) => [
+            groups[OPT_CUST_TYPE] ?? [],
+            groups[OPT_PAYMENT_MODE] ?? [],
+          ])
+          .catch(() =>
+            Promise.all([
+              fetchApplOptions(OPT_CUST_TYPE).catch(() => []),
+              fetchApplOptions(OPT_PAYMENT_MODE).catch(() => []),
+            ]),
+          ),
+      ]);
       if (cancelled) return;
+      if (branchResult?.items) setBranches(branchResult.items);
+
+      const [custTypes, paymentModes] = optionGroups;
       const custTypeCodes = new Set<number>(CUST_TYPES);
       const mappedCustTypes = custTypes
         .filter((option) => custTypeCodes.has(option.optCode))
         .sort((a, b) => a.srlNo - b.srlNo)
-        .map((option) => ({ value: String(option.optCode), label: option.optDescription }));
+        .map((option) => ({
+          value: String(option.optCode),
+          label: option.optDescription,
+        }));
       setCustTypeOptions(
         mappedCustTypes.length > 0
           ? mappedCustTypes
-          : CUST_TYPES.map((code) => ({ value: String(code), label: t(`custTypes.${code}`) })),
+          : CUST_TYPES.map((code) => ({
+              value: String(code),
+              label: t(`custTypes.${code}`),
+            })),
       );
+
       const modeCodes = new Set<number>(PAYMENT_MODES);
       const mappedModes = paymentModes
         .filter((option) => modeCodes.has(option.optCode))
         .sort((a, b) => a.srlNo - b.srlNo)
-        .map((option) => ({ value: String(option.optCode), label: option.optDescription }));
+        .map((option) => ({
+          value: String(option.optCode),
+          label: option.optDescription,
+        }));
       setPaymentModeOptions(
         mappedModes.length > 0
           ? mappedModes
@@ -104,328 +207,312 @@ export function ShareSubscriptionView() {
             })),
       );
     }
-    void loadOptions();
+    void loadLookups();
     return () => {
       cancelled = true;
     };
   }, [t]);
 
-  const loadHolding = useCallback(
-    async (typeCd: number, id: number) => {
-      setHoldingLoading(true);
-      setHoldingError(null);
-      try {
-        setHolding(await fetchShareHolding({ custTypeCd: typeCd, customerId: id }));
-      } catch (error) {
-        setHolding(null);
-        setHoldingError(
-          isShareSubscriptionClientError(error) ? error.message : t("form.holdingError"),
+  useEffect(() => {
+    if (!initialized) return;
+    let active = true;
+
+    updateUrlQuery({
+      keyword: debouncedKeyword || null,
+      cust_type_cd: filters.custTypeCd || null,
+      branch_id: !isBranchBound ? filters.branchId || null : null,
+      tr_status_cd: filters.statusCd || null,
+      from_date: filters.fromDate || null,
+      to_date: filters.toDate || null,
+      page: page > 1 ? page : null,
+      per_page: pageSize !== 50 ? pageSize : null,
+    });
+
+    setLoading(true);
+    setError(false);
+    setErrorMessage("");
+
+    fetchShareSubscriptions({
+      page,
+      perPage: pageSize,
+      search: debouncedKeyword.trim() || undefined,
+      custTypeCd: filters.custTypeCd ? Number(filters.custTypeCd) : undefined,
+      branchId: filters.branchId ? Number(filters.branchId) : undefined,
+      statusCd: filters.statusCd ? Number(filters.statusCd) : undefined,
+      fromDate: filters.fromDate || undefined,
+      toDate: filters.toDate || undefined,
+    })
+      .then((result) => {
+        if (!active) return;
+        setItems(result.items ?? []);
+        setMeta(result.meta ?? null);
+      })
+      .catch((caught) => {
+        if (!active) return;
+        if (isShareSubscriptionClientError(caught) && caught.status === 401) {
+          router.replace("/login");
+          return;
+        }
+        setError(true);
+        setErrorMessage(
+          isShareSubscriptionClientError(caught)
+            ? caught.message
+            : t("table.loadError"),
         );
-      } finally {
-        setHoldingLoading(false);
-      }
-    },
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    debouncedKeyword,
+    filters.branchId,
+    filters.custTypeCd,
+    filters.fromDate,
+    filters.statusCd,
+    filters.toDate,
+    initialized,
+    isBranchBound,
+    page,
+    pageSize,
+    reloadKey,
+    router,
+    t,
+  ]);
+
+  const statusLabel = useCallback(
+    (row: ShareSubscription) =>
+      row.statusDesc ||
+      ((STATUS_CODES as readonly number[]).includes(row.statusCd)
+        ? t(`statuses.${row.statusCd as (typeof STATUS_CODES)[number]}`)
+        : "—"),
     [t],
   );
 
-  useEffect(() => {
-    if (!customerId) {
-      setHolding(null);
-      setHoldingError(null);
+  const typeLabel = useCallback(
+    (row: ShareSubscription) =>
+      row.custTypeDesc ||
+      (row.custTypeCd === CUST_TYPE_GROUP ? t("custTypes.1") : t("custTypes.2")),
+    [t],
+  );
+
+  const modeLabel = useCallback(
+    (row: ShareSubscription) =>
+      row.paymentModeDesc ||
+      ((PAYMENT_MODES as readonly number[]).includes(row.paymentModeCd ?? 0)
+        ? t(`paymentModes.${row.paymentModeCd as (typeof PAYMENT_MODES)[number]}`)
+        : "—"),
+    [t],
+  );
+
+  function handleFilterReset() {
+    setFilters({
+      ...DEFAULT_FILTERS,
+      branchId: isBranchBound && user?.branchId ? String(user.branchId) : "",
+    });
+    setDebouncedKeyword("");
+    setPage(1);
+  }
+
+  const hasFiltersApplied = Boolean(
+    filters.keyword ||
+      filters.custTypeCd ||
+      filters.statusCd ||
+      filters.fromDate ||
+      filters.toDate ||
+      (!isBranchBound && filters.branchId),
+  );
+
+  async function confirmDecision() {
+    if (!decision) return;
+    if (!decision.approve && !decisionRemarks.trim()) {
+      setDecisionError(t("approval.remarksRequired"));
       return;
     }
-    void loadHolding(Number(custTypeCd), Number(customerId));
-  }, [custTypeCd, customerId, loadHolding]);
-
-  function resetSubscriber() {
-    setSubscribers([]);
-    setCustomerId("");
-    setFormError(null);
-  }
-
-  function pickSubscriber(item: Subscriber) {
-    setSubscribers([item]);
-    setCustomerId(String(item.id));
-    setPaidTouched(false);
-    setPaid("");
-    setFormError(null);
-    setPickerOpen(false);
-  }
-
-  function sharesError(value: string): string | undefined {
-    if (!value.trim()) return undefined;
-    const count = wholeNumber(value);
-    if (count == null) return t("form.errors.sharesInvalid");
-    if (holding?.minShares != null && count < holding.minShares) {
-      return t("form.errors.sharesBelowMin", { min: holding.minShares });
-    }
-    if (
-      holding?.maxShares != null &&
-      holding.totalShares + holding.pendingShares + count > holding.maxShares
-    ) {
-      return t("form.errors.sharesAboveMax", {
-        max: holding.maxShares,
-        available: Math.max(
-          0,
-          holding.maxShares - holding.totalShares - holding.pendingShares,
-        ),
-      });
-    }
-    return undefined;
-  }
-
-  function paidError(): string | undefined {
-    if (!paidTouched || subscriptionAmount == null) return undefined;
-    const value = moneyAmount(paid);
-    if (value == null) return t("form.errors.paidInvalid");
-    if (cents(value) > cents(subscriptionAmount)) {
-      return t("form.errors.paidExceeds", { amount: money(subscriptionAmount) });
-    }
-    return undefined;
-  }
-
-  function validateForm(): string | null {
-    if (!selected) return t("form.errors.subscriberRequired");
-    if (!holding) return t("form.errors.holdingRequired");
-    if (!subscriptionDate) return t("form.errors.dateRequired");
-    if (subscriptionDate > today) return t("form.errors.futureDate");
-    if (shareCount == null) return t("form.errors.sharesInvalid");
-    const shareMessage = sharesError(shares);
-    if (shareMessage) return shareMessage;
-    const paidMessage = paidError();
-    if (paidMessage) return paidMessage;
-    if (paidValue == null) return t("form.errors.paidInvalid");
-    if (Number(paymentModeCd) !== PAYMENT_MODE_CASH && !refNo.trim()) {
-      return t("form.errors.refRequired");
-    }
-    return null;
-  }
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const error = validateForm();
-    setFormError(error);
-    if (error || !selected || shareCount == null || paidValue == null) return;
-    setSaving(true);
-    setNotice(null);
+    setDeciding(true);
+    setDecisionError("");
     try {
-      const result = await addShareSubscription({
-        custTypeCd: Number(custTypeCd),
-        customerId: selected.id,
-        subscriptionDate,
-        noOfShares: shareCount,
-        paidAmount: paidValue,
-        paymentModeCd: Number(paymentModeCd),
-        transRefNo: refNo.trim() || null,
-        remarks: remarks.trim() || null,
+      const result = await approveShareSubscription({
+        subscriptionId: decision.row.subscriptionId,
+        approve: decision.approve,
+        remarks: decisionRemarks.trim() || null,
       });
       setNotice({
         tone: "success",
-        text:
-          result.item.statusCd === STATUS_ENTERED
-            ? t("form.sentForApproval")
-            : result.message || t("form.saved"),
+        text: result.message || t("edit.saved"),
       });
-      setShares("");
-      setPaid("");
-      setPaidTouched(false);
-      setRefNo("");
-      setRemarks("");
-      setSubscriptionDate(today);
-      await loadHolding(Number(custTypeCd), selected.id);
+      setDecision(null);
+      setDecisionRemarks("");
+      setReloadKey((k) => k + 1);
     } catch (caught) {
-      setNotice({
-        tone: "error",
-        text: isShareSubscriptionClientError(caught)
+      setDecisionError(
+        isShareSubscriptionClientError(caught)
           ? caught.message
-          : t("form.errors.saveFailed"),
-      });
+          : t("approval.failed"),
+      );
     } finally {
-      setSaving(false);
+      setDeciding(false);
     }
   }
 
-  const isCash = Number(paymentModeCd) === PAYMENT_MODE_CASH;
-  const sharesHint =
-    holding?.minShares != null || holding?.maxShares != null
-      ? t("form.sharesHint", {
-          min: holding?.minShares ?? 1,
-          max: holding?.maxShares ?? "—",
-        })
-      : undefined;
-
   return (
-    <div className="flex flex-col gap-4">
-      <PageHeader title={t("title")} description={t("description")} />
+    <ModulePageShell page={pageMeta}>
       <PageToast message={notice?.text ?? null} tone={notice?.tone} />
-      <PageToast message={formError} tone="error" />
 
-      <form autoComplete="off"
-        className="rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]"
-        onSubmit={(event) => void submit(event)}
-      >
-        <h2 className="mb-4 text-base font-semibold text-slate-900">{t("form.title")}</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 [&>*]:min-w-0">
-          <SelectField
-            label={t("form.custType")}
-            value={custTypeCd}
-            required
-            options={custTypeOptions}
-            onChange={(value) => {
-              setCustTypeCd(value);
-              resetSubscriber();
-            }}
-          />
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end lg:col-span-2">
-            <div className="min-w-0 flex-1">
-              <TextField
-                label={t("form.subscriber")}
-                value={selected ? [selected.code, selected.name, selected.detail].filter(Boolean).join(" · ") : ""}
-                required
-                readOnly
-                placeholder={t("form.subscriberEmpty")}
-                inputClassName="cursor-pointer"
-                onClick={() => setPickerOpen(true)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" && event.key !== " ") return;
-                  event.preventDefault();
-                  setPickerOpen(true);
-                }}
-              />
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              icon={Search}
-              className="w-full sm:w-auto"
-              disabled={!custTypeCd}
-              onClick={() => setPickerOpen(true)}
-            >
-              {t("form.searchButton")}
-            </Button>
-          </div>
-
-          {selected ? (
-            <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background p-3 text-sm sm:col-span-2 sm:grid-cols-4 lg:col-span-3">
-              <p>
-                <span className="block text-muted">{t("form.code")}</span>
-                {selected.code || "—"}
-              </p>
-              <p>
-                <span className="block text-muted">{t("form.name")}</span>
-                {selected.name || "—"}
-              </p>
-              <p>
-                <span className="block text-muted">{t("form.branch")}</span>
-                {selected.branchName || "—"}
-              </p>
-              <p>
-                <span className="block text-muted">{t("form.faceValue")}</span>
-                {holdingLoading ? t("form.holdingLoading") : money(holding?.faceValue ?? null)}
-              </p>
-              <p>
-                <span className="block text-muted">{t("form.holdingShares")}</span>
-                {holding ? format.number(holding.totalShares) : "—"}
-              </p>
-              <p>
-                <span className="block text-muted">{t("form.holdingAmount")}</span>
-                {money(holding?.totalAmount ?? null)}
-              </p>
-              <p>
-                <span className="block text-muted">{t("form.holdingOutstanding")}</span>
-                {money(holding ? Math.max(0, (cents(holding.totalAmount) - cents(holding.paidAmount)) / 100) : null)}
-              </p>
-              <p>
-                <span className="block text-muted">{t("form.pendingShares")}</span>
-                {holding ? format.number(holding.pendingShares) : "—"}
-              </p>
-              {holdingError ? (
-                <Alert tone="error" className="col-span-2 sm:col-span-4">
-                  {holdingError}
-                </Alert>
-              ) : null}
-            </div>
-          ) : null}
-
-          <DateField
-            label={t("form.date")}
-            value={subscriptionDate}
-            required
-            max={today}
-            onChange={setSubscriptionDate}
-          />
-          <TextField
-            label={t("form.shares")}
-            value={shares}
-            required
-            restrict="digits"
-            inputMode="numeric"
-            hint={sharesHint}
-            disabled={!holding}
-            validate={(value) => sharesError(value)}
-            onChange={setShares}
-          />
-          <TextField
-            label={t("form.amount")}
-            value={subscriptionAmount == null ? "" : money(subscriptionAmount)}
-            readOnly
-          />
-          <TextField
-            label={t("form.paid")}
-            value={paidTouched ? paid : subscriptionAmount == null ? "" : String(subscriptionAmount)}
-            required
-            restrict="decimal"
-            inputMode="decimal"
-            disabled={subscriptionAmount == null}
-            error={paidError()}
-            onChange={(value) => {
-              setPaidTouched(true);
-              setPaid(value);
-            }}
-          />
-          <TextField
-            label={t("form.outstanding")}
-            value={outstanding == null ? "" : money(outstanding)}
-            readOnly
-          />
-          <SelectField
-            label={t("form.paymentMode")}
-            value={paymentModeCd}
-            required
-            options={paymentModeOptions}
-            onChange={setPaymentModeCd}
-          />
-          <TextField
-            label={t("form.refNo")}
-            value={refNo}
-            required={!isCash}
-            maxLength={25}
-            onChange={(value) => setRefNo(value.slice(0, 25))}
-          />
-          <div className="sm:col-span-2">
-            <TextField
-              label={t("form.remarks")}
-              value={remarks}
-              maxLength={250}
-              onChange={(value) => setRemarks(value.slice(0, 250))}
-            />
-          </div>
+      {errorMessage && items.length > 0 ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700"
+        >
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            className="cursor-pointer font-bold underline"
+            onClick={() => setReloadKey((k) => k + 1)}
+          >
+            {tCommon("retry")}
+          </button>
         </div>
-        <div className="mt-4 flex justify-end">
-          <Button type="submit" icon={Send} loading={saving} disabled={saving || !holding}>
-            {saving ? t("form.saving") : t("form.submit")}
-          </Button>
-        </div>
-      </form>
+      ) : null}
 
-      <SubscriberPickerModal
-        open={pickerOpen}
-        custTypeCd={Number(custTypeCd)}
-        selectedId={customerId ? Number(customerId) : null}
-        onClose={() => setPickerOpen(false)}
-        onSelect={pickSubscriber}
+      <ShareSubscriptionFilters
+        values={filters}
+        branches={branches}
+        custTypeOptions={custTypeOptions}
+        today={today}
+        isBranchBound={isBranchBound}
+        onChange={(next) => {
+          setFilters(next);
+          setPage(1);
+        }}
+        onReset={handleFilterReset}
       />
 
-    </div>
+      <ShareSubscriptionTable
+        items={items}
+        meta={meta}
+        page={page}
+        pageSize={pageSize}
+        loading={loading}
+        error={error}
+        errorMessage={errorMessage}
+        hasFiltersApplied={hasFiltersApplied}
+        statusLabel={statusLabel}
+        typeLabel={typeLabel}
+        modeLabel={modeLabel}
+        onRetry={() => setReloadKey((k) => k + 1)}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+        onView={setViewing}
+        onEdit={setEditing}
+        onVerify={(row) => {
+          setDecision({ row, approve: true });
+          setDecisionRemarks("");
+          setDecisionError("");
+        }}
+        onReject={(row) => {
+          setDecision({ row, approve: false });
+          setDecisionRemarks("");
+          setDecisionError("");
+        }}
+        onResetFilters={handleFilterReset}
+        onCreateNew={() => setFormOpen(true)}
+        headerActions={
+          <Button type="button" icon={Plus} onClick={() => setFormOpen(true)}>
+            {t("form.title")}
+          </Button>
+        }
+      />
+
+      <ShareSubscriptionFormModal
+        open={formOpen}
+        today={today}
+        custTypeOptions={custTypeOptions}
+        paymentModeOptions={paymentModeOptions}
+        onClose={() => setFormOpen(false)}
+        onCreated={(_item, message) => {
+          setFormOpen(false);
+          setNotice({ tone: "success", text: message });
+          setPage(1);
+          setReloadKey((k) => k + 1);
+        }}
+      />
+
+      <ShareSubscriptionDetailModal
+        row={viewing}
+        statusLabel={statusLabel}
+        modeLabel={modeLabel}
+        typeLabel={typeLabel}
+        onClose={() => setViewing(null)}
+      />
+
+      <ShareSubscriptionEditModal
+        row={editing}
+        today={today}
+        paymentModeOptions={paymentModeOptions}
+        onClose={() => setEditing(null)}
+        onSaved={(message) => {
+          setEditing(null);
+          setNotice({ tone: "success", text: message });
+          setReloadKey((k) => k + 1);
+        }}
+      />
+
+      <ConfirmDialog
+        open={decision != null}
+        onClose={() => {
+          if (deciding) return;
+          setDecision(null);
+          setDecisionError("");
+        }}
+        variant={decision?.approve ? "success" : "danger"}
+        title={decision?.approve ? t("approval.verifyTitle") : t("approval.rejectTitle")}
+        description={
+          decision
+            ? t("approval.summary", {
+                shares: format.number(decision.row.noOfShares),
+                name: decision.row.customerName || decision.row.customerCode,
+                amount: money(decision.row.subscriptionAmount),
+              })
+            : undefined
+        }
+        itemType={decision ? typeLabel(decision.row) : undefined}
+        itemName={
+          decision
+            ? `${decision.row.subscriptionNo || decision.row.subscriptionId} · ${
+                decision.row.customerName || decision.row.customerCode
+              }`
+            : undefined
+        }
+        confirmLabel={
+          decision?.approve ? t("approval.confirmVerify") : t("approval.confirmReject")
+        }
+        cancelLabel={t("approval.cancel")}
+        loading={deciding}
+        onConfirm={confirmDecision}
+      >
+        {decision ? (
+          <TextAreaField
+            label={t("approval.remarks")}
+            required={!decision.approve}
+            rows={3}
+            maxLength={200}
+            value={decisionRemarks}
+            onChange={(value) => {
+              setDecisionRemarks(value);
+              if (decisionError) setDecisionError("");
+            }}
+            hint={`${decisionRemarks.length}/200`}
+            error={decisionError || undefined}
+          />
+        ) : null}
+      </ConfirmDialog>
+    </ModulePageShell>
   );
 }

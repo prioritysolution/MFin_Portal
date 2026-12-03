@@ -18,7 +18,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { DateField, SelectField, TextField } from "@/components/ui/Form";
+import { DateField, SelectField, TextAreaField, TextField } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { showToast } from "@/components/ui/toast";
@@ -92,12 +92,14 @@ export function GroupKycModal({
     null,
   );
   const [remarks, setRemarks] = useState("");
+  const [decisionError, setDecisionError] = useState("");
   const locked = group?.statusCd === GROUP_CLOSED;
 
   useEffect(() => {
     if (!open) return;
     setForm(null);
     setFieldError("");
+    setDecisionError("");
     fetchApplOptions(OPT_GROUP_DOC_TYPE)
       .catch(() => [])
       .then((options) => {
@@ -139,6 +141,7 @@ export function GroupKycModal({
     setDecision(null);
     setRemarks("");
     setFieldError("");
+    setDecisionError("");
     setReloadKey((value) => value + 1);
   }
 
@@ -190,11 +193,11 @@ export function GroupKycModal({
   async function submitDecision() {
     if (!decision) return;
     if (decision.status !== 1 && !remarks.trim()) {
-      setFieldError(t("reasonRequired"));
+      setDecisionError(t("reasonRequired"));
       return;
     }
     setSaving(true);
-    setFieldError("");
+    setDecisionError("");
     try {
       const result = await verifyGroupKyc({
         groupKycId: decision.document.groupKycId,
@@ -203,7 +206,7 @@ export function GroupKycModal({
       });
       saved(result.message);
     } catch (caught) {
-      setFieldError(isGroupKycClientError(caught) ? caught.message : t("requestFailed"));
+      setDecisionError(isGroupKycClientError(caught) ? caught.message : t("requestFailed"));
     } finally {
       setSaving(false);
     }
@@ -438,7 +441,7 @@ export function GroupKycModal({
                         onClick={() => {
                           setDecision({ document, status: 1 });
                           setRemarks("");
-                          setFieldError("");
+                          setDecisionError("");
                         }}
                       >
                         {t("verify")}
@@ -453,7 +456,7 @@ export function GroupKycModal({
                         onClick={() => {
                           setDecision({ document, status: 2 });
                           setRemarks("");
-                          setFieldError("");
+                          setDecisionError("");
                         }}
                       >
                         {t("reject")}
@@ -468,7 +471,7 @@ export function GroupKycModal({
                         onClick={() => {
                           setDecision({ document, status: 0 });
                           setRemarks("");
-                          setFieldError("");
+                          setDecisionError("");
                         }}
                       >
                         {t("reopen")}
@@ -495,31 +498,34 @@ export function GroupKycModal({
 
       <ConfirmDialog
         open={decision != null}
-        onClose={() => setDecision(null)}
+        onClose={() => {
+          setDecision(null);
+          setDecisionError("");
+        }}
         variant={decision?.status === 2 ? "danger" : decision?.status === 1 ? "success" : "warning"}
         title={decision?.status === 1 ? t("verify") : decision?.status === 2 ? t("reject") : t("reopen")}
         description={decision?.status === 1 ? t("verifyHint") : t("reasonHint")}
+        itemType={decision ? docTypeLabel(decision.document) : undefined}
+        itemName={decision ? decision.document.kycNo : undefined}
         confirmLabel={t("save")}
         loading={saving}
         onConfirm={submitDecision}
       >
         {decision && decision.status !== 1 ? (
-          <label className="mt-3 block text-sm">
-            <span className="mb-1 block font-medium text-slate-700">{t("reason")}</span>
-            <textarea autoComplete="off"
-              value={remarks}
-              maxLength={200}
-              onChange={(event) => setRemarks(event.target.value)}
-              placeholder={t("reasonPlaceholder")}
-              className="input min-h-20 w-full"
-            />
-          </label>
-        ) : null}
-        {decision && fieldError ? (
-          <p className="mt-2 flex items-start gap-1.5 text-sm text-danger" role="alert">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{fieldError}</span>
-          </p>
+          <TextAreaField
+            label={t("reason")}
+            required
+            rows={3}
+            maxLength={200}
+            value={remarks}
+            onChange={(value) => {
+              setRemarks(value);
+              if (decisionError) setDecisionError("");
+            }}
+            placeholder={t("reasonPlaceholder")}
+            hint={`${remarks.length}/200`}
+            error={decisionError || undefined}
+          />
         ) : null}
       </ConfirmDialog>
     </>

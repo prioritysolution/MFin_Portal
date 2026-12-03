@@ -221,6 +221,7 @@ export function MemberRegistrationView() {
   const [casteOptions, setCasteOptions] = useState<ApplOption[]>([]);
   const [relationOptions, setRelationOptions] = useState<ApplOption[]>([]);
   const [paymentOptions, setPaymentOptions] = useState<ApplOption[]>([]);
+  const [formLookupsLoaded, setFormLookupsLoaded] = useState(false);
 
   // Main table data state
   const [items, setItems] = useState<Member[]>([]);
@@ -247,7 +248,15 @@ export function MemberRegistrationView() {
 
   const [successMessage, setSuccessMessage] = useToastText();
 
-  // 1. Initial lookup loads
+  const handleLookupError = useCallback((err: unknown, active: boolean) => {
+    if (isMemberClientError(err) && err.status === 401) {
+      router.replace("/login");
+    } else if (active) {
+      showToast("Failed to load reference lookups", "error");
+    }
+  }, [router]);
+
+  // 1. Initial lookup loads (only branches and gender needed by the directory filters)
   useEffect(() => {
     let active = true;
 
@@ -255,20 +264,13 @@ export function MemberRegistrationView() {
       try {
         const [bRes, options] = await Promise.all([
           fetchBranchList({ page: 1, perPage: 200, isActive: 1 }),
-          fetchApplOptionsBatch([28, 29, 30, 32, 35, 41]),
+          fetchApplOptionsBatch([28]),
         ]);
         if (!active) return;
         setBranches(bRes.items);
         setGenderOptions(options[28] ?? []);
-        setMaritalOptions(options[29] ?? []);
-        setReligionOptions(options[30] ?? []);
-        setCasteOptions(options[32] ?? []);
-        setRelationOptions(options[35] ?? []);
-        setPaymentOptions((options[41] ?? []).filter((option) => option.isActive && [1, 2, 3].includes(option.optCode)));
       } catch (err) {
-        if (isMemberClientError(err) && err.status === 401) {
-          router.replace("/login");
-        } else if (active) showToast("Failed to load reference lookups", "error");
+        handleLookupError(err, active);
       }
     }
 
@@ -276,7 +278,33 @@ export function MemberRegistrationView() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [handleLookupError]);
+
+  // 1b. Lazy-load form-only option groups once the Add/Edit modal opens
+  useEffect(() => {
+    if (!formOpen || formLookupsLoaded) return;
+    let active = true;
+
+    async function loadFormLookups() {
+      try {
+        const options = await fetchApplOptionsBatch([29, 30, 32, 35, 41]);
+        if (!active) return;
+        setMaritalOptions(options[29] ?? []);
+        setReligionOptions(options[30] ?? []);
+        setCasteOptions(options[32] ?? []);
+        setRelationOptions(options[35] ?? []);
+        setPaymentOptions((options[41] ?? []).filter((option) => option.isActive && [1, 2, 3].includes(option.optCode)));
+        setFormLookupsLoaded(true);
+      } catch (err) {
+        handleLookupError(err, active);
+      }
+    }
+
+    loadFormLookups();
+    return () => {
+      active = false;
+    };
+  }, [formOpen, formLookupsLoaded, handleLookupError]);
 
   // 2. Cascade lookups when branch changes
   useEffect(() => {
@@ -559,7 +587,37 @@ export function MemberRegistrationView() {
         }
       />
 
-      {(kycMember != null || kycOpened) && <MemberKycModal member={kycMember} open={kycMember != null} onClose={() => setKycMember(null)} />}
+      {(kycMember != null || kycOpened) && <MemberKycModal
+        member={kycMember}
+        open={kycMember != null}
+        onClose={() => setKycMember(null)}
+        onCountsChange={(targetMemberId, counts) => {
+          setItems((current) =>
+            current.map((row) =>
+              row.memberId === targetMemberId ? { ...row, ...counts } : row,
+            ),
+          );
+          setViewingMember((current) =>
+            current?.memberId === targetMemberId ? { ...current, ...counts } : current,
+          );
+        }}
+        onChanged={(targetMemberId) => {
+          void fetchMemberById(targetMemberId)
+            .then((fresh) => {
+              if (!fresh) return;
+              setItems((current) =>
+                current.map((row) => (row.memberId === targetMemberId ? fresh : row)),
+              );
+              setViewingMember((current) =>
+                current?.memberId === targetMemberId ? fresh : current,
+              );
+              setKycMember((current) =>
+                current?.memberId === targetMemberId ? fresh : current,
+              );
+            })
+            .catch(() => undefined);
+        }}
+      />}
       {(locationMember != null || locationOpened) && <MemberLocationModal
         member={locationMember}
         open={locationMember != null}

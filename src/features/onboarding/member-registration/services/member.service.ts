@@ -225,7 +225,6 @@ export async function listMembers(
           return m ? [m] : [];
         })
       : [];
-    items.sort((a, b) => b.memberId - a.memberId);
     const rawMeta = payload?.success === true ? payload.meta : undefined;
     const total = numberValue(rawMeta ?? {}, "total") ?? items.length;
     const page = numberValue(rawMeta ?? {}, "page") ?? query.page ?? 1;

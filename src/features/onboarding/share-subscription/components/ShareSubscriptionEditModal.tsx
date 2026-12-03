@@ -92,7 +92,7 @@ export function ShareSubscriptionEditModal({
     if (holding?.minShares != null && count < holding.minShares) {
       return t("form.errors.sharesBelowMin", { min: holding.minShares });
     }
-    if (holding?.maxShares != null && row) {
+    if (holding?.maxShares != null && holding.maxShares > 0 && row) {
       const available = Math.max(
         0,
         holding.maxShares - holding.totalShares - holding.pendingShares + row.noOfShares,

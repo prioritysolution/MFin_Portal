@@ -1,4 +1,5 @@
 import { endpoints } from "@/lib/api/endpoints";
+import { dedupeRequest } from "@/lib/client/request-dedupe";
 import type {
   Group,
   GroupListQuery,
@@ -12,7 +13,7 @@ type Envelope<T> = { success?: boolean; message?: string; data?: T; meta?: Group
 
 export type GroupClientError = { status: number; message: string; details?: unknown };
 
-async function parse<T>(response: Response): Promise<T> {
+async function parse<T>(response: Response): Promise<{ data: T; message: string }> {
   const payload = (await response.json().catch(() => ({}))) as Envelope<T> & { errors?: unknown };
   if (!response.ok || payload.success === false) {
     throw {
@@ -21,7 +22,7 @@ async function parse<T>(response: Response): Promise<T> {
       details: payload.errors,
     } satisfies GroupClientError;
   }
-  return payload.data as T;
+  return { data: payload.data as T, message: payload.message ?? "" };
 }
 
 export function isGroupClientError(value: unknown): value is GroupClientError {
@@ -43,12 +44,19 @@ export async function fetchGroups(query: GroupListQuery): Promise<GroupListResul
   })) {
     if (value != null && value !== "") params.set(key, String(value));
   }
-  return parse<GroupListResult>(
-    await fetch(`${endpoints.bff.groupManagement}?${params}`, {
-      credentials: "same-origin",
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-    }),
+  return dedupeRequest(
+    `group-list:${params}`,
+    async () => {
+      const result = await parse<GroupListResult>(
+        await fetch(`${endpoints.bff.groupManagement}?${params}`, {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        }),
+      );
+      return result.data;
+    },
+    0,
   );
 }
 
@@ -76,8 +84,10 @@ export async function fetchGroupTabCounts(
   };
 }
 
-export async function saveGroup(input: GroupSaveInput): Promise<Group | null> {
-  return parse<Group | null>(
+export async function saveGroup(
+  input: GroupSaveInput,
+): Promise<{ group: Group | null; message: string }> {
+  const result = await parse<Group | null>(
     await fetch(endpoints.bff.groupManagement, {
       method: "POST",
       credentials: "same-origin",
@@ -85,10 +95,14 @@ export async function saveGroup(input: GroupSaveInput): Promise<Group | null> {
       body: JSON.stringify({ action: "save", ...input }),
     }),
   );
+  return { group: result.data, message: result.message };
 }
 
-export async function updateGroupStatus(groupId: number, statusCd: GroupStatus): Promise<Group | null> {
-  return parse<Group | null>(
+export async function updateGroupStatus(
+  groupId: number,
+  statusCd: GroupStatus,
+): Promise<{ group: Group | null; message: string }> {
+  const result = await parse<Group | null>(
     await fetch(endpoints.bff.groupManagement, {
       method: "POST",
       credentials: "same-origin",
@@ -96,4 +110,5 @@ export async function updateGroupStatus(groupId: number, statusCd: GroupStatus):
       body: JSON.stringify({ action: "status", group_id: groupId, status_cd: statusCd }),
     }),
   );
+  return { group: result.data, message: result.message };
 }

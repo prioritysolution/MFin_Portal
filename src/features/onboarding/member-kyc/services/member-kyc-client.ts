@@ -1,4 +1,5 @@
 import { endpoints } from "@/lib/api/endpoints";
+import { dedupeRequest } from "@/lib/client/request-dedupe";
 import type {
   KycAddInput,
   KycEditInput,
@@ -9,9 +10,9 @@ import type {
   MemberKycListResult,
 } from "@/features/onboarding/member-kyc/types/member-kyc.types";
 
-type Envelope<T> = { success?: boolean; message?: string; data?: T };
+type Envelope<T> = { success?: boolean; message?: string; data?: T; errors?: unknown };
 
-export type MemberKycClientError = { status: number; message: string };
+export type MemberKycClientError = { status: number; message: string; details?: unknown };
 
 async function parse<T>(response: Response): Promise<{ message: string; data: T }> {
   const payload = (await response.json().catch(() => ({}))) as Envelope<T>;
@@ -19,6 +20,7 @@ async function parse<T>(response: Response): Promise<{ message: string; data: T 
     throw {
       status: response.status || 500,
       message: payload.message || "KYC request failed",
+      details: payload.errors,
     } satisfies MemberKycClientError;
   }
   return { message: payload.message ?? "", data: payload.data as T };
@@ -43,15 +45,18 @@ export async function fetchMemberKyc(query: MemberKycListQuery, signal?: AbortSi
   })) {
     if (value != null && value !== "") params.set(key, String(value));
   }
-  const result = await parse<MemberKycListResult>(
-    await fetch(`${endpoints.bff.memberKyc}?${params}`, {
-      credentials: "same-origin",
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      signal,
-    }),
-  );
-  return result.data;
+  const load = async () => {
+    const result = await parse<MemberKycListResult>(
+      await fetch(`${endpoints.bff.memberKyc}?${params}`, {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        signal,
+      }),
+    );
+    return result.data;
+  };
+  return signal ? load() : dedupeRequest(`member-kyc:${params}`, load, 0);
 }
 
 export async function addMemberKyc(input: KycAddInput): Promise<{ message: string; items: MemberKycDocument[] }> {

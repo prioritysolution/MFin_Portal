@@ -143,7 +143,7 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
         description={account?.accountNumber || t("description")}
       />
 
-      {loading && !detail ? <LoadingState /> : null}
+      {loading && !detail ? <LoadingState variant="form" fields={8} showChecks={false} /> : null}
 
       {!loading && loadError ? (
         loadError.status === 404 || loadError.status === 403 ? (

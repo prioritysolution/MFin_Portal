@@ -222,7 +222,7 @@ export function OpeningView() {
     setForm({ ...initialEntry, id: String(row.opening_id), customerType: row.cust_type_cd === 1 ? "1" : "2", customerId: row.customer_id ?? null, customerBranchId: row.branch_id ?? null, member: row.customer_code || (row.customer_id ? `#${row.customer_id}` : ""), name: row.customer_name || "", account: row.ref_ac_no || "", operationMode: row.op_mode_cd == null ? "" : String(row.op_mode_cd), jointId: row.cust_id_joint1 ?? null, jointMember: row.cust_id_joint1 ? `#${row.cust_id_joint1}` : "", schemeId: row.scheme_id == null ? "" : String(row.scheme_id), scheme: row.scheme_name || "", date: openingDateToInput(row.opening_date), asOnDate: openingDateToInput(row.as_on_date), balance: row.opening_balance, remarks: row.remarks || "" });
     setError(""); setNotice(""); formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  if (!tabRestored) return <LoadingState />;
+  if (!tabRestored) return <LoadingState variant="list" tabs={5} />;
   return (
     <div className="space-y-5">
       <Card>

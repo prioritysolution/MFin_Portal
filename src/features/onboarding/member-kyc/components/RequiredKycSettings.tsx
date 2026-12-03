@@ -14,24 +14,28 @@ export function RequiredKycSettings({ open }: { open: boolean }) {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
-    const controller = new AbortController();
-    setRequired(null);
+    if (!open || required !== null) return;
+    let active = true;
     setFailed(false);
-    fetchGeneralSettings(controller.signal)
+    fetchGeneralSettings()
       .then((rows) => {
+        if (!active) return;
         if (codes.some((code) => !rows.some((row) => row.code === code))) {
           setFailed(true);
           return;
         }
         setRequired(codes.filter((code) => rows.some((row) => row.code === code && row.isActive)));
       })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => controller.abort();
-  }, [open]);
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, required]);
 
   if (failed) return <Alert tone="warning">{t("unavailable")}</Alert>;
-  if (!required) return <Alert tone="info">{t("loading")}</Alert>;
+  if (!required) return null;
   return (
     <Alert tone="info">
       {required.length ? t("required", { documents: required.map((code) => t(code)).join(", ") }) : t("none")}

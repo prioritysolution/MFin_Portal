@@ -4,6 +4,7 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
+import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
 import type {
   GeneralSetting,
   GeneralSettingBulkResult,
@@ -30,16 +31,28 @@ export function isGeneralSettingsClientError(value: unknown): value is GeneralSe
   return typeof value === "object" && value !== null && "status" in value && "message" in value;
 }
 
-export async function fetchGeneralSettings(signal?: AbortSignal): Promise<GeneralSetting[]> {
-  const result = await parse<GeneralSetting[]>(
-    await fetch(endpoints.bff.generalSettings, {
-      credentials: "same-origin",
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      signal,
-    }),
+const GENERAL_SETTINGS_CACHE_KEY = "master:general-settings";
+
+export function clearGeneralSettingsCache(): void {
+  clearDedupe(GENERAL_SETTINGS_CACHE_KEY);
+}
+
+export async function fetchGeneralSettings(): Promise<GeneralSetting[]> {
+  const rows = await dedupeRequest(
+    GENERAL_SETTINGS_CACHE_KEY,
+    async () => {
+      const result = await parse<GeneralSetting[]>(
+        await fetch(endpoints.bff.generalSettings, {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        }),
+      );
+      return Array.isArray(result.data) ? result.data : [];
+    },
+    60_000,
   );
-  return Array.isArray(result.data) ? result.data : [];
+  return rows.map((row) => ({ ...row }));
 }
 
 export async function changeGeneralSettingStatus(
@@ -53,6 +66,7 @@ export async function changeGeneralSettingStatus(
       body: JSON.stringify(input),
     }),
   );
+  clearGeneralSettingsCache();
   return { message: result.message, item: result.data ?? null };
 }
 
@@ -67,5 +81,6 @@ export async function bulkChangeGeneralSettingStatus(
       body: JSON.stringify({ action: "bulk", ...input }),
     }),
   );
+  clearGeneralSettingsCache();
   return { message: result.message, items: Array.isArray(result.data) ? result.data : [] };
 }

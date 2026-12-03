@@ -23,6 +23,7 @@ import type { Group, GroupStatus } from "../types/group.types";
 
 export type GroupManagementDrawerProps = {
   group: Group | null;
+  minGroupMembers?: number;
   onClose: () => void;
   onEdit: (group: Group) => void;
   onRequestStatusChange: (group: Group, nextStatus: GroupStatus) => void;
@@ -69,6 +70,7 @@ function maskAccountNumber(acc: string | null | undefined): string {
 
 export function GroupManagementDrawer({
   group,
+  minGroupMembers = 0,
   onClose,
   onEdit,
   onRequestStatusChange,
@@ -260,11 +262,10 @@ export function GroupManagementDrawer({
                     <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                       <div
                         className={`h-full rounded-full ${
-                          group.activeMembers < 4
-                            ? "bg-amber-500"
-                            : group.memberNo &&
-                                group.activeMembers > group.memberNo
-                              ? "bg-rose-500"
+                          group.memberNo && group.activeMembers > group.memberNo
+                            ? "bg-rose-500"
+                            : minGroupMembers > 0 && group.activeMembers < minGroupMembers
+                              ? "bg-amber-500"
                               : "bg-brand"
                         }`}
                         style={{

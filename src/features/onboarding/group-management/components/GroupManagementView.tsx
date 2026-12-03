@@ -9,7 +9,7 @@ import { ModulePageShell } from "@/components/shared/ModulePageShell";
 import { Button } from "@/components/ui/Button";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { showToast } from "@/components/ui/toast";
-import { useRouter } from "@/i18n/navigation";
+import { useRouter, Link } from "@/i18n/navigation";
 import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
 import { onboardingModulePages } from "@/lib/modules/module.types";
 import {
@@ -23,6 +23,7 @@ import type {
   Group,
   GroupFilterValues,
   GroupListResult,
+  GroupMemberLimits,
   GroupSaveInput,
   GroupStatus,
 } from "../types/group.types";
@@ -31,6 +32,7 @@ import { fetchCenterList } from "@/features/master/center/services/center-client
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import { fetchStates } from "@/features/master/organization/services/organization-client";
 import { fetchApplOptionsBatch } from "@/features/master/appl-options/services/appl-options-client";
+import { fetchGlobalSettings } from "@/features/master/global-settings/services/global-settings-client";
 import type { Branch } from "@/features/master/branch/types/branch.types";
 import type { Center } from "@/features/master/center/types/center.types";
 import type { State } from "@/features/master/organization/types/organization.types";
@@ -83,8 +85,15 @@ function mapServerErrorsToFields(
     refCode: "refCode",
     registration_no: "registrationNo",
     registrationNo: "registrationNo",
+    formation_date: "formationDate",
+    formationDate: "formationDate",
+    registration_date: "registrationDate",
+    registrationDate: "registrationDate",
     member_no: "memberNo",
     memberNo: "memberNo",
+    grade: "grade",
+    grade_date: "gradeDate",
+    gradeDate: "gradeDate",
     center_id: "centerId",
     centerId: "centerId",
     fo_id: "foId",
@@ -171,6 +180,12 @@ export function GroupManagementView() {
   const [genderOptions, setGenderOptions] = useState<ApplOption[]>([]);
   const [frequencyOptions, setFrequencyOptions] = useState<ApplOption[]>([]);
   const [dayOptions, setDayOptions] = useState<ApplOption[]>([]);
+  const [memberLimits, setMemberLimits] = useState<GroupMemberLimits | null>(null);
+  const [createdPrompt, setCreatedPrompt] = useState<{
+    groupId: number;
+    groupName: string;
+    groupCode: string;
+  } | null>(null);
 
   // Modals & Drawers state
   const [formOpen, setFormOpen] = useState(false);
@@ -204,7 +219,7 @@ export function GroupManagementView() {
     });
     setDebouncedKeyword(keyword.trim());
     setPage(Number.isFinite(initialPage) && initialPage > 0 ? initialPage : 1);
-    setPageSize([10, 20, 50, 100].includes(initialPageSize) ? initialPageSize : 50);
+    setPageSize([25, 50, 100, 200].includes(initialPageSize) ? initialPageSize : 50);
     setInitialized(true);
   }, []);
 
@@ -238,10 +253,11 @@ export function GroupManagementView() {
     let cancelled = false;
     async function loadAux() {
       try {
-        const [branchRes, stateRes, options] = await Promise.all([
+        const [branchRes, stateRes, options, settingsRes] = await Promise.all([
           fetchBranchList({ page: 1, perPage: 200, isActive: 1 }),
           fetchStates({ perPage: 200 }),
           fetchApplOptionsBatch([24, 25, 26, 2]),
+          fetchGlobalSettings().catch(() => null),
         ]);
         if (!cancelled) {
           setBranches(branchRes.items);
@@ -250,6 +266,16 @@ export function GroupManagementView() {
           setGenderOptions(options[25] ?? []);
           setFrequencyOptions(options[26] ?? []);
           setDayOptions(options[2] ?? []);
+          if (settingsRes) {
+            const minSetting = settingsRes.find((s) => s.id === 3);
+            const maxSetting = settingsRes.find((s) => s.id === 4);
+            if (minSetting || maxSetting) {
+              setMemberLimits({
+                min: Math.max(0, minSetting?.value ?? 0),
+                max: Math.max(0, maxSetting?.value ?? 0),
+              });
+            }
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -412,28 +438,30 @@ export function GroupManagementView() {
     setStatusDialogNext(null);
 
     try {
-      await updateGroupStatus(target.groupId, nextStatus);
+      const updated = await updateGroupStatus(target.groupId, nextStatus);
       const statusNames: Record<GroupStatus, string> = {
         1: "Active",
         2: "Inactive",
         3: "Suspended",
         4: "Closed",
       };
-      const msg = `Group status changed to ${statusNames[nextStatus]}`;
+      const msg = updated.message || `Group status changed to ${statusNames[nextStatus]}`;
       setSuccessMessage(msg);
       showToast(msg, "success");
       setReloadKey((k) => k + 1);
 
       if (viewingGroup && viewingGroup.groupId === target.groupId) {
         setViewingGroup((prev) =>
-          prev
-            ? {
-              ...prev,
-              statusCd: nextStatus,
-              statusDesc: statusNames[nextStatus],
-              isActive: nextStatus === 1,
-            }
-            : null,
+          updated.group
+            ? updated.group
+            : prev
+              ? {
+                  ...prev,
+                  statusCd: nextStatus,
+                  statusDesc: statusNames[nextStatus],
+                  isActive: nextStatus === 1,
+                }
+              : null,
         );
       }
     } catch (err) {
@@ -450,10 +478,19 @@ export function GroupManagementView() {
     setSaving(true);
     setServerFieldErrors({});
     try {
-      await saveGroup(input);
-      const msg = editingGroup ? "Group updated successfully" : "Group created successfully";
+      const saved = await saveGroup(input);
+      const msg =
+        saved.message ||
+        (editingGroup ? "Group updated successfully" : "Group created successfully");
       setSuccessMessage(msg);
       showToast(msg, "success");
+      if (!editingGroup && saved.group?.groupId) {
+        setCreatedPrompt({
+          groupId: saved.group.groupId,
+          groupName: saved.group.groupName,
+          groupCode: String(saved.group.groupCode),
+        });
+      }
       setFormOpen(false);
       setEditingGroup(null);
       setReloadKey((k) => k + 1);
@@ -559,12 +596,37 @@ export function GroupManagementView() {
         </div>
       ) : null}
 
+      {/* Post-create add members callout */}
+      {createdPrompt ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+          <span>
+            Created <strong>{createdPrompt.groupName}</strong> ({createdPrompt.groupCode}). Assign members to this group next.
+          </span>
+          <div className="flex items-center gap-3">
+            <Link
+              href={`/onboarding/group-member-mapping?groupId=${createdPrompt.groupId}`}
+              className="font-semibold text-emerald-800 underline hover:text-emerald-950"
+            >
+              Add members now →
+            </Link>
+            <button
+              type="button"
+              className="cursor-pointer text-emerald-700 hover:underline"
+              onClick={() => setCreatedPrompt(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {/* Main Groups Directory Table */}
       <GroupManagementTable
         items={items}
         meta={meta}
         page={page}
         pageSize={pageSize}
+        minGroupMembers={memberLimits?.min}
         loading={loading}
         error={error}
         errorMessage={errorMessage}
@@ -598,6 +660,7 @@ export function GroupManagementView() {
       {viewingGroup ? (
         <GroupManagementDrawer
           group={viewingGroup}
+          minGroupMembers={memberLimits?.min}
           onClose={() => setViewingGroup(null)}
           onEdit={(grp) => {
             setViewingGroup(null);
@@ -621,6 +684,7 @@ export function GroupManagementView() {
           dayOptions={dayOptions}
           isBranchBound={isBranchBound}
           defaultBranchId={user?.branchId ?? undefined}
+          memberLimits={memberLimits}
           serverFieldErrors={serverFieldErrors}
           onClose={() => {
             if (saving) return;

@@ -89,10 +89,12 @@ export function termIssues(
   draft: TermDraft,
   applDate: string,
   prodTypeCd: number | null,
+  minStartDate?: string,
 ): Partial<Record<TermField, TermIssue>> {
   const issues: Partial<Record<TermField, TermIssue>> = {};
   const start = termStartDate(draft, applDate);
-  if (!start || start < applDate || start > todayYmd()) issues.tdStartDate = "start";
+  const floor = minStartDate || "";
+  if (!start || (floor && start < floor) || start > todayYmd()) issues.tdStartDate = "start";
   if (draft.refAcNo.trim().length > 15) issues.tdRefAcNo = "ref";
 
   const yy = wholeNumber(draft.periodYy);

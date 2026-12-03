@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { Eye, EyeOff, LogIn } from "lucide-react";
+import { Eye, EyeOff, Loader2, LogIn } from "lucide-react";
+import { BrandLoader } from "@/components/shared/BrandLoader";
 import { AuthLanguageSelect } from "@/features/auth/components/AuthShell";
 import { loginFormSchema } from "@/features/auth/schemas/auth-form.schema";
 import { CheckboxField, TextField } from "@/components/ui/Form";
@@ -38,12 +39,26 @@ export function LoginForm() {
     setRemember(next);
     saveRememberedLogin(next, next ? username : "", next ? orgId : "");
   }
-  const [submitting, setSubmitting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [isNavPending, startNavTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const isBusy = verifying || isNavPending;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isBusy) return;
     setError(null);
 
     const parsed = loginFormSchema.safeParse({ orgId, username, password });
@@ -60,7 +75,10 @@ export function LoginForm() {
     }
 
     setFieldErrors({});
-    setSubmitting(true);
+    setVerifying(true);
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
       const response = await fetch(endpoints.auth.login, {
@@ -70,6 +88,7 @@ export function LoginForm() {
           "Content-Type": "application/json",
         },
         credentials: "same-origin",
+        signal: controller.signal,
         body: JSON.stringify({
           orgCode: Number(parsed.data.orgId),
           login: parsed.data.username,
@@ -84,6 +103,8 @@ export function LoginForm() {
         data?: { user?: import("@/features/auth/types/auth").AuthUser };
         errors?: { remaining_minutes?: number; remaining_attempts?: number } | null;
       };
+
+      if (!mountedRef.current) return;
 
       if (!response.ok || payload.success === false) {
         const message = payload.message || t("invalidCredentials");
@@ -106,12 +127,21 @@ export function LoginForm() {
       clearDedupe();
       storeAuthUser(payload.data.user);
       clearMenuClientCache();
-      router.replace("/dashboard");
+      startNavTransition(() => {
+        router.replace("/dashboard");
+      });
       return;
-    } catch {
-      setError(tErrors("network"));
+    } catch (caught) {
+      if (caught instanceof DOMException && caught.name === "AbortError") {
+        return;
+      }
+      if (mountedRef.current) {
+        setError(tErrors("network"));
+      }
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setVerifying(false);
+      }
     }
   }
 
@@ -221,18 +251,26 @@ export function LoginForm() {
 
       <button
         type="submit"
-        disabled={submitting}
+        disabled={isBusy}
+        aria-busy={isBusy ? "true" : undefined}
         className="mt-1 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1B74D6] text-[15px] font-semibold text-white shadow-[0_10px_24px_-8px_rgba(27,116,214,0.55)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#1668c2] hover:shadow-lg active:translate-y-0 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-70"
       >
-        {submitting ? (
-          t("signingIn")
+        {isBusy ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin shrink-0" aria-hidden="true" />
+            {t("signingIn")}
+          </>
         ) : (
           <>
-            <LogIn className="h-4 w-4" aria-hidden />
+            <LogIn className="h-4 w-4" aria-hidden="true" />
             {t("login")}
           </>
         )}
       </button>
+
+      {isNavPending ? (
+        <BrandLoader variant="overlay" delayMs={350} message={t("signingIn")} />
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5 text-sm">
         <CheckboxField

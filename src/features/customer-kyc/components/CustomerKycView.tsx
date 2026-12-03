@@ -3,16 +3,36 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowLeft, Check, Eye, EyeOff, Plus, RotateCcw, Search, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Pencil,
+  Plus,
+  Power,
+  PowerOff,
+  RotateCcw,
+  RotateCw,
+  Search,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { ModulePageShell } from "@/components/shared/ModulePageShell";
 import { DataTable } from "@/components/shared/DataTable/DataTable";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { TextAreaField } from "@/components/ui/Form";
+import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { showToast } from "@/components/ui/toast";
 import { usePathname, useRouter } from "@/i18n/navigation";
+import { endpoints } from "@/lib/api/endpoints";
 import { onboardingModulePages } from "@/lib/modules/module.types";
 import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
@@ -26,6 +46,8 @@ import {
   verifyMemberKyc,
 } from "@/features/onboarding/member-kyc/services/member-kyc-client";
 import type { MemberKycDocument } from "@/features/onboarding/member-kyc/types/member-kyc.types";
+import { RequiredKycSettings } from "@/features/onboarding/member-kyc/components/RequiredKycSettings";
+import { isPhotoIdKycType } from "@/features/onboarding/member-kyc/lib/kyc-rules";
 import {
   CaptureDocumentsModal,
   EditDocumentModal,
@@ -33,6 +55,27 @@ import {
 } from "@/features/customer-kyc/components/CustomerKycPanels";
 
 type TabId = "pending" | "verified" | "rejected" | "all";
+
+const QUICK_REJECT_KEYS = [
+  "imageUnclear",
+  "nameMismatch",
+  "dobMismatch",
+  "numberMismatch",
+  "documentExpired",
+  "tampered",
+] as const;
+
+function parseDateValue(value: string | null): Date | null {
+  if (!value) return null;
+  const dmy = /^(\d{2})\/(\d{2})\/(\d{4})(?:$|[T ](.*))$/.exec(value.trim());
+  const normalized = dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}${dmy[4] ? ` ${dmy[4]}` : ""}` : value.trim();
+  const parsed = new Date(
+    normalized.includes("T") || normalized.includes(" ")
+      ? normalized.replace(" ", "T")
+      : `${normalized.slice(0, 10)}T00:00:00`,
+  );
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
 function tabStatus(tab: TabId): 0 | 1 | 2 | undefined {
   if (tab === "verified") return 1;
@@ -42,14 +85,15 @@ function tabStatus(tab: TabId): 0 | 1 | 2 | undefined {
 }
 
 function daysUntil(value: string | null): number | null {
-  if (!value) return null;
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return null;
-  return Math.round((date.getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000);
+  const date = parseDateValue(value);
+  if (!date) return null;
+  const midnight = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  return Math.round((midnight - new Date().setHours(0, 0, 0, 0)) / 86400000);
 }
 
 export function CustomerKycView() {
   const t = useTranslations("onboarding.customerKyc");
+  const tCommon = useTranslations("common");
   const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
@@ -196,10 +240,35 @@ export function CustomerKycView() {
     () => new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", year: "numeric" }),
     [locale],
   );
+  const dateTimeFormat = useMemo(
+    () => new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }),
+    [locale],
+  );
+  const relativeFormat = useMemo(
+    () => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }),
+    [locale],
+  );
   function formatDate(value: string | null) {
     if (!value) return "—";
-    const parsed = new Date(value.includes("T") || value.includes(" ") ? value.replace(" ", "T") : `${value.slice(0, 10)}T00:00:00`);
-    return Number.isNaN(parsed.getTime()) ? value : dateFormat.format(parsed);
+    const parsed = parseDateValue(value);
+    return parsed ? dateFormat.format(parsed) : value;
+  }
+  function formatExactDateTime(value: string | null) {
+    if (!value) return undefined;
+    const parsed = parseDateValue(value);
+    return parsed ? dateTimeFormat.format(parsed) : value;
+  }
+  function formatRelativeTime(value: string | null) {
+    if (!value) return "—";
+    const parsed = parseDateValue(value);
+    if (!parsed) return value;
+    const diffMinutes = Math.round((parsed.getTime() - Date.now()) / 60000);
+    if (Math.abs(diffMinutes) < 60) return relativeFormat.format(diffMinutes, "minute");
+    const diffHours = Math.round(diffMinutes / 60);
+    if (Math.abs(diffHours) < 24) return relativeFormat.format(diffHours, "hour");
+    const diffDays = Math.round(diffHours / 24);
+    if (Math.abs(diffDays) <= 30) return relativeFormat.format(diffDays, "day");
+    return dateFormat.format(parsed);
   }
 
   function saved(message: string) {
@@ -233,13 +302,129 @@ export function CustomerKycView() {
 
   const activeRows = rows.filter((row) => row.isActive);
   const inactiveRows = rows.filter((row) => !row.isActive);
-  const hasPhotoId = activeRows.some((row) => row.docTypeCd === 1 || row.docTypeCd === 2);
+  const hasPhotoId = activeRows.some((row) =>
+    isPhotoIdKycType(
+      row.docTypeCd,
+      row.docTypeDesc || types.find((option) => Number(option.value) === row.docTypeCd)?.label,
+    ),
+  );
   const locked = member?.statusCd === 4 || member?.statusCd === 5;
   const ownId = user ? String(user.userId) : "";
 
-  function canVerify(row: MemberKycDocument) {
-    return row.isActive && row.verifyStatus === 0 && !row.isExpired && String(row.createdBy ?? "") !== ownId;
+  function isRowMemberLocked(row: MemberKycDocument) {
+    return row.memberStatusCd === 4 || row.memberStatusCd === 5;
   }
+
+  function canVerify(row: MemberKycDocument) {
+    return row.isActive && row.verifyStatus === 0 && !row.isExpired && !isRowMemberLocked(row) && String(row.createdBy ?? "") !== ownId;
+  }
+
+  function startDecision(ids: number[], status: 0 | 1 | 2) {
+    setDecision({ ids, status });
+    setRemarks("");
+    setDecisionError("");
+  }
+
+  function toggleDocumentStatus(row: MemberKycDocument) {
+    void changeMemberKycStatus({ memberKycId: row.memberKycId, isActive: !row.isActive })
+      .then((result) => saved(result.message))
+      .catch((caught) =>
+        showToast(isMemberKycClientError(caught) ? caught.message : t("requestFailed"), "error"),
+      );
+  }
+
+  const reviewList = Number.isFinite(memberId) && memberId > 0 ? activeRows : rows;
+  const reviewIndex = review
+    ? reviewList.findIndex((item) => item.memberKycId === review.memberKycId)
+    : -1;
+  const nextReviewRow =
+    reviewIndex >= 0 && reviewIndex + 1 < reviewList.length
+      ? reviewList[reviewIndex + 1]
+      : null;
+
+  const hasQueueFilters = Boolean(
+    keyword || (!branchBound && branchId) || docType || showInactive,
+  );
+
+  const decisionConfirmDialog = (
+    <ConfirmDialog
+      open={decision != null}
+      onClose={() => {
+        setDecision(null);
+        setDecisionError("");
+      }}
+      variant={decision?.status === 2 ? "danger" : decision?.status === 1 ? "success" : "warning"}
+      title={decision?.status === 1 ? t("verify") : decision?.status === 2 ? t("reject") : t("reopen")}
+      description={
+        decision && decision.ids.length > 1
+          ? t("batchHint", { count: decision.ids.length })
+          : decision?.status === 0
+            ? t("reopenHint")
+            : decision?.status === 1
+              ? t("verifyHint")
+              : t("reasonHint")
+      }
+      confirmLabel={t("save")}
+      onConfirm={applyDecision}
+    >
+      {decision && decision.status !== 1 ? (
+        <div className="space-y-3">
+          {decision.status === 2 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_REJECT_KEYS.map((key) => {
+                const label = t(`quickReasons.${key}`);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      setRemarks((current) => {
+                        const trimmed = current.trim();
+                        if (!trimmed) return label;
+                        if (trimmed.includes(label)) return current;
+                        return `${trimmed}; ${label}`.slice(0, 200);
+                      });
+                      if (decisionError) setDecisionError("");
+                    }}
+                    className="cursor-pointer rounded-full border border-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800"
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          <TextAreaField
+            label={t("reason")}
+            required
+            rows={3}
+            maxLength={200}
+            value={remarks}
+            onChange={(value) => {
+              setRemarks(value);
+              if (decisionError) setDecisionError("");
+            }}
+            placeholder={t("reasonPlaceholder")}
+            hint={`${remarks.length}/200`}
+            error={decisionError || undefined}
+          />
+        </div>
+      ) : null}
+    </ConfirmDialog>
+  );
+
+  const reviewDialogElement = review ? (
+    <ReviewDialog
+      key={review.memberKycId}
+      row={review}
+      canVerify={canVerify(review)}
+      hasConfirmOpen={decision != null}
+      formatDate={formatDate}
+      onClose={() => setReview(null)}
+      onNext={nextReviewRow ? () => setReview(nextReviewRow) : undefined}
+      onDecision={(status) => startDecision([review.memberKycId], status)}
+    />
+  ) : null;
 
   if (Number.isFinite(memberId) && memberId > 0) {
     return (
@@ -278,6 +463,9 @@ export function CustomerKycView() {
                   rejected: activeRows.filter((row) => row.verifyStatus === 2).length,
                 })}
               </p>
+              <div className="mt-3">
+                <RequiredKycSettings open />
+              </div>
               {!hasPhotoId && !locked ? <p className="mt-2 text-sm text-amber-800">{t("photoIdHint")}</p> : null}
             </header>
             {loading ? (
@@ -296,8 +484,8 @@ export function CustomerKycView() {
                     canVerify={canVerify(row)}
                     onReview={() => setReview(row)}
                     onEdit={() => setEditing(row)}
-                    onDecision={(status) => { setDecision({ ids: [row.memberKycId], status }); setRemarks(""); setDecisionError(""); }}
-                    onToggle={() => void changeMemberKycStatus({ memberKycId: row.memberKycId, isActive: !row.isActive }).then((result) => saved(result.message)).catch((caught) => showToast(isMemberKycClientError(caught) ? caught.message : t("requestFailed"), "error"))}
+                    onDecision={(status) => startDecision([row.memberKycId], status)}
+                    onToggle={() => toggleDocumentStatus(row)}
                   />
                 ))}
               </div>
@@ -316,8 +504,8 @@ export function CustomerKycView() {
                       canVerify={false}
                       onReview={() => setReview(row)}
                       onEdit={() => setEditing(row)}
-                      onDecision={(status) => { setDecision({ ids: [row.memberKycId], status }); setRemarks(""); setDecisionError(""); }}
-                      onToggle={() => void changeMemberKycStatus({ memberKycId: row.memberKycId, isActive: !row.isActive }).then((result) => saved(result.message)).catch((caught) => showToast(isMemberKycClientError(caught) ? caught.message : t("requestFailed"), "error"))}
+                      onDecision={(status) => startDecision([row.memberKycId], status)}
+                      onToggle={() => toggleDocumentStatus(row)}
                     />
                   ))}
                 </div>
@@ -327,26 +515,8 @@ export function CustomerKycView() {
         )}
         <CaptureDocumentsModal open={captureOpen} member={member} existing={rows} types={types} onClose={() => setCaptureOpen(false)} onSaved={saved} />
         <EditDocumentModal document={editing} member={member} types={types} onClose={() => setEditing(null)} onSaved={saved} />
-        {review ? (
-          <ReviewDialog row={review} formatDate={formatDate} onClose={() => setReview(null)} onDecision={(status) => { setDecision({ ids: [review.memberKycId], status }); setRemarks(""); setDecisionError(""); }} />
-        ) : null}
-        <ConfirmDialog
-          open={decision != null}
-          onClose={() => setDecision(null)}
-          variant={decision?.status === 2 ? "danger" : decision?.status === 1 ? "success" : "warning"}
-          title={decision?.status === 1 ? t("verify") : decision?.status === 2 ? t("reject") : t("reopen")}
-          description={decision?.status === 0 ? t("reopenHint") : decision?.status === 1 ? t("verifyHint") : t("reasonHint")}
-          confirmLabel={t("save")}
-          onConfirm={applyDecision}
-        >
-          {decision && decision.status !== 1 ? (
-            <label className="mt-3 block text-sm">
-              <span className="mb-1 block font-medium text-slate-700">{t("reason")}</span>
-              <textarea autoComplete="off" value={remarks} maxLength={200} onChange={(event) => setRemarks(event.target.value)} placeholder={t("reasonPlaceholder")} className="input min-h-20 w-full" />
-              {decisionError ? <span className="mt-1 block text-danger">{decisionError}</span> : null}
-            </label>
-          ) : null}
-        </ConfirmDialog>
+        {reviewDialogElement}
+        {decisionConfirmDialog}
       </ModulePageShell>
     );
   }
@@ -371,7 +541,7 @@ export function CustomerKycView() {
           <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-              <input autoComplete="off" value={draftKeyword} onChange={(event) => setDraftKeyword(event.target.value)} placeholder={t("searchPlaceholder")} aria-label={t("search")} className="input w-full ps-9" />
+              <Input value={draftKeyword} onChange={(event) => setDraftKeyword(event.target.value)} placeholder={t("searchPlaceholder")} aria-label={t("search")} className="ps-9" />
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:flex lg:items-center">
               {branchBound ? null : (
@@ -382,6 +552,17 @@ export function CustomerKycView() {
               <div className="lg:w-48">
                 <Select aria-label={t("documentType")} placeholder={t("allTypes")} clearable value={docType} onChange={(value) => writeQuery({ doc_type_cd: value || null }, true)} options={types} />
               </div>
+              {hasQueueFilters ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  icon={RotateCcw}
+                  onClick={() => writeQuery({ keyword: null, branch_id: null, doc_type_cd: null, inactive: null }, true)}
+                >
+                  {tCommon("reset")}
+                </Button>
+              ) : null}
             </div>
             <div className="flex items-center justify-between gap-3 lg:justify-end">
               <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-slate-700">
@@ -410,7 +591,12 @@ export function CustomerKycView() {
             header: t("member"),
             cell: (row) => (
               <button type="button" className="text-start" onClick={() => writeQuery({ member_id: String(row.memberId) })}>
-                <span className="block font-medium text-slate-900">{row.memberName}</span>
+                <span className="flex flex-wrap items-center gap-1.5 font-medium text-slate-900">
+                  <span>{row.memberName}</span>
+                  {row.memberStatusCd != null && row.memberStatusCd !== 1 ? (
+                    <Badge tone="neutral">{row.memberStatusDesc || t("inactive")}</Badge>
+                  ) : null}
+                </span>
                 <span className="block font-mono text-xs text-muted">{row.refCode}</span>
                 <span className="block text-xs text-muted">{row.branchName}</span>
               </button>
@@ -450,14 +636,33 @@ export function CustomerKycView() {
               );
             },
           },
-          { id: "added", header: t("added"), cell: (row) => <span>{formatDate(row.createdAt)}<span className="block text-xs text-muted">{row.createdByName}</span></span> },
+          {
+            id: "added",
+            header: t("added"),
+            cell: (row) => (
+              <span title={formatExactDateTime(row.createdAt)}>
+                <span>{formatRelativeTime(row.createdAt)}</span>
+                <span className="block text-xs text-muted">{row.createdByName}</span>
+              </span>
+            ),
+          },
           {
             id: "status",
             header: t("status"),
             cell: (row) => (
-              <Badge tone={!row.isActive ? "neutral" : row.verifyStatus === 1 ? "success" : row.verifyStatus === 2 ? "danger" : "amber"}>
-                {!row.isActive ? t("inactive") : row.verifyStatus === 1 ? t("verified") : row.verifyStatus === 2 ? t("rejected") : t("pending")}
-              </Badge>
+              <div
+                title={
+                  row.verifyRemarks ||
+                  (row.verifiedByName ? `${row.verifiedByName} · ${formatDate(row.verifiedAt)}` : undefined)
+                }
+              >
+                <Badge tone={!row.isActive ? "neutral" : row.verifyStatus === 1 ? "success" : row.verifyStatus === 2 ? "danger" : "amber"}>
+                  {!row.isActive ? t("inactive") : row.verifyStatus === 1 ? t("verified") : row.verifyStatus === 2 ? t("rejected") : t("pending")}
+                </Badge>
+                {row.verifyRemarks ? (
+                  <p className="mt-1 max-w-[180px] truncate text-xs text-muted">{row.verifyRemarks}</p>
+                ) : null}
+              </div>
             ),
           },
         ]}
@@ -466,8 +671,11 @@ export function CustomerKycView() {
           render: (row) => (
             <div className="flex justify-end gap-1">
               <Button type="button" size="sm" variant="secondary" onClick={() => setReview(row)}>{t("review")}</Button>
-              {canVerify(row) ? <Button type="button" size="sm" variant="success" icon={Check} aria-label={t("verify")} onClick={() => { setDecision({ ids: [row.memberKycId], status: 1 }); setRemarks(""); setDecisionError(""); }} /> : null}
-              {row.isActive && row.verifyStatus === 0 ? <Button type="button" size="sm" variant="danger" icon={X} aria-label={t("reject")} onClick={() => { setDecision({ ids: [row.memberKycId], status: 2 }); setRemarks(""); setDecisionError(""); }} /> : null}
+              {canVerify(row) ? <Button type="button" size="sm" variant="success" icon={Check} aria-label={t("verify")} onClick={() => startDecision([row.memberKycId], 1)} /> : null}
+              {row.isActive && row.verifyStatus === 0 && !isRowMemberLocked(row) ? <Button type="button" size="sm" variant="danger" icon={X} aria-label={t("reject")} onClick={() => startDecision([row.memberKycId], 2)} /> : null}
+              {row.isActive && row.verifyStatus !== 1 && !isRowMemberLocked(row) ? <Button type="button" size="sm" variant="ghost" icon={Pencil} aria-label={row.verifyStatus === 2 ? t("resubmit") : t("edit")} onClick={() => setEditing(row)} /> : null}
+              {row.isActive && row.verifyStatus !== 0 && !isRowMemberLocked(row) ? <Button type="button" size="sm" variant="ghost" icon={RotateCcw} aria-label={t("reopen")} onClick={() => startDecision([row.memberKycId], 0)} /> : null}
+              {!isRowMemberLocked(row) ? <Button type="button" size="sm" variant="ghost" icon={row.isActive ? PowerOff : Power} aria-label={row.isActive ? t("deactivate") : t("activate")} onClick={() => toggleDocumentStatus(row)} /> : null}
             </div>
           ),
         }}
@@ -475,36 +683,14 @@ export function CustomerKycView() {
       {selected.length > 0 ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-white p-3">
           <span className="text-sm">{t("selected", { count: selected.length })}</span>
-          <Button type="button" size="sm" variant="success" onClick={() => { setDecision({ ids: selected.map(Number), status: 1 }); setRemarks(""); setDecisionError(""); }}>{t("verifySelected")}</Button>
-          <Button type="button" size="sm" variant="danger" icon={X} onClick={() => { setDecision({ ids: selected.map(Number), status: 2 }); setRemarks(""); setDecisionError(""); }}>{t("rejectSelected")}</Button>
+          <Button type="button" size="sm" variant="success" onClick={() => startDecision(selected.map(Number), 1)}>{t("verifySelected")}</Button>
+          <Button type="button" size="sm" variant="danger" icon={X} onClick={() => startDecision(selected.map(Number), 2)}>{t("rejectSelected")}</Button>
         </div>
       ) : null}
       <MemberPickerModal open={pickerOpen} onClose={() => setPickerOpen(false)} onPick={(picked) => { setPickerOpen(false); writeQuery({ member_id: String(picked.memberId) }); }} />
-      <ConfirmDialog
-        open={decision != null && review == null}
-        onClose={() => setDecision(null)}
-        variant={decision?.status === 2 ? "danger" : "success"}
-        title={decision?.status === 2 ? t("reject") : t("verify")}
-        description={decision && decision.ids.length > 1 ? t("batchHint", { count: decision.ids.length }) : t("verifyHint")}
-        confirmLabel={t("save")}
-        onConfirm={applyDecision}
-      >
-        {decision?.status === 2 ? (
-          <label className="mt-3 block text-sm">
-            <span className="mb-1 block font-medium text-slate-700">{t("reason")}</span>
-            <textarea autoComplete="off" value={remarks} maxLength={200} onChange={(event) => setRemarks(event.target.value)} placeholder={t("reasonPlaceholder")} className="input min-h-20 w-full" />
-            {decisionError ? <span className="mt-1 block text-danger">{decisionError}</span> : null}
-          </label>
-        ) : null}
-      </ConfirmDialog>
-      {review ? (
-        <ReviewDialog
-          row={review}
-          formatDate={formatDate}
-          onClose={() => setReview(null)}
-          onDecision={(status) => { setDecision({ ids: [review.memberKycId], status }); setRemarks(""); setDecisionError(""); }}
-        />
-      ) : null}
+      <EditDocumentModal document={editing} member={null} types={types} onClose={() => setEditing(null)} onSaved={saved} />
+      {decisionConfirmDialog}
+      {reviewDialogElement}
     </ModulePageShell>
   );
 }
@@ -532,6 +718,7 @@ function DocumentCard({
 }) {
   const t = useTranslations("onboarding.customerKyc");
   const tone = !row.isActive ? "neutral" : row.verifyStatus === 1 ? "success" : row.verifyStatus === 2 ? "danger" : "amber";
+  const memberLocked = row.memberStatusCd === 4 || row.memberStatusCd === 5;
   return (
     <article className={`rounded-xl border border-border bg-white p-3 text-sm ${row.isActive ? "" : "opacity-70"}`}>
       <div className="flex items-start justify-between gap-2">
@@ -545,11 +732,11 @@ function DocumentCard({
       <div className="mt-3 flex flex-wrap gap-1">
         <Button type="button" size="sm" variant="ghost" icon={revealed ? EyeOff : Eye} onClick={onReveal}>{revealed ? t("hideNumber") : t("showNumber")}</Button>
         <Button type="button" size="sm" variant="secondary" onClick={onReview}>{t("review")}</Button>
-        {row.isActive && row.verifyStatus !== 1 ? <Button type="button" size="sm" variant="secondary" onClick={onEdit}>{row.verifyStatus === 2 ? t("resubmit") : t("edit")}</Button> : null}
+        {row.isActive && row.verifyStatus !== 1 && !memberLocked ? <Button type="button" size="sm" variant="secondary" onClick={onEdit}>{row.verifyStatus === 2 ? t("resubmit") : t("edit")}</Button> : null}
         {canVerify ? <Button type="button" size="sm" variant="success" icon={Check} onClick={() => onDecision(1)}>{t("verify")}</Button> : null}
-        {row.isActive && row.verifyStatus !== 2 ? <Button type="button" size="sm" variant="danger" icon={X} onClick={() => onDecision(2)}>{t("reject")}</Button> : null}
-        {row.isActive && row.verifyStatus !== 0 ? <Button type="button" size="sm" variant="warning" icon={RotateCcw} onClick={() => onDecision(0)}>{t("reopen")}</Button> : null}
-        <Button type="button" size="sm" variant="secondary" onClick={onToggle}>{row.isActive ? t("deactivate") : t("activate")}</Button>
+        {row.isActive && row.verifyStatus !== 2 && !memberLocked ? <Button type="button" size="sm" variant="danger" icon={X} onClick={() => onDecision(2)}>{t("reject")}</Button> : null}
+        {row.isActive && row.verifyStatus !== 0 && !memberLocked ? <Button type="button" size="sm" variant="warning" icon={RotateCcw} onClick={() => onDecision(0)}>{t("reopen")}</Button> : null}
+        {!memberLocked ? <Button type="button" size="sm" variant="secondary" onClick={onToggle}>{row.isActive ? t("deactivate") : t("activate")}</Button> : null}
       </div>
     </article>
   );
@@ -557,44 +744,162 @@ function DocumentCard({
 
 function ReviewDialog({
   row,
+  canVerify,
+  hasConfirmOpen,
   formatDate,
   onClose,
+  onNext,
   onDecision,
 }: {
   row: MemberKycDocument;
+  canVerify: boolean;
+  hasConfirmOpen: boolean;
   formatDate: (value: string | null) => string;
   onClose: () => void;
+  onNext?: () => void;
   onDecision: (status: 0 | 1 | 2) => void;
 }) {
   const t = useTranslations("onboarding.customerKyc");
+  const tCommon = useTranslations("common");
   const [side, setSide] = useState<"front" | "back">("front");
+  const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const [checks, setChecks] = useState({
+    name: false,
+    dob: false,
+    photo: false,
+    number: false,
+  });
+
+  const canReject =
+    row.isActive &&
+    row.verifyStatus !== 2 &&
+    row.memberStatusCd !== 4 &&
+    row.memberStatusCd !== 5;
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (hasConfirmOpen) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key === "Escape") onClose();
+      if (event.key === "ArrowRight" && onNext) onNext();
+      if ((event.key === "v" || event.key === "V") && canVerify) onDecision(1);
+      if ((event.key === "r" || event.key === "R") && canReject) onDecision(2);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canReject, canVerify, hasConfirmOpen, onClose, onDecision, onNext]);
+
   const path = side === "front" ? row.photoPath : row.backPhotoPath;
-  const image = path && /^https?:\/\//i.test(path) ? path : "";
+  const fileSrc = path
+    ? /^https?:\/\//i.test(path)
+      ? path
+      : `${endpoints.bff.memberKycFile}?path=${encodeURIComponent(path)}`
+    : "";
+  const isPdf = Boolean(path && path.toLowerCase().endsWith(".pdf"));
+  const altText = t("imageAlt", {
+    type: row.docTypeDesc ?? "",
+    name: row.memberName,
+    side: t(side),
+  });
   return (
     <div className="fixed inset-0 z-[210] grid place-items-center bg-slate-950/50 p-4" role="presentation">
       <div role="dialog" aria-modal="true" className="grid max-h-[90dvh] w-full max-w-4xl gap-4 overflow-auto rounded-xl bg-white p-4 md:grid-cols-2">
         <div>
-          <div className="mb-2 flex gap-2">
-            <Button type="button" size="sm" variant={side === "front" ? "primary" : "secondary"} onClick={() => setSide("front")}>{t("front")}</Button>
-            <Button type="button" size="sm" variant={side === "back" ? "primary" : "secondary"} onClick={() => setSide("back")}>{t("back")}</Button>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex gap-2">
+              <Button type="button" size="sm" variant={side === "front" ? "primary" : "secondary"} onClick={() => { setSide("front"); setZoom(1); setRotation(0); }}>{t("front")}</Button>
+              <Button type="button" size="sm" variant={side === "back" ? "primary" : "secondary"} onClick={() => { setSide("back"); setZoom(1); setRotation(0); }}>{t("back")}</Button>
+            </div>
+            {fileSrc ? (
+              <div className="flex items-center gap-1">
+                {!isPdf ? (
+                  <>
+                    <Button type="button" size="sm" variant="ghost" icon={ZoomOut} aria-label="-" onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))} />
+                    <Button type="button" size="sm" variant="ghost" icon={ZoomIn} aria-label="+" onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))} />
+                    <Button type="button" size="sm" variant="ghost" icon={RotateCw} aria-label="Rotate" onClick={() => setRotation((r) => (r + 90) % 360)} />
+                  </>
+                ) : null}
+                <a
+                  href={fileSrc}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+                  aria-label={altText}
+                >
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                </a>
+              </div>
+            ) : null}
           </div>
-          {image ? (
-            <img src={image} alt={t("imageAlt", { type: row.docTypeDesc ?? "", name: row.memberName, side: t(side) })} className="max-h-80 w-full rounded-lg object-contain" />
+          {fileSrc && isPdf ? (
+            <iframe title={altText} src={fileSrc} className="h-80 w-full rounded-lg border border-border" />
+          ) : fileSrc ? (
+            <div className="flex h-80 items-center justify-center overflow-auto rounded-lg border border-border bg-slate-50 p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element -- private upload served by the session route */}
+              <img
+                src={fileSrc}
+                alt={altText}
+                style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}
+                className="max-h-full max-w-full object-contain transition-transform duration-150"
+              />
+            </div>
           ) : (
-            <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-800">{path ? path : t("noImage")}</p>
+            <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-800">{t("noImage")}</p>
           )}
         </div>
         <div className="text-sm">
           <h2 className="text-lg font-semibold text-slate-900">{row.memberName}</h2>
-          <p className="font-mono text-muted">{row.refCode}</p>
+          <p className="font-mono text-muted">
+            {[row.refCode, row.mobileNo, row.branchName].filter(Boolean).join(" · ")}
+          </p>
           <p className="mt-3 font-medium">{row.docTypeDesc}</p>
           <p className="font-mono">{row.kycNo}</p>
+          <p className="mt-2 text-muted">{t("issueDate")}: {formatDate(row.issueDate)}</p>
           <p className={row.isExpired ? "text-rose-700" : ""}>{t("expires")} {formatDate(row.expiryDate)}</p>
           <p className="mt-2 text-muted">{t("addedBy", { name: row.createdByName ?? "", date: formatDate(row.createdAt) })}</p>
+          {row.verifyRemarks ? (
+            <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-rose-800">{row.verifyRemarks}</p>
+          ) : null}
+          <fieldset className="mt-3 rounded-lg border border-border bg-surface-muted/60 p-3">
+            <legend className="px-1 text-xs font-semibold text-slate-700">{t("checklistTitle")}</legend>
+            <div className="grid grid-cols-2 gap-2 text-xs text-slate-700">
+              {(
+                [
+                  ["name", "checkName"],
+                  ["dob", "checkDob"],
+                  ["photo", "checkPhoto"],
+                  ["number", "checkNumber"],
+                ] as const
+              ).map(([key, labelKey]) => (
+                <label key={key} className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={checks[key]}
+                    onChange={(event) =>
+                      setChecks((current) => ({ ...current, [key]: event.target.checked }))
+                    }
+                    className="h-3.5 w-3.5 rounded border-border text-brand"
+                  />
+                  <span>{t(labelKey)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <div className="mt-4 flex flex-wrap gap-2">
-            {!row.isExpired && row.isActive && row.verifyStatus === 0 ? <Button type="button" variant="success" icon={Check} onClick={() => onDecision(1)}>{t("verify")}</Button> : null}
-            {row.isActive && row.verifyStatus !== 2 ? <Button type="button" variant="danger" icon={X} onClick={() => onDecision(2)}>{t("reject")}</Button> : null}
-            {row.isActive && row.verifyStatus !== 0 ? <Button type="button" variant="warning" icon={RotateCcw} onClick={() => onDecision(0)}>{t("reopen")}</Button> : null}
+            {canVerify ? <Button type="button" variant="success" icon={Check} onClick={() => onDecision(1)}>{t("verify")}</Button> : null}
+            {canReject ? <Button type="button" variant="danger" icon={X} onClick={() => onDecision(2)}>{t("reject")}</Button> : null}
+            {row.isActive && row.verifyStatus !== 0 && row.memberStatusCd !== 4 && row.memberStatusCd !== 5 ? <Button type="button" variant="warning" icon={RotateCcw} onClick={() => onDecision(0)}>{t("reopen")}</Button> : null}
+            {onNext ? <Button type="button" variant="secondary" icon={ArrowRight} onClick={onNext}>{tCommon("next")}</Button> : null}
             <Button type="button" variant="secondary" onClick={onClose}>{t("close")}</Button>
           </div>
         </div>

@@ -52,13 +52,6 @@ export function RolesTable({
   const columns = useMemo<DataTableColumn<Role>[]>(
     () => [
       {
-        id: "id",
-        header: t("columns.id"),
-        cell: (row) => (
-          <span className="font-mono text-slate-700">{row.id}</span>
-        ),
-      },
-      {
         id: "roleName",
         header: t("columns.roleName"),
         cell: (row) => (

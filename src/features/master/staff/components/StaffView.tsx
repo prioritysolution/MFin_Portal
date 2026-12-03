@@ -355,7 +355,7 @@ export function StaffView() {
     }
   }
 
-  if (!tabRestored) return <LoadingState />;
+  if (!tabRestored) return <LoadingState variant="list" tabs={2} />;
 
   return (
     <ModulePageShell page={pageMeta}>

@@ -55,7 +55,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: "Invalid group status request" }, { status: 422 });
       }
       const result = await changeGroupStatus(groupId, statusCd);
-      return NextResponse.json({ success: true, message: "Group status updated successfully", data: result });
+      return NextResponse.json({ success: true, message: result.message, data: result.item });
     }
 
     const input = { ...body };
@@ -87,8 +87,12 @@ export async function POST(request: Request) {
       input.treasurerMemberId = input.Treasurer_Member_Id;
     }
     if (!user.isHead && !user.isAdmin) input.branchId = resolveBranchFilter(user, undefined);
+    const isCreate = input.groupId == null;
     const result = await saveGroup(input as unknown as GroupSaveInput);
-    return NextResponse.json({ success: true, message: "Group saved successfully", data: result });
+    return NextResponse.json(
+      { success: true, message: result.message, data: result.item },
+      { status: isCreate ? 201 : 200 },
+    );
   } catch (error) {
     return toBffErrorResponse(error);
   }

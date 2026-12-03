@@ -16,6 +16,7 @@ import { ErrorState } from "@/components/shared/ErrorState";
 import { SettingsActionBar } from "@/features/master/components/SettingsActionBar";
 import {
   bulkChangeGeneralSettingStatus,
+  clearGeneralSettingsCache,
   fetchGeneralSettings,
   isGeneralSettingsClientError,
 } from "@/features/master/general-settings/services/general-settings-client";
@@ -84,11 +85,13 @@ export function GeneralSettingsView({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   useEffect(() => {
-    const controller = new AbortController();
+    let active = true;
+    if (reloadKey > 0) clearGeneralSettingsCache();
     setLoading(true);
     setError(null);
-    fetchGeneralSettings(controller.signal)
+    fetchGeneralSettings()
       .then((rows) => {
+        if (!active) return;
         setItems(rows);
         setDrafts(
           Object.fromEntries(rows.map((row) => [row.id, row.isActive])),
@@ -96,15 +99,17 @@ export function GeneralSettingsView({
         setSelected(new Set());
       })
       .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
+        if (!active) return;
         setError(
           isGeneralSettingsClientError(err) ? err.message : t("loadError"),
         );
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (active) setLoading(false);
       });
-    return () => controller.abort();
+    return () => {
+      active = false;
+    };
   }, [reloadKey, t]);
 
   useEffect(() => {

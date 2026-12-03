@@ -110,6 +110,13 @@ export function SpecimenUpdateView() {
         member={kycMember}
         open={kycMember != null}
         onClose={() => setKycMember(null)}
+        onCountsChange={(targetMemberId, counts) => {
+          setItems((current) =>
+            current.map((row) =>
+              row.memberId === targetMemberId ? { ...row, ...counts } : row,
+            ),
+          );
+        }}
       />
     </div>
   );
