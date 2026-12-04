@@ -493,6 +493,7 @@ export const endpoints = {
     edit: "/api/OpeningLoanDraftEdit",
     delete: "/api/OpeningLoanDraftDelete",
     export: "/api/OpeningLoanDraftExport",
+    finalize: "/api/OpeningLoanDraftFinalize",
   },
   virtualBank: {
     banks: "/api/VirtualBankList",

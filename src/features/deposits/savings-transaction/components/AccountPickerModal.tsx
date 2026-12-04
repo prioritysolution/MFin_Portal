@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Check, ChevronLeft, ChevronRight, Search, Users } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { TextField } from "@/components/ui/Form";
@@ -167,9 +168,16 @@ export function AccountPickerModal({
                   return (
                     <tr key={account.accountId} className="border-t border-border hover:bg-surface-muted/60">
                       <td className="px-3 py-2">
-                        <span className="block font-medium text-slate-900">
-                          {account.fullAccountNo || account.applNo}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs font-semibold text-slate-900">
+                            {account.fullAccountNo || account.applNo}
+                          </span>
+                          {account.statusCd !== 1 && account.statusDesc ? (
+                            <Badge tone="warning" caps={false}>
+                              {account.statusDesc}
+                            </Badge>
+                          ) : null}
+                        </div>
                         <span className="block text-xs text-muted">{account.depositTypeDesc || "—"}</span>
                       </td>
                       <td className="px-3 py-2 text-slate-700">
@@ -227,42 +235,85 @@ export function AccountPickerModal({
               />
             ) : customers.length > 0 ? (
               <div className="overflow-x-auto rounded-xl border border-border">
-                <table className="w-full min-w-[36rem] text-sm">
+                <table className="w-full min-w-[40rem] text-sm">
                   <thead className="bg-surface-muted text-start text-xs font-semibold uppercase tracking-wide text-muted">
                     <tr>
-                      <th scope="col" className="px-3 py-2 text-start">{t("picker.columns.code")}</th>
-                      <th scope="col" className="px-3 py-2 text-start">{t("picker.columns.name")}</th>
-                      <th scope="col" className="px-3 py-2 text-start">{t("picker.columns.type")}</th>
-                      <th scope="col" className="px-3 py-2 text-start">{t("picker.columns.mobile")}</th>
-                      <th scope="col" className="px-3 py-2 text-end">{t("picker.columns.action")}</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-start">{t("picker.columns.code")}</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-start">{t("picker.columns.account")}</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-start">{t("picker.columns.name")}</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-start">{t("picker.columns.type")}</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-end">{t("picker.columns.balance")}</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-end">{t("picker.columns.action")}</th>
                     </tr>
                   </thead>
                   <tbody className={loading ? "opacity-60" : undefined}>
-                    {customers.map((customer) => (
-                      <tr
-                        key={`${customer.custTypeCd}-${customer.custId}`}
-                        className="border-t border-border hover:bg-surface-muted/60"
-                      >
-                        <td className="whitespace-nowrap px-3 py-2 font-mono text-xs text-slate-700">
-                          {customer.refCode || String(customer.custId)}
-                        </td>
-                        <td className="px-3 py-2 font-medium text-slate-900">{customer.name || "—"}</td>
-                        <td className="px-3 py-2 text-slate-700">{customer.custTypeDesc || "—"}</td>
-                        <td className="px-3 py-2 text-slate-700">{customer.mobileNo || "—"}</td>
-                        <td className="px-3 py-2 text-end">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="primary"
-                            icon={Check}
-                            disabled={customer.accounts.length === 0}
-                            onClick={() => chooseCustomer(customer)}
-                          >
-                            {t("picker.select")}
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
+                    {customers.map((customer) => {
+                      const primary = customer.accounts[0] ?? null;
+                      const singleAccount = customer.accounts.length === 1 ? primary : null;
+                      const isSelected = singleAccount?.accountId === selectedAccountId;
+                      return (
+                        <tr
+                          key={`${customer.custTypeCd}-${customer.custId}`}
+                          className="border-t border-border hover:bg-surface-muted/60"
+                        >
+                          <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-xs text-slate-700">
+                            {customer.refCode || String(customer.custId)}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-2.5">
+                            {primary ? (
+                              <div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-mono text-xs font-semibold text-slate-900">
+                                    {primary.fullAccountNo || primary.applNo}
+                                  </span>
+                                  {customer.accounts.length > 1 ? (
+                                    <Badge tone="info" caps={false}>
+                                      +{customer.accounts.length - 1}
+                                    </Badge>
+                                  ) : primary.statusCd !== 1 && primary.statusDesc ? (
+                                    <Badge tone="warning" caps={false}>
+                                      {primary.statusDesc}
+                                    </Badge>
+                                  ) : null}
+                                </div>
+                                <span className="block text-xs text-muted">
+                                  {[primary.schemeCode, primary.schemeName].filter(Boolean).join(" · ") || "—"}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
+                          <td className="px-3.5 py-2.5 font-medium text-slate-900">
+                            {customer.name || "—"}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-2.5">
+                            {customer.custTypeDesc ? (
+                              <Badge tone="neutral" caps={false}>
+                                {customer.custTypeDesc}
+                              </Badge>
+                            ) : (
+                              <span className="text-muted">—</span>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-2.5 text-end font-medium tabular-nums text-slate-800">
+                            {singleAccount ? money(singleAccount.currentBalance) : "—"}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-2.5 text-end">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={isSelected ? "success" : "primary"}
+                              icon={Check}
+                              disabled={customer.accounts.length === 0}
+                              onClick={() => chooseCustomer(customer)}
+                            >
+                              {isSelected ? t("picker.selected") : t("picker.select")}
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -141,16 +141,18 @@ function FormSection({
   id,
   title,
   collapsible = false,
+  defaultExpanded = true,
   children,
 }: {
   layout: "dialog" | "page";
   id: string;
   title: string;
   collapsible?: boolean;
+  defaultExpanded?: boolean;
   children: ReactNode;
 }) {
   const t = useTranslations("deposits.savings.form");
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   if (layout === "dialog") return children;
   const toggleLabel = expanded
     ? t("collapseSection", { section: title })
@@ -158,6 +160,7 @@ function FormSection({
   return (
     <Card
       title={title}
+      className={collapsible && !expanded ? "[&>div:first-child]:!mb-0" : undefined}
       trailing={
         collapsible ? (
           <Button
@@ -2404,6 +2407,7 @@ function DepositAccountFormBody({
           id="deposit-account-section-8"
           title={t("form.stepSummary")}
           collapsible
+          defaultExpanded={false}
         >
         <DepositAccountSummaryStep sections={summarySections} />
         </FormSection>
