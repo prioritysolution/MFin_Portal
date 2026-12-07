@@ -2,10 +2,13 @@ import { z } from "zod";
 
 const id = z.number().int().positive();
 const apiId = z.coerce.number().int().positive();
-const decimal = z.union([z.string().trim().regex(/^-?\d+(?:\.\d+)?$/), z.number()]).pipe(z.coerce.number().finite());
+const decimal = z
+  .union([z.string().trim().regex(/^-?\d+(?:\.\d+)?$/), z.number()])
+  .transform(Number)
+  .pipe(z.number().finite());
 
 export const groupCollectionTypeSchema = z.union([z.literal(1), z.literal(2)]);
-export const groupCollectionIdSchema = z.string().regex(/^\d+$/).pipe(apiId);
+export const groupCollectionIdSchema = z.string().regex(/^\d+$/).transform(Number).pipe(id);
 
 export const groupCollectionInputSchema = z.object({
   groupId: id,
