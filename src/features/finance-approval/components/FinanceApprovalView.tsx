@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Banknote,
   CheckCircle2,
   Clock3,
+  Eye,
   Landmark,
   RefreshCw,
   ShieldCheck,
@@ -28,12 +29,16 @@ import {
   isFinanceApprovalClientError,
   submitFinanceApprovalAction,
 } from "../services/finance-approval-client";
+import { VoucherApprovalDetailModal } from "./VoucherApprovalDetailModal";
+import { isVoucherApprovalPage } from "../types/finance-approval.types";
 import type {
   FinanceApprovalItem,
   FinanceApprovalItemType,
+  FinanceApprovalPage,
 } from "../types/finance-approval.types";
 
 type Props = {
+  approvalPage: FinanceApprovalPage;
   isHead: boolean;
   branchId: number | null;
   branchName: string;
@@ -64,9 +69,15 @@ function moneyValue(value: number | null): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
+export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName }: Props) {
   const format = useFormatter();
   const t = useTranslations("financeApproval");
+  const tBorrowing = useTranslations("financeApproval.borrowingReceipt");
+  const isVoucher = isVoucherApprovalPage(approvalPage);
+  const isBorrowing = approvalPage === "borrowings";
+  const [detail, setDetail] = useState<FinanceApprovalItem | null>(null);
+  const requestVersion = useRef(0);
+  const decisionPending = useRef(false);
   const [rows, setRows] = useState<FinanceApprovalItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -81,6 +92,7 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
   const [perPage, setPerPage] = useState(50);
   const [total, setTotal] = useState(0);
   const [lastPage, setLastPage] = useState(1);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [remarks, setRemarks] = useState("");
   const [remarksError, setRemarksError] = useState<string | null>(null);
@@ -122,33 +134,49 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
   }, [isHead, setErrorMessage, t]);
 
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setLoadError(null);
     try {
       const result = await fetchFinanceApprovals({
         itemType: itemType || undefined,
-        branchId: isHead
-          ? branchFilter
-            ? Number(branchFilter)
-            : undefined
-          : branchId ?? undefined,
+        branchId: isHead && branchFilter ? Number(branchFilter) : undefined,
         keyword: appliedSearch || undefined,
         page,
         perPage,
-      });
+      }, approvalPage);
+      if (version !== requestVersion.current) return;
+      if (page > result.meta.lastPage) {
+        setRows([]);
+        setTotal(result.meta.total);
+        setLastPage(result.meta.lastPage);
+        setPage(result.meta.lastPage);
+        return;
+      }
       setRows(result.items);
       setTotal(result.meta.total);
       setLastPage(result.meta.lastPage);
     } catch (error) {
-      setLoadError(clientMessage(error, t("loadError")));
+      if (version === requestVersion.current) {
+        setRows([]);
+        setTotal(0);
+        setLoadError(clientMessage(error, t("loadError")));
+      }
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [appliedSearch, branchFilter, branchId, isHead, itemType, page, perPage, t]);
+  }, [approvalPage, appliedSearch, branchFilter, isHead, itemType, page, perPage, t]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+    return () => { requestVersion.current += 1; };
+  }, [load, refreshVersion]);
+
+  const refreshQueue = useCallback(() => {
+    requestVersion.current += 1;
+    setLoading(true);
+    setRefreshVersion((version) => version + 1);
+  }, []);
 
   const openDecision = useCallback(
     (item: FinanceApprovalItem, approve: boolean) => {
@@ -161,12 +189,13 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
   );
 
   const confirmDecision = useCallback(async () => {
-    if (!decision) return;
+    if (!decision || decisionPending.current) return;
     if (!decision.approve && !remarks.trim()) {
       setRemarksError(t("remarksRequired"));
       return;
     }
 
+    decisionPending.current = true;
     setSubmitting(true);
     setRemarksError(null);
     setActionError(null);
@@ -176,21 +205,33 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
         recordId: decision.item.recordId,
         approve: decision.approve,
         remarks: remarks.trim() || undefined,
-      });
+      }, approvalPage);
+      if (isBorrowing) {
+        setRows((current) => current.filter((row) => row.recordId !== decision.item.recordId));
+      }
       setDecision(null);
       setToastMessage(result.message);
-      await load();
+      refreshQueue();
     } catch (error) {
-      setActionError(
-        clientMessage(
-          error,
-          decision.approve ? t("approveError") : t("rejectError"),
-        ),
+      const message = clientMessage(
+        error,
+        decision.approve ? t("approveError") : t("rejectError"),
       );
+      if (isVoucher && isFinanceApprovalClientError(error) && (error.status === 404 || error.status === 409)) {
+        setDecision(null);
+        setErrorMessage(message);
+        refreshQueue();
+      } else {
+        setActionError(message);
+      }
     } finally {
+      decisionPending.current = false;
       setSubmitting(false);
     }
-  }, [decision, load, remarks, setToastMessage, t]);
+  }, [approvalPage, decision, isBorrowing, isVoucher, refreshQueue, remarks, setErrorMessage, setToastMessage, t]);
+
+  const titleKey = decision?.approve ? "approveTitle" : "rejectTitle";
+  const descriptionKey = decision?.approve ? "approveDescription" : "rejectDescription";
 
   const money = useCallback(
     (value: number | null) =>
@@ -199,20 +240,20 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
   );
 
   const typeLabel = useCallback(
-    (type: FinanceApprovalItemType) => {
+    (type: string) => {
       if (type === "deposit_account") return t("depositAccount");
       if (type === "share_subscription") return t("shareSubscription");
       if (type === "savings_transaction") return t("savingsTransaction");
-      return t("tdSettlement");
+      if (type === "td_settlement") return t("tdSettlement");
+      return t(`pages.${approvalPage}`);
     },
-    [t],
+    [approvalPage, t],
   );
 
   const typeOptions = useMemo(
     () => [
       { value: "", label: t("allTypes") },
       { value: "deposit_account", label: t("depositAccounts") },
-      { value: "share_subscription", label: t("shareSubscriptions") },
       { value: "savings_transaction", label: t("savingsTransactions") },
       { value: "td_settlement", label: t("tdSettlements") },
     ],
@@ -220,74 +261,79 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
   );
 
   const columns = useMemo<DataTableColumn<FinanceApprovalItem>[]>(
-    () => [
-      {
-        id: "reference",
-        header: t("reference"),
-        cell: (row) => (
-          <div className="min-w-44">
-            <p className="font-semibold text-slate-900">{row.referenceNo || `#${row.recordId}`}</p>
-            <p className="mt-0.5 text-xs text-muted">{row.title || t("title")}</p>
-          </div>
-        ),
-      },
-      {
-        id: "type",
-        header: t("type"),
-        cell: (row) => {
-          const presentation = typePresentation[row.itemType];
-          const Icon = presentation.icon;
-          return (
-            <Badge tone={presentation.tone} caps={false}>
-              <span className="inline-flex items-center gap-1.5">
-                <Icon className="h-3.5 w-3.5" />
-                {typeLabel(row.itemType)}
-              </span>
-            </Badge>
-          );
+    () => {
+      const queueColumns: DataTableColumn<FinanceApprovalItem>[] = [
+        {
+          id: "reference",
+          header: t("reference"),
+          cell: (row) => (
+            <div className="min-w-44">
+              <p className="font-semibold text-slate-900">{row.referenceNo || `#${row.recordId}`}</p>
+              <p className="mt-0.5 text-xs text-muted">{row.title || t("title")}</p>
+            </div>
+          ),
         },
-      },
-      {
-        id: "party",
-        header: t("customerBranch"),
-        cell: (row) => (
-          <div className="min-w-40">
-            <p className="font-medium text-slate-900">{row.partyName || "—"}</p>
-            <p className="mt-0.5 text-xs text-muted">{row.branchName || `Branch #${row.branchId}`}</p>
-          </div>
-        ),
-      },
-      {
-        id: "amount",
-        header: t("amount"),
-        align: "end",
-        cell: (row) => (
-          <span className="font-semibold tabular-nums text-slate-900">
-            {money(row.amount)}
-          </span>
-        ),
-      },
-      {
-        id: "requester",
-        header: t("requestedBy"),
-        cell: (row) => (
-          <div className="min-w-36">
-            <p className="font-medium text-slate-800">{row.requestedByName || "—"}</p>
-            <p className="mt-0.5 text-xs text-muted">{row.requestedAt || "—"}</p>
-          </div>
-        ),
-      },
-      {
-        id: "status",
-        header: t("status"),
-        cell: (row) => (
-          <Badge tone="warning" caps={false}>
-            {row.statusDescription || t("pendingStatus")}
-          </Badge>
-        ),
-      },
-    ],
-    [money, t, typeLabel],
+        {
+          id: "type",
+          header: t("type"),
+          cell: (row) => {
+            const presentation = Object.hasOwn(typePresentation, row.itemType)
+              ? typePresentation[row.itemType as FinanceApprovalItemType]
+              : { tone: "neutral" as const, icon: Landmark };
+            const Icon = presentation.icon;
+            return (
+              <Badge tone={presentation.tone} caps={false}>
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon className="h-3.5 w-3.5" />
+                  {typeLabel(row.itemType)}
+                </span>
+              </Badge>
+            );
+          },
+        },
+        {
+          id: "party",
+          header: t("customerBranch"),
+          cell: (row) => (
+            <div className="min-w-40">
+              <p className="font-medium text-slate-900">{row.partyName || "—"}</p>
+              <p className="mt-0.5 text-xs text-muted">{row.branchName || `Branch #${row.branchId}`}</p>
+            </div>
+          ),
+        },
+        {
+          id: "amount",
+          header: t("amount"),
+          align: "end",
+          cell: (row) => (
+            <span className="font-semibold tabular-nums text-slate-900">
+              {money(row.amount)}
+            </span>
+          ),
+        },
+        {
+          id: "requester",
+          header: t("requestedBy"),
+          cell: (row) => (
+            <div className="min-w-36">
+              <p className="font-medium text-slate-800">{row.requestedByName || "—"}</p>
+              <p className="mt-0.5 text-xs text-muted">{row.requestedAt || "—"}</p>
+            </div>
+          ),
+        },
+        {
+          id: "status",
+          header: t("status"),
+          cell: (row) => (
+            <Badge tone="warning" caps={false}>
+              {row.statusDescription || t("pendingStatus")}
+            </Badge>
+          ),
+        },
+      ];
+      return isVoucher ? queueColumns.filter((column) => column.id !== "type") : queueColumns;
+    },
+    [isVoucher, money, t, typeLabel],
   );
 
   const visibleAmount = rows.reduce((sum, row) => sum + moneyValue(row.amount), 0);
@@ -296,15 +342,14 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
-        title={t("title")}
-        description={t("description")}
+        title={t(`pages.${approvalPage}`)}
         actions={
           <Button
             type="button"
             variant="secondary"
             icon={RefreshCw}
             loading={loading}
-            onClick={() => void load()}
+            onClick={refreshQueue}
           >
             {t("refresh")}
           </Button>
@@ -373,10 +418,11 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
         <TextField
           label={t("search")}
           value={search}
+          maxLength={100}
           placeholder={t("searchPlaceholder")}
           onChange={setSearch}
         />
-        <SelectField
+        {approvalPage === "deposit" ? <SelectField
           label={t("type")}
           value={itemType}
           options={typeOptions}
@@ -384,7 +430,7 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
             setItemType(value as FinanceApprovalItemType | "");
             setPage(1);
           }}
-        />
+        /> : null}
         {isHead ? (
           <SelectField
             label={t("branch")}
@@ -403,14 +449,13 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
 
       <DataTable
         title={t("queueTitle")}
-        description={t("queueDescription")}
         data={rows}
         columns={columns}
         getRowKey={(row) => `${row.itemType}:${row.recordId}`}
         loading={loading}
         error={loadError != null}
         errorMessage={loadError ?? undefined}
-        onRetry={() => void load()}
+        onRetry={refreshQueue}
         emptyTitle={t("emptyTitle")}
         emptyMessage={t("emptyDescription")}
         minWidth="960px"
@@ -431,12 +476,17 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
           className: "w-48",
           render: (row) => (
             <div className="flex justify-end gap-2">
+              {isVoucher ? (
+                <Button type="button" size="sm" variant="secondary" icon={Eye} onClick={() => setDetail(row)}>
+                  {t("details")}
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 size="sm"
                 variant="success"
                 icon={CheckCircle2}
-                disabled={!row.canApprove}
+                disabled={loading || !row.canApprove}
                 tooltip={row.canApprove ? undefined : t("cannotApprove")}
                 onClick={() => openDecision(row, true)}
               >
@@ -448,7 +498,7 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
                   size="sm"
                   variant="danger"
                   icon={XCircle}
-                  disabled={!row.canApprove}
+                  disabled={loading || !row.canApprove}
                   tooltip={row.canApprove ? undefined : t("cannotReject")}
                   onClick={() => openDecision(row, false)}
                 >
@@ -460,6 +510,14 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
         }}
       />
 
+      {isVoucher && detail ? (
+        <VoucherApprovalDetailModal
+          page={approvalPage}
+          item={detail}
+          onClose={() => setDetail(null)}
+        />
+      ) : null}
+
       <ConfirmDialog
         open={decision != null}
         onClose={() => {
@@ -470,12 +528,8 @@ export function FinanceApprovalView({ isHead, branchId, branchName }: Props) {
         }}
         onConfirm={confirmDecision}
         actionType={decision?.approve ? "approve" : "reject"}
-        title={decision?.approve ? t("approveTitle") : t("rejectTitle")}
-        description={
-          decision?.approve
-            ? t("approveDescription")
-            : t("rejectDescription")
-        }
+        title={isBorrowing ? tBorrowing(titleKey) : t(titleKey)}
+        description={isBorrowing ? tBorrowing(descriptionKey) : t(descriptionKey)}
         itemName={
           decision
             ? `${decision.item.referenceNo || `#${decision.item.recordId}`} · ${decision.item.partyName || decision.item.title}`

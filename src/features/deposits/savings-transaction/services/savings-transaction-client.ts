@@ -1,4 +1,5 @@
 import { endpoints } from "@/lib/api/endpoints";
+import type { GroupCollectionBatch, GroupCollectionInput, GroupCollectionMember } from "../types/savings-group-collection.types";
 import type {
   SavingsAccountBalance,
   SavingsCustomerListResult,
@@ -13,12 +14,14 @@ import type {
 export type SavingsTransactionClientError = {
   status: number;
   message: string;
+  details?: unknown;
 };
 
 type Envelope<T> = {
   success?: boolean;
   message?: string;
   data?: T;
+  errors?: unknown;
 };
 
 async function readEnvelope<T>(response: Response): Promise<Envelope<T>> {
@@ -28,14 +31,52 @@ async function readEnvelope<T>(response: Response): Promise<Envelope<T>> {
   } catch {
     payload = {};
   }
-  if (!response.ok || payload.success === false) {
+  if (!response.ok || payload?.success !== true) {
     const error: SavingsTransactionClientError = {
       status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
+      message: payload?.message || `Request failed (${response.status})`,
+      details: payload?.errors,
     };
     throw error;
   }
   return payload;
+}
+
+async function groupCollectionRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    credentials: "same-origin",
+    cache: "no-store",
+    ...init,
+    headers: { Accept: "application/json", ...init?.headers },
+  });
+  const envelope = await readEnvelope<T>(response);
+  if (envelope.data == null) {
+    throw { status: 502, message: "Savings group collection response was incomplete" };
+  }
+  return envelope.data;
+}
+
+export function fetchGroupCollectionMembers(groupId: number, signal?: AbortSignal) {
+  return groupCollectionRequest<GroupCollectionMember[]>(
+    `${endpoints.bff.savingsGroupCollection}?group_id=${groupId}`, { signal },
+  );
+}
+
+export function fetchGroupCollectionBatch(batchId: number) {
+  return groupCollectionRequest<GroupCollectionBatch>(
+    `${endpoints.bff.savingsGroupCollection}?batch_id=${batchId}`,
+  );
+}
+
+export function postGroupCollectionBatch(input: GroupCollectionInput) {
+  return groupCollectionRequest<{ batch: GroupCollectionBatch; message: string }>(
+    endpoints.bff.savingsGroupCollection,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
 }
 
 export function isSavingsTransactionClientError(

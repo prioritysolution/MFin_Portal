@@ -1,12 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle,
   Calculator,
   CheckCircle2,
-  FileSpreadsheet,
-  FileText,
   Percent,
   RotateCw,
   ShieldCheck,
@@ -16,7 +13,9 @@ import { useFormatter, useTranslations } from "next-intl";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { ModulePageShell } from "@/components/shared/ModulePageShell";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { SelectField, TextField } from "@/components/ui/Form";
@@ -42,10 +41,11 @@ function approvalTone(cd: number): BadgeTone {
   return "neutral";
 }
 
-export function LosApprovalView() {
+export function LosApprovalView({ approvalQueue = false, isHead = true }: { approvalQueue?: boolean; isHead?: boolean }) {
   const t = useTranslations("loanModule.screens.approval");
   const tModule = useTranslations("loanModule");
   const tCommon = useTranslations("common");
+  const tApproval = useTranslations("financeApproval");
   const format = useFormatter();
   const [activeTab, setActiveTab] = useState<"pending" | "decided">("pending");
   const [rows, setRows] = useState<LoanApprovalRow[]>([]);
@@ -80,24 +80,34 @@ export function LosApprovalView() {
   const [preview, setPreview] = useState<LoanSanctionPreviewResult | null>(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewedTerms, setPreviewedTerms] = useState("");
 
   const [branchOptions, setBranchOptions] = useState<{ value: string; label: string }[]>([]);
   const [submittingDecision, setSubmittingDecision] = useState(false);
   const [decisionError, setDecisionError] = useToastText();
   const [toastMessage, setToastMessage] = useToastText();
+  const requestVersion = useRef(0);
+  const decisionPending = useRef(false);
+  const termsKey = JSON.stringify([activeApp?.loan_application_id, sanctionedAmount, interestRate,
+    loanDuration, repayScheduleCd, moratoriumDays, firstDueDate]);
+  const previewReady = preview != null && previewedTerms === termsKey && !loadingPreview;
 
   const pageMeta = useMemo(
-    () => loanModulePage("/los/approval", "loanModule.screens.approval"),
-    [],
+    () => approvalQueue
+      ? loanModulePage("/approval/loan", "financeApproval.loanPage")
+      : loanModulePage("/los/approval", "loanModule.screens.approval"),
+    [approvalQueue],
   );
 
   useEffect(() => {
+    if (!isHead) return;
     fetchBranchList({ page: 1, perPage: 100, isActive: 1 })
       .then((res) => setBranchOptions(res.items.map((b) => ({ value: String(b.branchId), label: b.branchName }))))
       .catch(() => {});
-  }, []);
+  }, [isHead]);
 
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
     setLoading(true);
     setLoadError(null);
     try {
@@ -107,11 +117,18 @@ export function LosApprovalView() {
         pending_only: activeTab === "pending",
         branch_id: branchFilter ? Number(branchFilter) : undefined,
         keyword: appliedSearch || undefined,
-      });
+      }, approvalQueue);
+      if (version !== requestVersion.current) return;
       const items = Array.isArray(result?.items) ? result.items : [];
+      const lastPage = Math.max(1, Math.ceil((result?.total ?? items.length) / pageSize));
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
       setRows(items);
       setTotal(result?.total ?? items.length);
     } catch (err: unknown) {
+      if (version !== requestVersion.current) return;
       setLoadError(
         isLosClientError(err)
           ? err.message
@@ -121,20 +138,21 @@ export function LosApprovalView() {
       );
       setRows([]);
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
-  }, [activeTab, appliedSearch, branchFilter, page, pageSize, tModule]);
+  }, [activeTab, approvalQueue, appliedSearch, branchFilter, page, pageSize, tModule]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       setPage(1);
-      setAppliedSearch(search);
+      setAppliedSearch(search.trim());
     }, 350);
     return () => clearTimeout(timer);
   }, [search]);
 
   useEffect(() => {
     void load();
+    return () => { requestVersion.current += 1; };
   }, [load]);
 
   const money = (val: number | null | undefined) => {
@@ -144,19 +162,22 @@ export function LosApprovalView() {
 
   const openDecisionModal = (row: LoanApprovalRow) => {
     setActiveApp(row);
-    setSanctionedAmount(String(row.recommended_amount || row.application_amount || 38000));
-    setInterestRate(String(row.interest_rate || "18"));
-    setLoanDuration(String(row.appl_tenure || row.loan_duration || "12"));
-    setRepayScheduleCd(String(row.repay_schedule_cd || "3"));
-    setMoratoriumDays("0");
+    setSanctionedAmount(String(row.recommended_amount ?? row.application_amount ?? (approvalQueue ? "" : 38000)));
+    setInterestRate(String(row.interest_rate ?? (approvalQueue ? "" : "18")));
+    setLoanDuration(String(row.loan_duration ?? row.appl_tenure ?? (approvalQueue ? "" : "12")));
+    setRepayScheduleCd(String(row.repay_schedule_cd ?? (approvalQueue ? "" : "3")));
+    setMoratoriumDays(String(row.moratorium_days ?? (approvalQueue ? "" : "0")));
+    setFirstDueDate(row.first_due_date ?? "");
     setDecisionCd(1);
-    setDecisionRemarks("Approved by credit committee");
+    setDecisionRemarks(approvalQueue ? "" : "Approved by credit committee");
     setDecisionError(null);
+    setPreview(null);
+    setPreviewError(null);
     setSanctionModalOpen(true);
   };
 
   // Run live Sanction Preview (Key Fact Statement)
-  const triggerPreview = useCallback(async () => {
+  const triggerPreview = useCallback(async (signal: AbortSignal) => {
     if (!activeApp) return;
     setLoadingPreview(true);
     setPreviewError(null);
@@ -169,9 +190,13 @@ export function LosApprovalView() {
         repay_schedule_cd: repayScheduleCd ? Number(repayScheduleCd) : undefined,
         moratorium_days: moratoriumDays ? Number(moratoriumDays) : undefined,
         first_due_date: firstDueDate || undefined,
-      });
-      setPreview(res);
+      }, approvalQueue, signal);
+      if (!signal.aborted) {
+        setPreview(res);
+        setPreviewedTerms(termsKey);
+      }
     } catch (err: unknown) {
+      if (signal.aborted) return;
       setPreviewError(
         isLosClientError(err)
           ? err.message
@@ -180,21 +205,28 @@ export function LosApprovalView() {
             : "Could not generate KFS preview",
       );
     } finally {
-      setLoadingPreview(false);
+      if (!signal.aborted) setLoadingPreview(false);
     }
-  }, [activeApp, firstDueDate, interestRate, loanDuration, moratoriumDays, repayScheduleCd, sanctionedAmount]);
+  }, [activeApp, approvalQueue, firstDueDate, interestRate, loanDuration, moratoriumDays, repayScheduleCd, sanctionedAmount, termsKey]);
 
   useEffect(() => {
-    if (sanctionModalOpen && activeApp) {
+    if (sanctionModalOpen && activeApp && (!approvalQueue || decisionCd === 1)) {
+      const controller = new AbortController();
+      setPreview(null);
+      setPreviewError(null);
+      setLoadingPreview(true);
       const timer = setTimeout(() => {
-        void triggerPreview();
+        void triggerPreview(controller.signal);
       }, 300);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+        controller.abort();
+      };
     }
-  }, [sanctionModalOpen, activeApp, triggerPreview]);
+  }, [sanctionModalOpen, activeApp, approvalQueue, decisionCd, triggerPreview]);
 
   const handleDecisionSubmit = async () => {
-    if (!activeApp) return;
+    if (!activeApp || decisionPending.current) return;
     setDecisionError(null);
 
     if ((decisionCd === 2 || decisionCd === 3) && !decisionRemarks.trim()) {
@@ -202,25 +234,30 @@ export function LosApprovalView() {
       return;
     }
 
+    if (approvalQueue && decisionCd === 1 && !previewReady) return;
+    decisionPending.current = true;
     setSubmittingDecision(true);
     try {
+      const currentPreview = approvalQueue ? preview : null;
       const res = await submitLoanApproval({
         loan_application_id: activeApp.loan_application_id,
         approval_status_cd: decisionCd,
-        sanctioned_amount: decisionCd === 1 ? Number(sanctionedAmount) : undefined,
-        interest_rate: decisionCd === 1 ? Number(interestRate) : undefined,
-        loan_duration: decisionCd === 1 ? Number(loanDuration) : undefined,
-        repay_schedule_cd: decisionCd === 1 ? Number(repayScheduleCd) : undefined,
-        moratorium_days: decisionCd === 1 ? Number(moratoriumDays) : undefined,
-        first_due_date: decisionCd === 1 && firstDueDate ? firstDueDate : undefined,
+        sanctioned_amount: decisionCd === 1 ? Number(currentPreview?.sanctioned_amount ?? sanctionedAmount) : undefined,
+        interest_rate: decisionCd === 1 ? Number(currentPreview?.interest_rate ?? interestRate) : undefined,
+        loan_duration: decisionCd === 1 ? Number(currentPreview?.loan_duration ?? loanDuration) : undefined,
+        repay_schedule_cd: decisionCd === 1 ? Number(currentPreview?.repay_schedule_cd ?? repayScheduleCd) : undefined,
+        moratorium_days: decisionCd === 1 ? Number(currentPreview?.moratorium_days ?? moratoriumDays) : undefined,
+        first_due_date: decisionCd === 1 ? currentPreview?.first_due_date || firstDueDate || undefined : undefined,
         remarks: decisionRemarks.trim() || undefined,
-      });
+      }, approvalQueue);
 
       setSanctionModalOpen(false);
-      if (Array.isArray(res.slab_charges) && res.total_slab_charges != null) setChargeResult(res);
+      if (Array.isArray(res?.slab_charges) && res.total_slab_charges != null) setChargeResult(res);
       setToastMessage(
         decisionCd === 1
-          ? `Loan sanctioned! Account ${res.loan_account?.loan_account_no || ""} opened.`
+          ? res?.loan_account?.loan_account_no
+            ? `Loan sanctioned. Account ${res.loan_account.loan_account_no} opened.`
+            : "Loan sanctioned."
           : "Decision saved successfully",
       );
       void load();
@@ -233,6 +270,7 @@ export function LosApprovalView() {
             : "Failed to submit decision",
       );
     } finally {
+      decisionPending.current = false;
       setSubmittingDecision(false);
     }
   };
@@ -315,11 +353,12 @@ export function LosApprovalView() {
         ),
       },
     ],
-    [format],
+    [format, t],
   );
 
   return (
     <ModulePageShell page={pageMeta}>
+      {approvalQueue ? <PageHeader title={tApproval("pages.loan")} description={tApproval("loanPage.description")} /> : null}
       <PageToast message={toastMessage} />
       <Modal open={chargeResult !== null} onClose={() => setChargeResult(null)} title="Sanctioned slab charges">
         {chargeResult ? <div className="space-y-3">
@@ -329,7 +368,7 @@ export function LosApprovalView() {
       </Modal>
 
       {/* TOP TABS: WAITING FOR COMMITTEE VS DECIDED */}
-      <div className="flex border-b border-slate-200 bg-white px-2 mb-2 rounded-t-xl">
+      {!approvalQueue ? <div className="flex border-b border-slate-200 bg-white px-2 mb-2 rounded-t-xl">
         <button
           type="button"
           onClick={() => {
@@ -360,7 +399,7 @@ export function LosApprovalView() {
           <CheckCircle2 className="h-4 w-4" />
           Sanctioned & Decided History
         </button>
-      </div>
+      </div> : null}
 
       <FilterPanel
         onReset={() => {
@@ -372,21 +411,22 @@ export function LosApprovalView() {
       >
         <div className="min-w-[12rem] sm:max-w-[18rem]">
           <TextField
-            label="Search Approvals"
+            label={tModule("search")}
             value={search}
-            placeholder="Application no, borrower..."
+            maxLength={100}
+            placeholder={tModule("searchPlaceholder")}
             onChange={setSearch}
           />
         </div>
-        <div className="min-w-[10rem] sm:max-w-[14rem]">
+        {isHead ? <div className="min-w-[10rem] sm:max-w-[14rem]">
           <SelectField
-            label="Branch"
+            label={tApproval("branch")}
             value={branchFilter}
             options={branchOptions}
-            placeholder="All Branches"
-            onChange={setBranchFilter}
+            placeholder={tApproval("allBranches")}
+            onChange={(value) => { setBranchFilter(value); setPage(1); }}
           />
-        </div>
+        </div> : null}
       </FilterPanel>
 
       <DataTable
@@ -409,8 +449,8 @@ export function LosApprovalView() {
         error={loadError != null}
         errorMessage={loadError ?? undefined}
         onRetry={() => void load()}
-        emptyTitle={tModule("emptyTitle")}
-        emptyMessage={tModule("emptyMessage")}
+        emptyTitle={approvalQueue ? tApproval("emptyTitle") : tModule("emptyTitle")}
+        emptyMessage={approvalQueue ? undefined : tModule("emptyMessage")}
         minWidth="840px"
         pagination={{
           page,
@@ -430,6 +470,7 @@ export function LosApprovalView() {
               type="button"
               size="sm"
               icon={Calculator}
+              disabled={loading || (approvalQueue && !(row.loan_application_id > 0))}
               onClick={() => openDecisionModal(row)}
             >
               {row.approval_status_cd === 1 ? "View KFS" : "Sanction / Decide"}
@@ -444,21 +485,21 @@ export function LosApprovalView() {
         title={`Sanction Appraisal & Key Fact Statement (KFS) — ${activeApp?.application_no}`}
         subtitle={`${activeApp?.member_name} · Scheme: ${activeApp?.scheme_name} · Recommended: ${money(activeApp?.recommended_amount)}`}
         size="xl"
-        onClose={() => setSanctionModalOpen(false)}
+        onClose={() => { if (!decisionPending.current) setSanctionModalOpen(false); }}
         footer={
           <div className="flex justify-between items-center w-full">
             <span className="text-xs text-slate-500">
               Approving automatically opens active Loan Account and generates repayment schedule.
             </span>
             <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => setSanctionModalOpen(false)}>
+              <Button variant="secondary" disabled={submittingDecision} onClick={() => setSanctionModalOpen(false)}>
                 Cancel
               </Button>
               <Button
                 variant={decisionCd === 1 ? "primary" : decisionCd === 2 ? "danger" : "secondary"}
                 icon={decisionCd === 1 ? CheckCircle2 : decisionCd === 2 ? XCircle : RotateCw}
                 onClick={handleDecisionSubmit}
-                disabled={submittingDecision}
+                disabled={submittingDecision || (approvalQueue && decisionCd === 1 && !previewReady)}
               >
                 {submittingDecision
                   ? "Processing..."
@@ -476,7 +517,7 @@ export function LosApprovalView() {
           <PageToast message={decisionError} tone="error" />
 
           {/* Interactive Sanction Parameters */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+          {!approvalQueue || decisionCd === 1 ? <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
               Sanction Terms Configuration
             </h4>
@@ -484,24 +525,28 @@ export function LosApprovalView() {
               <TextField
                 label="Sanctioned Amount"
                 value={sanctionedAmount}
+                placeholder={preview ? String(preview.sanctioned_amount) : undefined}
                 restrict="decimal"
                 onChange={setSanctionedAmount}
               />
               <TextField
                 label="Interest Rate (%)"
                 value={interestRate}
+                placeholder={preview ? String(preview.interest_rate) : undefined}
                 restrict="decimal"
                 onChange={setInterestRate}
               />
               <TextField
                 label="Duration (Months)"
                 value={loanDuration}
+                placeholder={preview ? String(preview.loan_duration) : undefined}
                 restrict="digits"
                 onChange={setLoanDuration}
               />
               <SelectField
                 label="Repay Schedule"
                 value={repayScheduleCd}
+                placeholder={preview?.repay_schedule || undefined}
                 options={[
                   { value: "1", label: "1 Daily" },
                   { value: "2", label: "2 Weekly" },
@@ -510,11 +555,18 @@ export function LosApprovalView() {
                 ]}
                 onChange={setRepayScheduleCd}
               />
+              {approvalQueue ? <>
+                <TextField label={tApproval("moratoriumDays")} value={moratoriumDays}
+                  placeholder={preview ? String(preview.moratorium_days) : undefined}
+                  restrict="digits" onChange={setMoratoriumDays} />
+                <TextField label={tApproval("firstDueDate")} value={firstDueDate}
+                  placeholder={preview?.first_due_date || "DD/MM/YYYY"} onChange={setFirstDueDate} />
+              </> : null}
             </div>
-          </div>
+          </div> : null}
 
           {/* Key Fact Statement (KFS) Metrics Banner */}
-          {loadingPreview ? (
+          {approvalQueue && decisionCd !== 1 ? null : previewError ? <Alert tone="error">{previewError}</Alert> : loadingPreview ? (
             <div className="flex h-36 items-center justify-center">
               <div className="h-6 w-6 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
             </div>
@@ -524,7 +576,7 @@ export function LosApprovalView() {
                 <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-3 shadow-xs">
                   <span className="text-[11px] font-semibold text-teal-800 uppercase tracking-wider">Installment (EMI)</span>
                   <p className="mt-1 text-2xl font-black text-teal-900">{money(preview.installment_amount)}</p>
-                  <span className="text-[10px] text-teal-700">{preview.loan_duration} Monthly Installments</span>
+                  <span className="text-[10px] text-teal-700">{preview.repay_schedule}</span>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
                   <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Total Interest</span>
@@ -538,13 +590,13 @@ export function LosApprovalView() {
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
                   <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wider">APR Percentage</span>
-                  <p className="mt-1 text-lg font-black text-slate-900">{preview.apr_percent.toFixed(2)}%</p>
+                  <p className="mt-1 text-lg font-black text-slate-900">{Number(preview.apr_percent).toFixed(2)}%</p>
                   <span className="text-[10px] text-slate-400">Annualised Effective Cost</span>
                 </div>
               </div>
 
               {/* Upfront Deductions List */}
-              {preview.upfront_deductions.length > 0 && (
+              {preview.upfront_deductions?.length > 0 && (
                 <div className="rounded-xl border border-slate-200 p-3 bg-white">
                   <h5 className="text-xs font-bold text-slate-700 mb-2">Upfront Charges & Deductions</h5>
                   <div className="divide-y divide-slate-100 text-xs">
@@ -562,7 +614,7 @@ export function LosApprovalView() {
               )}
 
               {/* Repayment Schedule Preview (first 5 installments) */}
-              {preview.schedule_preview.length > 0 && (
+              {preview.schedule_preview?.length > 0 && (
                 <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
                   <div className="bg-slate-50 px-3 py-2 border-b border-slate-200 flex justify-between items-center">
                     <span className="text-xs font-bold text-slate-700">Generated Repayment Schedule Preview</span>

@@ -115,25 +115,7 @@ export async function finalizeLoans(raw: unknown) {
 
   const payload = {
     opening_ids: input.data.opening_ids,
-    as_on_date: toApiDate(input.data.as_on_date),
     ...(input.data.branch_id != null ? { branch_id: input.data.branch_id } : {}),
-    ...(input.data.details && input.data.details.length > 0
-      ? {
-          details: input.data.details.map((detail) => ({
-            opening_id: detail.opening_id,
-            ...(detail.installments && detail.installments.length > 0
-              ? {
-                  installments: detail.installments.map((row) => ({
-                    due_date: toApiDate(row.due_date),
-                    principal_due: row.principal_due,
-                    interest_due: row.interest_due,
-                  })),
-                }
-              : {}),
-            ...(detail.charges && detail.charges.length > 0 ? { charges: detail.charges } : {}),
-          })),
-        }
-      : {}),
   };
 
   return auth(async (token) => {

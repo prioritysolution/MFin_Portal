@@ -5,6 +5,17 @@ const booleanDto = z
   .union([z.boolean(), z.literal(0), z.literal(1)])
   .transform((value) => value === true || value === 1);
 
+export const approvalQueuePaginationSchema = z.looseObject({
+  total: z.union([z.number(), z.string().trim().regex(/^\d+$/).transform(Number)])
+    .pipe(z.number().int().nonnegative()),
+});
+
+export const approvalQueueEnvelopeSchema = z.object({
+  success: z.literal(true),
+  data: z.array(z.unknown()),
+  meta: approvalQueuePaginationSchema,
+});
+
 export const financeApprovalListQuerySchema = z.object({
   itemType: z.enum(FINANCE_APPROVAL_ITEM_TYPES).optional(),
   branchId: z.number().int().positive().optional(),
@@ -14,7 +25,7 @@ export const financeApprovalListQuerySchema = z.object({
 });
 
 export const financeApprovalItemDtoSchema = z.object({
-  item_type: z.enum(FINANCE_APPROVAL_ITEM_TYPES),
+  item_type: z.string().trim().min(1),
   record_id: z.coerce.number().int().positive(),
   reference_no: z.string().nullish().transform((value) => value ?? ""),
   title: z.string().nullish().transform((value) => value ?? ""),
@@ -34,13 +45,13 @@ export const financeApprovalMetaDtoSchema = z.object({
   total: z.coerce.number().int().min(0),
   page: z.coerce.number().int().min(1),
   per_page: z.coerce.number().int().min(1),
-  last_page: z.coerce.number().int().min(1),
+  last_page: z.coerce.number().int().min(0).transform((value) => Math.max(1, value)),
   has_more: booleanDto.optional(),
 });
 
-export const financeApprovalActionSchema = z
+export const queueDecisionSchema = z
   .object({
-    itemType: z.enum(FINANCE_APPROVAL_ITEM_TYPES),
+    itemType: z.string().optional(),
     recordId: z.number().int().positive(),
     approve: z.boolean(),
     remarks: z.string().trim().max(500).optional(),
@@ -61,3 +72,7 @@ export const financeApprovalActionSchema = z
       });
     }
   });
+
+export const financeApprovalActionSchema = queueDecisionSchema.safeExtend({
+  itemType: z.enum(FINANCE_APPROVAL_ITEM_TYPES),
+});

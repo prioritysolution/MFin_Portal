@@ -25,6 +25,8 @@ export const savingsTransactionDtoSchema = z
     holder_name: optionalText,
     cust_type_cd: optionalInt.nullish(),
     primary_name: optionalText,
+    group_name: optionalText,
+    member_name: optionalText,
     primary_ref_code: optionalText,
     account_no: optionalInt.nullish(),
     full_account_no: optionalText,
@@ -60,7 +62,7 @@ export const savingsTransactionDtoSchema = z
 export const savingsTransactionAddSchema = z.object({
   accountId: z.number().int().positive(),
   transTypeCd: z.union([z.literal(1), z.literal(2)]),
-  transAmount: z.number().positive(),
+  transAmount: z.number().positive().refine((value) => Number.isSafeInteger(Math.round(value * 100)) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-7, "Amount must have at most two decimal places."),
   transMode: z.enum(["CA", "CQ", "TR", "OL"]).nullable().optional(),
   transDate: ymd.nullable().optional(),
   effectDate: ymd.nullable().optional(),
@@ -101,6 +103,7 @@ export const savingsCustomerAccountSchema = z
     deposit_type_desc: optionalText,
     scheme_code: optionalText,
     scheme_name: optionalText,
+    prod_type_desc: optionalText,
     branch_id: optionalInt.nullish(),
     branch_name: optionalText,
     status_cd: optionalInt.nullish(),
@@ -120,6 +123,8 @@ export const savingsCustomerDtoSchema = z
     mobile_no: optionalText,
     member_id: optionalInt.nullish(),
     group_id: optionalInt.nullish(),
+    group_name: optionalText,
+    group_code: optionalText,
     accounts: z.array(savingsCustomerAccountSchema).nullish(),
   })
   .passthrough();

@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, FileDown, Pencil, Trash2 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
 import { Select } from "@/components/ui/Select";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
@@ -14,9 +15,11 @@ import { fetchApplOptionsBatch, type ApplOption } from "@/features/master/appl-o
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
 import type { Branch } from "@/features/master/branch/types/branch.types";
 import { fetchLoanSchemeSetups, type LoanSchemeSetup } from "@/features/master/loan-schemes";
+import { fetchMembers } from "@/features/onboarding/member-registration/services/member-client";
 import { OpeningCustomerField } from "./OpeningCustomerField";
 import { OpeningCustomerType } from "./OpeningCustomerType";
 import { BatchFormActions } from "./BatchFormActions";
+import { CollapsibleOpeningCard } from "./CollapsibleOpeningCard";
 import { LoanFinalizeModal } from "./LoanFinalizeModal";
 import {
   deleteLoanDrafts,
@@ -32,7 +35,6 @@ import {
 import { openingDateToInput } from "./services/opening-date";
 import type { FinYear } from "@/features/master/fin-year";
 import { formatDateDMY } from "@/lib/date-format";
-import { DEFAULT_OPENING_REMARK } from "./opening.constants";
 import {
   CUST_TYPE_GROUP,
   CUST_TYPE_INDIVIDUAL,
@@ -57,6 +59,7 @@ type Form = {
   disbursement: string;
   rate: string;
   repayType: string;
+  inttAmount: string;
   schedule: string;
   tenure: string;
   unit: string;
@@ -69,7 +72,7 @@ type Form = {
   remarks: string;
 };
 
-const empty: Form = {
+const baseEmpty: Form = {
   id: "",
   customerType: CUST_TYPE_INDIVIDUAL,
   customerId: null,
@@ -86,6 +89,7 @@ const empty: Form = {
   disbursement: "",
   rate: "",
   repayType: "",
+  inttAmount: "",
   schedule: "",
   tenure: "",
   unit: "",
@@ -95,7 +99,7 @@ const empty: Form = {
   interest: "",
   overdueInterest: "",
   paidUpTo: "",
-  remarks: DEFAULT_OPENING_REMARK,
+  remarks: "",
 };
 
 type LoanDefaults = Pick<
@@ -135,6 +139,21 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 const optional = (s: string) => s.trim() || null;
 const code = (s: string) => (s ? Number(s) : null);
+const MONEY_PATTERN = /^\d{1,8}(?:\.\d{1,2})?$/;
+
+function parsePaise(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed || !MONEY_PATTERN.test(trimmed)) return null;
+  const [whole, frac = ""] = trimmed.split(".");
+  return Number(whole) * 100 + Number(frac.padEnd(2, "0").slice(0, 2));
+}
+
+function formatRupeesFromPaise(paise: number): string {
+  return new Intl.NumberFormat("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(paise / 100);
+}
 
 const periodForOption = (label: string): "day" | "week" | "month" | "year" | null => {
   const normalized = label.trim().toLowerCase();
@@ -147,15 +166,25 @@ const periodForOption = (label: string): "day" | "week" | "month" | "year" | nul
 
 export function LoanAccountOpening({
   visible,
-  selectedFinYear,
 }: {
   visible: boolean;
   selectedFinYear?: FinYear;
 }) {
-  const [form, setForm] = useState<Form>(empty);
+  const t = useTranslations("legacyOpening.loan");
+  const tFields = useTranslations("legacyOpening.fields");
+  const tCommon = useTranslations("legacyOpening.common");
+  const tAct = useTranslations("legacyOpening.actions");
+
+  const defaultForm: Form = { ...baseEmpty, remarks: tCommon("defaultRemark") };
+  const [form, setForm] = useState<Form>(() => ({
+    ...baseEmpty,
+    remarks: tCommon("defaultRemark"),
+  }));
   const today = todayLocal();
   const disbIso = openingDateToInput(form.disbDate);
   const formRef = useRef<HTMLFormElement>(null);
+  const formSectionRef = useRef<HTMLDivElement>(null);
+  const [formExpanded, setFormExpanded] = useState(false);
 
   const [schemes, setSchemes] = useState<LoanSchemeSetup[]>([]);
   const [types, setTypes] = useState<ApplOption[]>([]);
@@ -208,6 +237,38 @@ export function LoanAccountOpening({
       cancelled = true;
     };
   }, [visible, branches.length]);
+
+  useEffect(() => {
+    if (!visible || form.guarantorId == null || form.guarantorName) return;
+    const targetId = form.guarantorId;
+    let cancelled = false;
+    fetchMembers({ memberId: targetId, page: 1, perPage: 1 })
+      .then((res) => {
+        if (cancelled) return;
+        const match = res.items.find((m) => m.memberId === targetId);
+        if (!match) return;
+        setForm((current) => {
+          if (current.guarantorId !== targetId || current.guarantorName) return current;
+
+          const resolvedCode =
+            match.refCode?.trim() || String(match.memberCode).trim() || `#${match.memberId}`;
+          return {
+            ...current,
+            guarantorCode:
+              !current.guarantorCode || current.guarantorCode.startsWith("#")
+                ? resolvedCode
+                : current.guarantorCode,
+            guarantorName: match.memberName,
+          };
+        });
+      })
+      .catch(() => {
+        /* Keep guarantor ID placeholder if lookup fails. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, form.guarantorId, form.guarantorName]);
 
   useEffect(() => {
     if (!visible) return;
@@ -312,7 +373,7 @@ export function LoanAccountOpening({
         if (!cancelled) {
           setRows([]);
           setMeta(null);
-          setListError(err instanceof Error ? err.message : "Could not load loan drafts.");
+          setListError(err instanceof Error ? err.message : t("draftsLoadError"));
         }
       })
       .finally(() => {
@@ -321,7 +382,7 @@ export function LoanAccountOpening({
     return () => {
       cancelled = true;
     };
-  }, [visible, page, pageSize, activeBranchId, reload]);
+  }, [visible, page, pageSize, activeBranchId, reload, t]);
 
   const set = (key: keyof Form, value: string) =>
     setForm((current) => ({ ...current, [key]: value }));
@@ -371,19 +432,23 @@ export function LoanAccountOpening({
     const currentToday = todayLocal();
 
     if (form.disbDate && form.disbDate > currentToday) {
-      setError("Disbursement date cannot be in the future.");
+      setError(t("errDisbFuture"));
       return;
     }
-    if (form.paidUpTo && form.paidUpTo > currentToday) {
-      setError("Interest paid up to date cannot be in the future.");
+    if (!form.paidUpTo) {
+      setError(t("errPaidUpToRequired"));
+      return;
+    }
+    if (form.paidUpTo > currentToday) {
+      setError(t("errPaidUpToFuture"));
       return;
     }
     if (form.paidUpTo && form.disbDate && form.paidUpTo < form.disbDate) {
-      setError("Interest paid up to date cannot precede the disbursement date.");
+      setError(t("errPaidUpToBeforeDisb"));
       return;
     }
     if (form.customerType == null || !customerTypes.some((v) => v.optCode === form.customerType)) {
-      setError("Select an available customer type and customer.");
+      setError(t("errCustomerRequired"));
       return;
     }
     if (
@@ -393,11 +458,26 @@ export function LoanAccountOpening({
       (form.schedule && !schedules.some((v) => String(v.optCode) === form.schedule)) ||
       (form.unit && !units.some((v) => String(v.optCode) === form.unit))
     ) {
-      setError("Select an active loan scheme and valid loan options.");
+      setError(t("errSchemeOptionsRequired"));
       return;
     }
     if (form.guarantorCode.trim() && form.guarantorId == null) {
-      setError("Select a valid guarantor from search or clear the guarantor field.");
+      setError(t("errGuarantorIncomplete"));
+      return;
+    }
+    if (receivableMismatch) {
+      setError(
+        t(
+          receivableMismatch.isEmi
+            ? "receivableMismatchWarning"
+            : "disbursementMismatchWarning",
+          {
+            expected: receivableMismatch.expected,
+            calculated: receivableMismatch.calculated,
+            difference: receivableMismatch.difference,
+          },
+        ),
+      );
       return;
     }
 
@@ -413,6 +493,7 @@ export function LoanAccountOpening({
       disb_date: optional(form.disbDate),
       loan_amount: form.disbursement,
       intt_rate: form.rate,
+      intt_amount: Number(form.repayType) === 1 ? optional(form.inttAmount) : null,
       repay_type_cd: Number(form.repayType),
       repay_schedule_cd: code(form.schedule),
       loan_duration: code(form.tenure),
@@ -421,19 +502,19 @@ export function LoanAccountOpening({
       opening_balance_prn: optional(form.principal),
       opening_balance_intt: optional(form.interest),
       opening_od_intt: optional(form.overdueInterest),
-      intt_paid_upto: optional(form.paidUpTo),
+      intt_paid_upto: form.paidUpTo,
       remarks: optional(form.remarks),
     });
 
     if (!input.success) {
-      setError(input.error.issues[0]?.message || "Complete the loan details.");
+      setError(input.error.issues[0]?.message || t("errCompleteDetails"));
       return;
     }
 
     setBusy(true);
     try {
       await saveLoanDraft(input.data);
-      setNotice(form.id ? "Loan draft updated." : "Loan draft added.");
+      setNotice(form.id ? t("updatedNotice") : t("addedNotice"));
       const defaults: LoanDefaults = {
         schemeId: form.schemeId,
         repayType: form.repayType,
@@ -444,12 +525,12 @@ export function LoanAccountOpening({
         schedule: form.schedule,
       };
       saveLoanDefaults(defaults);
-      setForm({ ...empty, ...defaults });
+      setForm({ ...defaultForm, ...defaults });
       setSelected([]);
       setPage(1);
       setReload((v) => v + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save loan draft.");
+      setError(err instanceof Error ? err.message : t("saveError"));
     } finally {
       setBusy(false);
     }
@@ -473,6 +554,7 @@ export function LoanAccountOpening({
       disbursement: row.loan_amount || "",
       rate: row.intt_rate || "",
       repayType: row.repay_type_cd ? String(row.repay_type_cd) : "",
+      inttAmount: row.intt_amount || "",
       schedule: row.repay_schedule_cd ? String(row.repay_schedule_cd) : "",
       tenure: row.loan_duration ? String(row.loan_duration) : "",
       unit: row.duration_cd ? String(row.duration_cd) : "",
@@ -485,7 +567,8 @@ export function LoanAccountOpening({
       remarks: row.remarks || "",
     });
     setError("");
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setFormExpanded(true);
+    formSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function remove() {
@@ -494,13 +577,13 @@ export function LoanAccountOpening({
     setError("");
     try {
       await deleteLoanDrafts(pendingDelete);
-      setNotice("Loan drafts deleted.");
+      setNotice(t("deletedNotice"));
       setSelected([]);
       setPendingDelete(null);
       setPage(1);
       setReload((v) => v + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete loan drafts.");
+      setError(err instanceof Error ? err.message : t("deleteError"));
       setPendingDelete(null);
     } finally {
       setBusy(false);
@@ -513,8 +596,12 @@ export function LoanAccountOpening({
     const alreadyCount = result.items.length - createdCount;
     setNotice(
       alreadyCount > 0
-        ? `Finalized ${result.count} loan draft(s): ${createdCount} newly created, ${alreadyCount} already finalized.`
-        : `Finalized ${result.count} loan draft(s) and created active loan accounts without GL vouchers.`,
+        ? t("finalizedMixedNotice", {
+            count: result.count,
+            created: createdCount,
+            already: alreadyCount,
+          })
+        : t("finalizedNotice", { count: result.count }),
     );
     setSelected([]);
     setPage(1);
@@ -526,29 +613,60 @@ export function LoanAccountOpening({
     [rows, selected],
   );
 
+  const receivableMismatch = useMemo(() => {
+    const disbPaise = parsePaise(form.disbursement);
+    const emiPaise = parsePaise(form.emi);
+    const tenureCount = /^\d+$/.test(form.tenure.trim()) ? Number(form.tenure.trim()) : null;
+    const isEmi = Number(form.repayType) === 1;
+    const rawInttAmt = form.inttAmount.trim();
+    const inttAmtPaise = isEmi ? (rawInttAmt ? parsePaise(rawInttAmt) : 0) : 0;
+    if (
+      disbPaise == null ||
+      disbPaise <= 0 ||
+      emiPaise == null ||
+      emiPaise <= 0 ||
+      tenureCount == null ||
+      tenureCount <= 0 ||
+      inttAmtPaise == null
+    ) {
+      return null;
+    }
+    const expectedTotalPaise = disbPaise + inttAmtPaise;
+    const scheduleTotalPaise = tenureCount * emiPaise;
+    if (expectedTotalPaise === scheduleTotalPaise) return null;
+    return {
+      isEmi,
+      expected: formatRupeesFromPaise(expectedTotalPaise),
+      calculated: formatRupeesFromPaise(scheduleTotalPaise),
+      difference: formatRupeesFromPaise(Math.abs(expectedTotalPaise - scheduleTotalPaise)),
+    };
+  }, [form.disbursement, form.repayType, form.inttAmount, form.tenure, form.emi]);
+
   const columns: DataTableColumn<LoanDraft>[] = [
     {
       id: "account",
-      header: "Account / App ref",
+      header: t("columns.accountAppRef"),
       cell: (r) => (
         <div>
           <p className="font-mono text-xs font-semibold text-slate-900">{r.ref_ac_no || "—"}</p>
-          {r.application_no ? (
-            <p className="text-xs text-muted">{r.application_no}</p>
-          ) : null}
+          {r.application_no ? <p className="text-xs text-muted">{r.application_no}</p> : null}
         </div>
       ),
     },
     {
       id: "customer",
-      header: "Customer",
+      header: t("columns.customer"),
       cell: (r) => (
         <div>
           <p className="font-medium text-foreground">{r.customer_name || "—"}</p>
           <p className="text-xs text-muted">
             {[
               r.customer_code,
-              r.cust_type_cd === 1 ? "Group" : r.cust_type_cd === 2 ? "Individual" : null,
+              r.cust_type_cd === 1
+                ? t("groupLabel")
+                : r.cust_type_cd === 2
+                  ? t("individualLabel")
+                  : null,
               r.branch_name,
             ]
               .filter(Boolean)
@@ -559,48 +677,54 @@ export function LoanAccountOpening({
     },
     {
       id: "scheme",
-      header: "Loan scheme",
-      cell: (r) => (
-        <div>
-          <p>{r.scheme_name || "—"}</p>
-          {r.scheme_code ? <p className="text-xs text-muted">{r.scheme_code}</p> : null}
-        </div>
-      ),
+      header: t("columns.scheme"),
+      cell: (r) => {
+        const subline = [
+          r.scheme_code,
+          r.intt_amount ? t("inttAmtTag", { amount: r.intt_amount }) : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <div>
+            <p>{r.scheme_name || "—"}</p>
+            {subline ? <p className="text-xs text-muted">{subline}</p> : null}
+          </div>
+        );
+      },
     },
     {
       id: "disbDate",
-      header: "Disb. date",
+      header: t("columns.disbDate"),
       cell: (r) => formatDateDMY(openingDateToInput(r.disb_date)) || "—",
     },
     {
       id: "sanction",
-      header: "Sanction / Disb.",
+      header: t("columns.sanctionDisb"),
       align: "end",
       cell: (r) => (
         <div>
           <p>{r.sanc_amount != null ? `₹ ${r.sanc_amount}` : "—"}</p>
-          {r.loan_amount != null ? (
-            <p className="text-xs text-muted">₹ {r.loan_amount}</p>
-          ) : null}
+          {r.loan_amount != null ? <p className="text-xs text-muted">₹ {r.loan_amount}</p> : null}
         </div>
       ),
     },
     {
       id: "principal",
-      header: "Principal",
+      header: t("columns.principal"),
       align: "end",
       cell: (r) => (r.opening_balance_prn != null ? `₹ ${r.opening_balance_prn}` : "—"),
     },
     {
       id: "interest",
-      header: "Interest / OD",
+      header: t("columns.interestOd"),
       align: "end",
       cell: (r) => (
         <div>
           <p>{r.opening_balance_intt != null ? `₹ ${r.opening_balance_intt}` : "—"}</p>
           {r.opening_od_intt && Number(r.opening_od_intt) > 0 ? (
             <Badge tone="warning" caps={false} className="mt-0.5">
-              OD ₹ {r.opening_od_intt}
+              {t("odBadge", { amount: r.opening_od_intt })}
             </Badge>
           ) : null}
         </div>
@@ -610,10 +734,16 @@ export function LoanAccountOpening({
 
   return (
     <div hidden={!visible} className="space-y-5">
-      <Card title="Account Opening Details (Loan Account)">
+      <CollapsibleOpeningCard
+        title={t("cardTitle")}
+        panelId="loan-opening-form-section"
+        expanded={formExpanded}
+        onToggle={() => setFormExpanded((value) => !value)}
+        containerRef={formSectionRef}
+      >
         <form ref={formRef} onSubmit={(event) => void save(event)} className="space-y-5">
           <div className="grid gap-4 xl:grid-cols-3">
-            <Group title="Basic Details">
+            <Group title={tCommon("basicDetails")}>
               <OpeningCustomerType
                 name="loan-opening-customer-type"
                 value={form.customerType == null ? "" : String(form.customerType)}
@@ -636,11 +766,15 @@ export function LoanAccountOpening({
               />
               {form.customerType == null ? (
                 <p role="status" className="text-sm text-amber-700">
-                  Select the customer type and reselect the customer for this draft.
+                  {t("reselectCustomerNotice")}
                 </p>
               ) : (
                 <OpeningCustomerField
-                  label={form.customerType === CUST_TYPE_GROUP ? "Group no." : "Customer no."}
+                  label={
+                    form.customerType === CUST_TYPE_GROUP
+                      ? tFields("groupNo")
+                      : tFields("customerNo")
+                  }
                   type={form.customerType}
                   value={form.member}
                   onInputChange={(member) =>
@@ -664,104 +798,123 @@ export function LoanAccountOpening({
                 />
               )}
               <TextField
-                label={form.customerType === CUST_TYPE_GROUP ? "Group name" : "Customer name"}
+                label={
+                  form.customerType === CUST_TYPE_GROUP
+                    ? tFields("groupName")
+                    : tFields("customerName")
+                }
                 value={form.name}
                 readOnly
               />
               <TextField
-                label="Account reference number"
+                label={tFields("accountRef")}
                 value={form.account}
                 onChange={(v) => set("account", v)}
                 maxLength={25}
               />
               <TextField
-                label="Application number"
+                label={t("applicationNo")}
                 value={form.applicationNo}
                 onChange={(v) => set("applicationNo", v)}
                 maxLength={255}
               />
               <SelectField
-                label="Loan scheme"
+                label={t("loanScheme")}
                 value={form.schemeId}
                 onChange={setScheme}
                 options={schemes.map((v) => ({
                   value: String(v.id),
                   label: v.schemeCode ? `${v.schemeCode} · ${v.schemeName}` : v.schemeName,
                 }))}
-                placeholder="Select loan scheme"
+                placeholder={t("selectScheme")}
                 disabled={optionStatus !== "ready"}
                 required
               />
               <DateField
-                label="Disbursement date"
+                label={t("disbursementDate")}
                 value={form.disbDate}
                 onChange={(v) => set("disbDate", v)}
                 max={today}
-                hint={`On or before ${formatDateDMY(today)}. Required to finalize.`}
+                hint={t("disbDateHint", { date: formatDateDMY(today) })}
               />
             </Group>
 
-            <Group title="Loan Details">
+            <Group title={t("loanDetails")}>
               <TextField
-                label="Sanction amount"
+                label={t("sanctionAmount")}
                 value={form.sanction}
                 onChange={(v) => set("sanction", v)}
                 inputMode="decimal"
                 required
               />
               <TextField
-                label="Disbursement amount"
+                label={t("disbursementAmount")}
                 value={form.disbursement}
                 onChange={(v) => set("disbursement", v)}
                 inputMode="decimal"
                 required
               />
               <TextField
-                label="Rate of interest (ROI) %"
+                label={t("roiPercent")}
                 value={form.rate}
                 onChange={(v) => set("rate", v)}
                 inputMode="decimal"
                 required
               />
               <SelectField
-                label="Repayment type"
+                label={t("repaymentType")}
                 value={form.repayType}
-                onChange={(v) => set("repayType", v)}
+                onChange={(v) =>
+                  setForm((current) => ({
+                    ...current,
+                    repayType: v,
+                    inttAmount: Number(v) === 1 ? current.inttAmount : "",
+                  }))
+                }
                 options={types.map((v) => ({
                   value: String(v.optCode),
                   label: v.optDescription,
                 }))}
-                placeholder="Select repayment type"
+                placeholder={t("selectRepayType")}
                 disabled={optionStatus !== "ready"}
                 required
               />
+              {Number(form.repayType) === 1 ? (
+                <TextField
+                  label={t("inttAmount")}
+                  value={form.inttAmount}
+                  onChange={(v) => set("inttAmount", v)}
+                  inputMode="decimal"
+                  hint={t("inttAmountHint")}
+                />
+              ) : null}
               <SelectField
-                label="Repayment schedule"
+                label={t("repaymentSchedule")}
                 value={form.schedule}
                 onChange={setSchedule}
                 options={schedules.map((v) => ({
                   value: String(v.optCode),
                   label: v.optDescription,
                 }))}
-                placeholder="Select repayment schedule"
+                placeholder={t("selectRepaySchedule")}
                 disabled={optionStatus !== "ready"}
               />
               <TextField
-                label="Tenure"
+                label={t("tenure")}
                 value={form.tenure}
                 onChange={(v) => set("tenure", v)}
                 inputMode="numeric"
                 inputClassName="pe-32"
                 trailing={
                   <Select
-                    aria-label="Tenure unit"
+                    aria-label={t("tenureUnitAria")}
                     value={form.unit}
                     onChange={(v) => set("unit", v)}
                     options={units.map((v) => ({
                       value: String(v.optCode),
                       label: v.optDescription,
                     }))}
-                    placeholder="Unit"
+                    placeholder={t("unitPlaceholder")}
                     disabled={optionStatus !== "ready"}
                     searchable={false}
                     clearable={false}
@@ -771,91 +924,109 @@ export function LoanAccountOpening({
                 }
               />
               <TextField
-                label="EMI amount"
+                label={t("emiAmount")}
                 value={form.emi}
                 onChange={(v) => set("emi", v)}
                 inputMode="decimal"
               />
+              {receivableMismatch ? (
+                <Alert tone="warning" className="text-xs">
+                  {t(
+                    receivableMismatch.isEmi
+                      ? "receivableMismatchWarning"
+                      : "disbursementMismatchWarning",
+                    {
+                      expected: receivableMismatch.expected,
+                      calculated: receivableMismatch.calculated,
+                      difference: receivableMismatch.difference,
+                    },
+                  )}
+                </Alert>
+              ) : null}
             </Group>
 
-            <Group title="Outstanding at Opening">
+            <Group title={t("outstandingTitle")}>
               <TextField
-                label="Principal"
+                label={t("principal")}
                 value={form.principal}
                 onChange={(v) => set("principal", v)}
                 inputMode="decimal"
               />
               <TextField
-                label="Interest"
+                label={t("interest")}
                 value={form.interest}
                 onChange={(v) => set("interest", v)}
                 inputMode="decimal"
               />
               <TextField
-                label="Overdue interest (OD)"
+                label={t("overdueInterest")}
                 value={form.overdueInterest}
                 onChange={(v) => set("overdueInterest", v)}
                 inputMode="decimal"
-                hint="Optional non-negative overdue interest balance."
+                hint={t("overdueInterestHint")}
               />
               <DateField
-                label="Interest paid up to"
+                label={t("interestPaidUpTo")}
+                required
                 value={form.paidUpTo}
                 onChange={(v) => set("paidUpTo", v)}
                 min={disbIso || undefined}
                 max={today}
                 hint={
                   disbIso
-                    ? `Between ${formatDateDMY(disbIso)} and ${formatDateDMY(today)}.`
-                    : `On or before ${formatDateDMY(today)}.`
+                    ? t("paidUpToBetweenHint", {
+                        from: formatDateDMY(disbIso),
+                        to: formatDateDMY(today),
+                      })
+                    : t("paidUpToBeforeHint", { date: formatDateDMY(today) })
                 }
               />
-              <div>
-                <OpeningCustomerField
-                  label="Guarantor (optional)"
-                  type={2}
-                  branchId={form.customerBranchId ?? undefined}
-                  required={false}
-                  value={form.guarantorCode}
-                  onInputChange={(guarantorCode) =>
-                    setForm((current) => ({
-                      ...current,
-                      guarantorCode,
-                      guarantorId: null,
-                      guarantorName: "",
-                    }))
-                  }
-                  onSelect={(v) =>
-                    setForm((current) => ({
-                      ...current,
-                      guarantorId: v.customer_id,
-                      guarantorCode: v.ref_code?.trim() || v.customer_code || `#${v.customer_id}`,
-                      guarantorName: v.customer_name,
-                    }))
-                  }
-                />
-                {form.guarantorName ? (
-                  <p className="mt-1 text-xs text-slate-700">{form.guarantorName}</p>
-                ) : null}
-                {form.guarantorId != null ? (
-                  <button
-                    type="button"
-                    className="mt-1 text-xs text-muted underline"
-                    onClick={() =>
+              <div className="space-y-4">
+                <div>
+                  <OpeningCustomerField
+                    label={t("guarantor")}
+                    type={2}
+                    branchId={form.customerBranchId ?? undefined}
+                    required={false}
+                    value={form.guarantorCode}
+                    onInputChange={(guarantorCode) =>
                       setForm((current) => ({
                         ...current,
+                        guarantorCode,
                         guarantorId: null,
-                        guarantorCode: "",
                         guarantorName: "",
                       }))
                     }
-                  >
-                    Clear guarantor
-                  </button>
-                ) : null}
+                    onSelect={(v) =>
+                      setForm((current) => ({
+                        ...current,
+                        guarantorId: v.customer_id,
+                        guarantorCode: v.ref_code?.trim() || v.customer_code || `#${v.customer_id}`,
+                        guarantorName: v.customer_name,
+                      }))
+                    }
+                  />
+                  {form.guarantorId != null ? (
+                    <button
+                      type="button"
+                      className="mt-1 text-xs text-muted underline"
+                      onClick={() =>
+                        setForm((current) => ({
+                          ...current,
+                          guarantorId: null,
+                          guarantorCode: "",
+                          guarantorName: "",
+                        }))
+                      }
+                    >
+                      {t("clearGuarantor")}
+                    </button>
+                  ) : null}
+                </div>
+                <TextField label={t("guarantorName")} value={form.guarantorName} readOnly />
               </div>
               <TextField
-                label="Remarks"
+                label={tFields("remarks")}
                 value={form.remarks}
                 onChange={(v) => set("remarks", v)}
                 maxLength={100}
@@ -865,7 +1036,7 @@ export function LoanAccountOpening({
 
           {optionStatus === "error" && (
             <p role="alert" className="text-sm text-rose-600">
-              Could not load loan schemes and options.{" "}
+              {t("optionsLoadError")}{" "}
               <button
                 type="button"
                 className="underline"
@@ -874,32 +1045,35 @@ export function LoanAccountOpening({
                   setOptionReload((v) => v + 1);
                 }}
               >
-                Try again
+                {tAct("tryAgain")}
               </button>
             </p>
           )}
-          <PageToast message={error} tone="error" />
-          <PageToast message={notice} />
-          <BatchFormActions
-            editing={Boolean(form.id)}
-            clear={() => {
-              saveLoanDefaults(null);
-              setForm(empty);
-              setError("");
-            }}
-            busy={busy}
-          />
+              <BatchFormActions
+                editing={Boolean(form.id)}
+                clear={() => {
+                  saveLoanDefaults(null);
+                  setForm(baseEmpty);
+                  setError("");
+                }}
+                busy={busy}
+              />
         </form>
-      </Card>
+      </CollapsibleOpeningCard>
+      <PageToast message={error} tone="error" />
+      <PageToast message={notice} />
 
       <DataTable
-        title="Saved loan drafts"
-        description={`Total: ${meta?.total ?? 0} | Total outstanding: ₹ ${meta?.total_outstanding ?? "0.00"}`}
+        title={t("tableTitle")}
+        description={t("tableDescription", {
+          total: meta?.total ?? 0,
+          outstanding: meta?.total_outstanding ?? "—",
+        })}
         actions={
           canFilterBranches && branches.length > 0 ? (
             <div className="w-full sm:w-64">
               <SelectField
-                label="Branch"
+                label={t("branchLabel")}
                 hideLabel
                 value={branchFilter}
                 onChange={(value) => {
@@ -908,7 +1082,7 @@ export function LoanAccountOpening({
                   setPage(1);
                 }}
                 options={[
-                  { value: "", label: "All accessible branches" },
+                  { value: "", label: t("allBranches") },
                   ...branches.map((branch) => ({
                     value: String(branch.branchId),
                     label: branch.branchCode
@@ -917,7 +1091,7 @@ export function LoanAccountOpening({
                   })),
                 ]}
                 clearable={false}
-                placeholder="All accessible branches"
+                placeholder={t("allBranches")}
               />
             </div>
           ) : undefined
@@ -929,8 +1103,8 @@ export function LoanAccountOpening({
         error={Boolean(listError)}
         errorMessage={listError}
         onRetry={() => setReload((v) => v + 1)}
-        emptyTitle="No loan drafts"
-        emptyMessage="Add a loan draft to begin."
+        emptyTitle={t("emptyTitle")}
+        emptyMessage={t("emptyMessage")}
         minHeight="0"
         minWidth="920px"
         selection={{
@@ -945,14 +1119,14 @@ export function LoanAccountOpening({
                 size="sm"
                 variant="secondary"
                 icon={Pencil}
-                aria-label={`Edit ${r.ref_ac_no || r.opening_id}`}
+                aria-label={t("editAria", { ref: r.ref_ac_no || String(r.opening_id) })}
                 onClick={() => edit(r)}
               />
               <Button
                 size="sm"
                 variant="danger"
                 icon={Trash2}
-                aria-label={`Delete ${r.ref_ac_no || r.opening_id}`}
+                aria-label={t("deleteAria", { ref: r.ref_ac_no || String(r.opening_id) })}
                 onClick={() => setPendingDelete([r.opening_id])}
               />
             </div>
@@ -983,7 +1157,7 @@ export function LoanAccountOpening({
           disabled={!selected.length || selected.length > 200 || busy}
           onClick={() => setPendingDelete(selected.map(Number))}
         >
-          Delete selected ({selected.length})
+          {tAct("deleteSelected", { count: selected.length })}
         </Button>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -993,11 +1167,11 @@ export function LoanAccountOpening({
             onClick={() => {
               setError("");
               void downloadLoanDrafts(selected.map(Number), activeBranchId).catch((err: unknown) =>
-                setError(err instanceof Error ? err.message : "Could not export loan drafts."),
+                setError(err instanceof Error ? err.message : t("exportError")),
               );
             }}
           >
-            {selected.length ? "Export selected Excel" : "Export Excel"}
+            {selected.length ? tAct("exportSelectedExcel") : tAct("exportExcel")}
           </Button>
           <Button
             icon={Check}
@@ -1007,7 +1181,7 @@ export function LoanAccountOpening({
               setFinalizeOpen(true);
             }}
           >
-            Finalize selected ({selected.length})
+            {tAct("finalizeSelected", { count: selected.length })}
           </Button>
         </div>
       </div>
@@ -1019,16 +1193,15 @@ export function LoanAccountOpening({
         }}
         onConfirm={remove}
         actionType="delete"
-        title="Delete loan drafts?"
-        description={`Delete ${pendingDelete?.length ?? 0} selected loan draft(s)?`}
-        confirmLabel="Delete"
+        title={t("deleteTitle")}
+        description={t("deleteDesc", { count: pendingDelete?.length ?? 0 })}
+        confirmLabel={tAct("delete")}
         loading={busy}
       />
 
       <LoanFinalizeModal
         open={finalizeOpen}
         drafts={selectedDrafts}
-        selectedFinYear={selectedFinYear}
         branchId={activeBranchId}
         onClose={() => setFinalizeOpen(false)}
         onFinalized={handleFinalized}

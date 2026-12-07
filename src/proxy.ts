@@ -12,6 +12,7 @@ import { endpoints } from "@/lib/api/endpoints";
 import { menuTreeChildDtoSchema, menuTreeNodeDtoSchema } from "@/features/navigation/schemas/menu.schema";
 import { mapMenuTreeNode } from "@/features/navigation/mappers/menu-mapper";
 import { isApiError } from "@/lib/api/errors";
+import { canonicalSavingsDepositsPath } from "@/lib/navigation/savings-deposits-path";
 
 const intlMiddleware = createMiddleware(routing);
 
@@ -83,6 +84,13 @@ export default async function proxy(request: NextRequest) {
   }
 
   const pathnameWithoutLocale = getPathnameWithoutLocale(pathname);
+  const canonicalPath = canonicalSavingsDepositsPath(pathnameWithoutLocale);
+  if (canonicalPath !== pathnameWithoutLocale) {
+    const url = request.nextUrl.clone();
+    url.pathname = canonicalPath;
+    return NextResponse.redirect(url);
+  }
+
   const isPublic = isAuthPublicPath(pathnameWithoutLocale);
   const session = await readSessionFromRequest(request);
   const isAuthenticated = session !== null;

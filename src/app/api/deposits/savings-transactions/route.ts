@@ -67,6 +67,9 @@ export async function POST(request: Request) {
     const user = await requireSessionUser();
     const body = (await request.json()) as Record<string, unknown>;
     const { action, ...payload } = body;
+    if (action !== "add" && action !== "approve") {
+      return NextResponse.json({ success: false, message: "Invalid action" }, { status: 422 });
+    }
     const branchId = resolveBranchFilter(user, undefined);
     if (action === "approve") {
       const transId = Number(payload.transId);

@@ -182,6 +182,7 @@ export function AccountPickerModal({
                       </td>
                       <td className="px-3 py-2 text-slate-700">
                         {[account.schemeCode, account.schemeName].filter(Boolean).join(" · ") || "—"}
+                        {account.productDesc ? <span className="block text-xs text-muted">{account.productDesc}</span> : null}
                       </td>
                       <td className="px-3 py-2 text-end text-slate-700">{money(account.currentBalance)}</td>
                       <td className="px-3 py-2 text-end">
@@ -241,6 +242,7 @@ export function AccountPickerModal({
                       <th scope="col" className="px-3.5 py-2.5 text-start">{t("picker.columns.code")}</th>
                       <th scope="col" className="px-3.5 py-2.5 text-start">{t("picker.columns.account")}</th>
                       <th scope="col" className="px-3.5 py-2.5 text-start">{t("picker.columns.name")}</th>
+                      <th scope="col" className="px-3.5 py-2.5 text-start">{t("picker.columns.group")}</th>
                       <th scope="col" className="px-3.5 py-2.5 text-start">{t("picker.columns.type")}</th>
                       <th scope="col" className="px-3.5 py-2.5 text-end">{t("picker.columns.balance")}</th>
                       <th scope="col" className="px-3.5 py-2.5 text-end">{t("picker.columns.action")}</th>
@@ -286,6 +288,11 @@ export function AccountPickerModal({
                           </td>
                           <td className="px-3.5 py-2.5 font-medium text-slate-900">
                             {customer.name || "—"}
+                            {customer.mobileNo ? <span className="block text-xs font-normal text-muted">{customer.mobileNo}</span> : null}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-slate-700">
+                            {customer.groupName || "—"}
+                            {customer.groupCode ? <span className="block font-mono text-xs text-muted">{customer.groupCode}</span> : null}
                           </td>
                           <td className="whitespace-nowrap px-3.5 py-2.5">
                             {customer.custTypeDesc ? (

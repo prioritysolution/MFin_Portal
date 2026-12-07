@@ -1,3 +1,5 @@
+import { financeApprovalBffPath, financeApprovalEndpoints } from "./finance-approval-endpoints";
+
 /**
  * Documented Laravel API paths from apilist.txt.
  * Do not invent endpoints here.
@@ -15,7 +17,7 @@ export const endpoints = {
   },
   /** Same-origin BFF routes (browser → Next → Laravel). */
   bff: {
-    financeApproval: "/api/finance-approval",
+    financeApproval: financeApprovalBffPath,
     virtualBank: "/api/master/virtual-ac-config",
     openingDeposits: "/api/opening/deposits",
     openingDepositCustomers: "/api/opening/deposits/customers",
@@ -84,6 +86,7 @@ export const endpoints = {
     savingsTransactionCustomers: "/api/deposits/savings-transactions/customers",
     savingsTransactionBalance: "/api/deposits/savings-transactions/balance",
     savingsTransactionVouchers: "/api/deposits/savings-transactions/vouchers",
+    savingsGroupCollection: "/api/deposits/savings-transactions/group-collection",
     savingsInterest: "/api/deposits/interest",
     savingsCharges: "/api/deposits/charges",
     fdSettlements: "/api/deposits/fd-settlement",
@@ -252,10 +255,7 @@ export const endpoints = {
     list: "/api/LoanApprovalList",
     add: "/api/LoanApprovalAdd",
   },
-  financeApproval: {
-    list: "/api/FinanceApprovalList",
-    action: "/api/FinanceApprovalAction",
-  },
+  financeApproval: financeApprovalEndpoints,
   loanDisbursement: {
     list: "/api/LoanDisbursementList",
     preview: "/api/LoanDisbursementPreview",
@@ -437,6 +437,10 @@ export const endpoints = {
     customerList: "/api/SavingsCustomerList",
     balance: "/api/SavingsAccountBalance",
     voucherPost: "/api/SavingsTransactionVoucherPost",
+    groupMembers: "/api/SavingsGroupCollectionMembers",
+    groupDeposit: "/api/SavingsGroupCollectionDeposit",
+    groupWithdrawal: "/api/SavingsGroupCollectionWithdrawal",
+    groupBatch: "/api/SavingsGroupCollectionBatch",
   },
   /** Contract: docs/savings-interest-api.md. */
   savingsInterest: {

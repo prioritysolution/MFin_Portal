@@ -2,6 +2,7 @@ import "server-only";
 
 import { api } from "@/lib/api/client";
 import { endpoints, joinApiUrl } from "@/lib/api/endpoints";
+import { financeApprovalEndpoints } from "@/lib/api/finance-approval-endpoints";
 import {
   ApiError,
   mapStatusToApiErrorCode,
@@ -10,92 +11,20 @@ import {
 } from "@/lib/api/errors";
 import { env } from "@/lib/config/env";
 import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
-import { apiDateToIso, isoDateToApi } from "@/lib/date-format";
+import { isoDateToApi } from "@/lib/date-format";
 import type { LaravelResponse } from "@/types/api";
 import type {
   KycAddInput,
   KycEditInput,
   KycStatusInput,
   KycVerifyInput,
-  KycVerifyStatus,
   MemberKycDocument,
   MemberKycListQuery,
   MemberKycListResult,
 } from "@/features/onboarding/member-kyc/types/member-kyc.types";
+import { mapMemberKycDocument } from "../mappers/member-kyc.mapper";
 
 type Raw = Record<string, unknown>;
-
-function getField(row: Raw, ...aliases: string[]): unknown {
-  for (const alias of aliases) {
-    if (row[alias] !== undefined && row[alias] !== null) return row[alias];
-  }
-  const targets = new Set(aliases.map((alias) => alias.toLowerCase().replace(/_/g, "")));
-  for (const [key, value] of Object.entries(row)) {
-    if (value == null) continue;
-    if (targets.has(key.toLowerCase().replace(/_/g, ""))) return value;
-  }
-  return undefined;
-}
-
-function text(row: Raw, ...keys: string[]): string | null {
-  const value = getField(row, ...keys);
-  if (value == null) return null;
-  const next = String(value).trim();
-  return next === "" ? null : next;
-}
-
-function numberValue(row: Raw, ...keys: string[]): number | null {
-  const value = getField(row, ...keys);
-  if (value == null || value === "") return null;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function boolValue(row: Raw, ...keys: string[]): boolean {
-  const value = getField(row, ...keys);
-  if (typeof value === "boolean") return value;
-  if (typeof value === "number") return value === 1;
-  if (typeof value === "string") return value === "1" || value.toLowerCase() === "true";
-  return false;
-}
-
-function mapDocument(row: Raw): MemberKycDocument {
-  const verify = numberValue(row, "verify_status") ?? 0;
-  return {
-    memberKycId: numberValue(row, "member_kyc_id") ?? 0,
-    memberId: numberValue(row, "member_id") ?? 0,
-    memberCode: text(row, "member_code"),
-    refCode: text(row, "ref_code"),
-    memberName: text(row, "member_name") ?? "",
-    mobileNo: text(row, "mobile_no"),
-    memberStatusCd: numberValue(row, "member_status_cd"),
-    memberStatusDesc: text(row, "member_status_desc"),
-    branchId: numberValue(row, "branch_id"),
-    branchCode: text(row, "branch_code"),
-    branchName: text(row, "branch_name"),
-    docTypeCd: numberValue(row, "doc_type_cd") ?? 0,
-    docTypeDesc: text(row, "doc_type_desc"),
-    kycNo: text(row, "kyc_no") ?? "",
-    kycNoMasked: text(row, "kyc_no_masked"),
-    issueDate: apiDateToIso(text(row, "issue_date")),
-    expiryDate: apiDateToIso(text(row, "expiry_date")),
-    isExpired: boolValue(row, "is_expired"),
-    verifyStatus: (verify === 1 || verify === 2 ? verify : 0) as KycVerifyStatus,
-    verifyStatusDesc: text(row, "verify_status_desc"),
-    verifyRemarks: text(row, "verify_remarks"),
-    verifiedBy: text(row, "verified_by"),
-    verifiedByName: text(row, "verified_by_name"),
-    verifiedAt: apiDateToIso(text(row, "verified_at")),
-    photoPath: text(row, "photo_path"),
-    backPhotoPath: text(row, "back_photo_path"),
-    isActive: boolValue(row, "is_active"),
-    createdBy: text(row, "created_by"),
-    createdByName: text(row, "created_by_name"),
-    createdAt: apiDateToIso(text(row, "created_at")),
-    updatedBy: text(row, "updated_by"),
-    updatedAt: apiDateToIso(text(row, "updated_at")),
-  };
-}
 
 async function token(): Promise<string> {
   const accessToken = await getAccessToken();
@@ -126,10 +55,10 @@ function assertSuccess<T>(payload: LaravelResponse<T>): asserts payload is Extra
   }
 }
 
-export async function listMemberKyc(query: MemberKycListQuery = {}): Promise<MemberKycListResult> {
+export async function listMemberKyc(query: MemberKycListQuery = {}, approval = false): Promise<MemberKycListResult> {
   return run(async (accessToken) => {
     const perPage = Math.min(200, Math.max(1, query.perPage ?? 50));
-    const payload = await api.get<LaravelResponse<Raw[]>>(endpoints.memberKyc.list, {
+    const payload = await api.get<LaravelResponse<Raw[]>>(approval ? financeApprovalEndpoints.memberKyc.list : endpoints.memberKyc.list, {
       accessToken,
       expectEnvelope: false,
       searchParams: {
@@ -139,8 +68,8 @@ export async function listMemberKyc(query: MemberKycListQuery = {}): Promise<Mem
         member_id: query.memberId,
         branch_id: query.branchId,
         doc_type_cd: query.docTypeCd,
-        verify_status: query.verifyStatus,
-        is_active: query.isActive == null ? undefined : query.isActive ? 1 : 0,
+        verify_status: approval ? 0 : query.verifyStatus,
+        is_active: approval ? 1 : query.isActive == null ? undefined : query.isActive ? 1 : 0,
         keyword: query.keyword,
       },
     });
@@ -148,7 +77,7 @@ export async function listMemberKyc(query: MemberKycListQuery = {}): Promise<Mem
     const rows = Array.isArray(payload.data) ? payload.data : [];
     const meta = payload.meta;
     return {
-      items: rows.map(mapDocument),
+      items: rows.map(mapMemberKycDocument),
       meta: {
         total: meta?.total ?? rows.length,
         page: meta?.page ?? query.page ?? 1,
@@ -179,7 +108,7 @@ export async function addMemberKyc(input: KycAddInput): Promise<{ message: strin
     );
     assertSuccess(payload);
     const rows = Array.isArray(payload.data) ? payload.data : [];
-    return { message: payload.message, items: rows.map(mapDocument) };
+    return { message: payload.message, items: rows.map(mapMemberKycDocument) };
   });
 }
 
@@ -197,16 +126,17 @@ export async function editMemberKyc(input: KycEditInput): Promise<{ message: str
       expectEnvelope: false,
     });
     assertSuccess(payload);
-    return { message: payload.message, item: mapDocument(payload.data ?? {}) };
+    return { message: payload.message, item: mapMemberKycDocument(payload.data ?? {}) };
   });
 }
 
 export async function verifyMemberKyc(
   input: KycVerifyInput,
+  approval = false,
 ): Promise<{ message: string; items: MemberKycDocument[] }> {
   return run(async (accessToken) => {
     const payload = await api.post<LaravelResponse<Raw | Raw[]>>(
-      endpoints.memberKyc.verify,
+      approval ? financeApprovalEndpoints.memberKyc.action : endpoints.memberKyc.verify,
       {
         member_kyc_id: input.memberKycId,
         member_kyc_ids: input.memberKycIds,
@@ -217,7 +147,7 @@ export async function verifyMemberKyc(
     );
     assertSuccess(payload);
     const rows = Array.isArray(payload.data) ? payload.data : payload.data ? [payload.data] : [];
-    return { message: payload.message, items: rows.map(mapDocument) };
+    return { message: payload.message, items: rows.map(mapMemberKycDocument) };
   });
 }
 
@@ -231,7 +161,7 @@ export async function changeMemberKycStatus(
       { accessToken, expectEnvelope: false },
     );
     assertSuccess(payload);
-    return { message: payload.message, item: mapDocument(payload.data ?? {}) };
+    return { message: payload.message, item: mapMemberKycDocument(payload.data ?? {}) };
   });
 }
 
@@ -338,13 +268,15 @@ function fallbackContentTypeForPath(filePath: string): string {
 export async function getMemberKycFile(
   memberId: number,
   filePath: string,
+  approval = false,
 ): Promise<{
   body: ReadableStream<Uint8Array> | ArrayBuffer;
   contentType: string;
 }> {
   return run(async (accessToken) => {
+    const endpoint = approval ? financeApprovalEndpoints.memberKyc.file : endpoints.memberKyc.fileGet;
     const url = new URL(
-      joinApiUrl(env.NEXT_PUBLIC_API_BASE_URL, endpoints.memberKyc.fileGet),
+      joinApiUrl(env.NEXT_PUBLIC_API_BASE_URL, endpoint),
     );
     url.searchParams.set("member_id", String(memberId));
     url.searchParams.set("path", filePath);
@@ -368,12 +300,12 @@ export async function getMemberKycFile(
         (error.name === "TimeoutError" || error.name === "AbortError")
       ) {
         throw toTimeoutApiError(error, {
-          path: endpoints.memberKyc.fileGet,
+          path: endpoint,
           method: "GET",
         });
       }
       throw toNetworkApiError(error, {
-        path: endpoints.memberKyc.fileGet,
+        path: endpoint,
         method: "GET",
       });
     }
@@ -395,7 +327,7 @@ export async function getMemberKycFile(
         code: mapStatusToApiErrorCode(response.status),
         details: payload?.errors,
         upstream: {
-          path: endpoints.memberKyc.fileGet,
+          path: endpoint,
           method: "GET",
           status: response.status,
           message,

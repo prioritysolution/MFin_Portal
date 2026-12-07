@@ -4,6 +4,7 @@
  */
 
 import { sanitizeMenuRoute } from "@/features/navigation/utils/safe-menu-route";
+import { canonicalSavingsDepositsPath } from "@/lib/navigation/savings-deposits-path";
 
 /** Canonical Executive Dashboard. */
 export const EXECUTIVE_DASHBOARD_ROUTE = "/dashboard";
@@ -59,6 +60,14 @@ export const ORG_SETTINGS_ROUTE = "/master/org-settings";
 
 /** Stable keys: `${menuId}:${submenuId}` for children; `${menuId}` for parents. */
 const MENU_ROUTE_FALLBACKS: Record<string, string> = {
+  "22:1": "/approval/kyc",
+  "22:2": "/approval/membership",
+  "22:3": "/approval/deposit",
+  "22:4": "/approval/loan",
+  "22:5": "/approval/voucher",
+  "22:6": "/approval/banking",
+  "22:7": "/approval/investment",
+  "22:8": "/approval/borrowings",
   // Master Menu → Business Hours (Operational Days)
   "2:3": BUSINESS_HOURS_ROUTE,
   // Master Menu → Fiscal Year Setup
@@ -85,6 +94,9 @@ export function resolveMenuRoute(options: {
   name?: string | null;
 }): string | null {
   const fromApi = sanitizeMenuRoute(options.route);
+  if (options.menuId === 22 && options.submenuId != null && fromApi === "/approval") {
+    return MENU_ROUTE_FALLBACKS[fallbackKey(options.menuId, options.submenuId)] ?? fromApi;
+  }
   const name = (options.name ?? "").trim().toLowerCase();
   const isDashboard =
     name === "dashboard" ||
@@ -103,7 +115,7 @@ export function resolveMenuRoute(options: {
     return ORG_SETTINGS_ROUTE;
   }
 
-  if (fromApi) return fromApi;
+  if (fromApi) return canonicalSavingsDepositsPath(fromApi);
 
   const byId =
     MENU_ROUTE_FALLBACKS[fallbackKey(options.menuId, options.submenuId)];

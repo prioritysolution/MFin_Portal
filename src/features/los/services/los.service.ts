@@ -2,6 +2,7 @@ import "server-only";
 
 import { api } from "@/lib/api/client";
 import { endpoints } from "@/lib/api/endpoints";
+import { financeApprovalEndpoints } from "@/lib/api/finance-approval-endpoints";
 import { ApiError } from "@/lib/api/errors";
 import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
 import type { LaravelResponse } from "@/types/api";
@@ -653,11 +654,12 @@ export async function editLoanInspection(
 
 export async function previewLoanSanction(
   query: LoanSanctionPreviewQuery,
+  approval = false,
 ): Promise<LoanSanctionPreviewResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const payload = await api.get<LaravelResponse<LoanSanctionPreviewResult>>(
-      endpoints.loanSanctionPreview,
+      approval ? financeApprovalEndpoints.loan.preview : endpoints.loanSanctionPreview,
       {
         accessToken: token,
         expectEnvelope: false,
@@ -679,11 +681,12 @@ export async function previewLoanSanction(
 
 export async function listLoanApprovals(
   query: LoanApprovalListQuery = {},
+  approval = false,
 ): Promise<{ items: LoanApprovalRow[]; total: number }> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const payload = await api.get<LaravelResponse<LoanApprovalRow[]>>(
-      endpoints.loanApproval.list,
+      approval ? financeApprovalEndpoints.loan.list : endpoints.loanApproval.list,
       {
         accessToken: token,
         expectEnvelope: false,
@@ -712,11 +715,12 @@ export async function listLoanApprovals(
 
 export async function createLoanApproval(
   input: LoanApprovalAddInput,
+  approval = false,
 ): Promise<LoanApprovalAddResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const payload = await api.post<LaravelResponse<LoanApprovalAddResult>>(
-      endpoints.loanApproval.add,
+      approval ? financeApprovalEndpoints.loan.action : endpoints.loanApproval.add,
       input,
       { accessToken: token, expectEnvelope: false },
     );

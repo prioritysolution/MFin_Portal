@@ -22,11 +22,11 @@ export function Alert({
   className = "",
 }: AlertProps) {
   return (
-    <p
+    <div
       role={tone === "error" ? "alert" : "status"}
       className={`rounded-xl border px-4 py-3 text-sm ${toneClass[tone]} ${className}`.trim()}
     >
       {children}
-    </p>
+    </div>
   );
 }

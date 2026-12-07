@@ -134,11 +134,9 @@ export async function listSavingsTransactions(
             "items" in payload.data &&
             Array.isArray(payload.data.items)
           ? payload.data.items
-          : [];
-    const items = rows.flatMap((row) => {
-      const parsed = savingsTransactionDtoSchema.safeParse(row);
-      return parsed.success ? [mapSavingsTransactionDto(parsed.data)] : [];
-    });
+          : null;
+    if (!rows) throw new ApiError({ message: "Transaction list response was unexpected", status: 500, code: "UNEXPECTED" });
+    const items = rows.map((row) => parseItem(row, "Transaction list response was unexpected"));
     const metaParsed = paginationMetaDtoSchema.safeParse(
       "meta" in payload ? payload.meta : null,
     );
@@ -250,10 +248,12 @@ export async function listSavingsCustomers(
         code: "UNEXPECTED",
       });
     }
-    const rows = Array.isArray(payload.data) ? payload.data : [];
-    const items = rows.flatMap((row) => {
+    if (!Array.isArray(payload.data)) throw new ApiError({ message: "Customer list response was unexpected", status: 500, code: "UNEXPECTED" });
+    const rows = payload.data;
+    const items = rows.map((row) => {
       const parsed = savingsCustomerDtoSchema.safeParse(row);
-      return parsed.success ? [mapSavingsCustomerDto(parsed.data)] : [];
+      if (!parsed.success) throw new ApiError({ message: "Customer list response was unexpected", status: 500, code: "UNEXPECTED" });
+      return mapSavingsCustomerDto(parsed.data);
     });
     const metaParsed = paginationMetaDtoSchema.safeParse(
       payload && typeof payload === "object" && "meta" in payload ? payload.meta : null,

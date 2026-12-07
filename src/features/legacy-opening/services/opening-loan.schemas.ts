@@ -4,6 +4,11 @@ const id = z.number().int().positive();
 const money = z.string().trim().regex(/^\d{1,8}(?:\.\d{1,2})?$/, "Enter a valid non-negative amount up to 99999999.99 with at most 2 decimals.");
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a valid YYYY-MM-DD calendar date.");
 
+function toPaise(value: string): number {
+  const [whole, frac = ""] = value.trim().split(".");
+  return Number(whole) * 100 + Number(frac.padEnd(2, "0").slice(0, 2));
+}
+
 export const loanIdsSchema = z
   .array(id)
   .min(1)
@@ -24,6 +29,7 @@ export const loanInputSchema = z
     disb_date: date.nullable(),
     loan_amount: money,
     intt_rate: money,
+    intt_amount: money.nullable().optional(),
     repay_type_cd: id,
     repay_schedule_cd: id.nullable(),
     loan_duration: z.number().int().min(1).max(32767).nullable(),
@@ -31,7 +37,7 @@ export const loanInputSchema = z
     emi_amount: money.nullable(),
     opening_balance_prn: money.nullable(),
     opening_balance_intt: money.nullable(),
-    intt_paid_upto: date.nullable(),
+    intt_paid_upto: date,
     remarks: z.string().trim().max(100).nullable(),
   })
   .superRefine((v, ctx) => {
@@ -42,8 +48,33 @@ export const loanInputSchema = z
     if (+v.intt_rate > 100) issue("Interest rate cannot exceed 100%.");
     if ((v.loan_duration == null) !== (v.duration_cd == null)) issue("Enter both tenure and unit.");
     if (v.emi_amount != null && +v.emi_amount <= 0) issue("EMI must be positive.");
-    if (v.opening_balance_prn != null && +v.opening_balance_prn > +v.loan_amount) {
-      issue("Principal cannot exceed disbursement.");
+    if ((v.cust_type_cd === 2 || (v.cust_type_cd == null && !v.opening_id)) && v.guarantor_id === v.customer_id) {
+      issue("An individual borrower cannot be their own guarantor.");
+    }
+    if (v.intt_amount != null && v.repay_type_cd !== 1) {
+      issue("Interest amount is only available for EMI repayment type.");
+    }
+    const emiInterestPaise =
+      v.repay_type_cd === 1 && v.intt_amount != null ? toPaise(v.intt_amount) : 0;
+    const maxPrincipalPaise = toPaise(v.loan_amount) + emiInterestPaise;
+    // An omitted interest amount on an EMI edit retains the server's saved value.
+    const receivableKnown = !(v.opening_id && v.repay_type_cd === 1 && v.intt_amount === undefined);
+    if (receivableKnown && v.loan_duration != null && v.emi_amount != null && +v.emi_amount > 0) {
+      const scheduleTotalPaise = v.loan_duration * toPaise(v.emi_amount);
+      if (scheduleTotalPaise !== maxPrincipalPaise) {
+        issue(
+          v.repay_type_cd === 1
+            ? "Disbursement plus interest amount must equal tenure multiplied by EMI amount."
+            : "Disbursement amount must equal tenure multiplied by EMI amount.",
+        );
+      }
+    }
+    if (receivableKnown && v.opening_balance_prn != null && toPaise(v.opening_balance_prn) > maxPrincipalPaise) {
+      issue(
+        emiInterestPaise > 0
+          ? "Opening principal cannot exceed disbursement plus interest amount."
+          : "Principal cannot exceed disbursement.",
+      );
     }
     if (v.disb_date && v.intt_paid_upto && v.intt_paid_upto < v.disb_date) {
       issue("Interest paid-through date cannot precede disbursement.");
@@ -72,6 +103,7 @@ export const loanRowSchema = z.object({
   disb_date: text,
   loan_amount: text,
   intt_rate: text,
+  intt_amount: text,
   repay_type_cd: number,
   repay_schedule_cd: number,
   loan_duration: number,
@@ -101,66 +133,11 @@ export const loanListSchema = z.object({
   }),
 });
 
-export const loanInstallmentOverrideSchema = z.object({
-  due_date: date,
-  principal_due: money,
-  interest_due: money,
+export const loanFinalizeInputSchema = z.object({
+  opening_ids: loanIdsSchema,
+  branch_id: z.coerce.number().int().min(1).max(32767).optional(),
 });
 
-export const loanChargeOverrideSchema = z.object({
-  charge_id: id,
-  charge_amount: money,
-  tax_amount: money,
-});
-
-export const loanFinalizeDetailSchema = z.object({
-  opening_id: id,
-  installments: z.array(loanInstallmentOverrideSchema).optional(),
-  charges: z.array(loanChargeOverrideSchema).optional(),
-});
-
-export const loanFinalizeInputSchema = z
-  .object({
-    opening_ids: loanIdsSchema,
-    as_on_date: date,
-    branch_id: z.coerce.number().int().min(1).max(32767).optional(),
-    details: z.array(loanFinalizeDetailSchema).optional(),
-  })
-  .superRefine((v, ctx) => {
-    const selectedSet = new Set(v.opening_ids);
-    const seenDetails = new Set<number>();
-    for (const detail of v.details ?? []) {
-      if (!selectedSet.has(detail.opening_id)) {
-        ctx.addIssue({
-          code: "custom",
-          message: `Finalization detail for draft #${detail.opening_id} is outside the selected batch.`,
-        });
-        return;
-      }
-      if (seenDetails.has(detail.opening_id)) {
-        ctx.addIssue({
-          code: "custom",
-          message: `Duplicate finalization details provided for draft #${detail.opening_id}.`,
-        });
-        return;
-      }
-      seenDetails.add(detail.opening_id);
-      const installments = detail.installments ?? [];
-      for (let i = 1; i < installments.length; i += 1) {
-        if (installments[i]!.due_date < installments[i - 1]!.due_date) {
-          ctx.addIssue({
-            code: "custom",
-            message: `Installments for draft #${detail.opening_id} must be ordered by due date.`,
-          });
-          return;
-        }
-      }
-    }
-  });
-
-export type LoanInstallmentOverride = z.infer<typeof loanInstallmentOverrideSchema>;
-export type LoanChargeOverride = z.infer<typeof loanChargeOverrideSchema>;
-export type LoanFinalizeDetail = z.infer<typeof loanFinalizeDetailSchema>;
 export type LoanFinalizeInput = z.infer<typeof loanFinalizeInputSchema>;
 
 export const loanFinalizeResultSchema = z.object({

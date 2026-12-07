@@ -1,9 +1,18 @@
-import { endpoints } from "@/lib/api/endpoints";
+import { financeApprovalBffPath } from "@/lib/api/finance-approval-endpoints";
+import { mapFinanceApprovalItem, mapFinanceApprovalMeta } from "../mappers/finance-approval.mapper";
+import { mapVoucherApprovalDetails } from "../mappers/voucher-approval.mapper";
+import {
+  approvalQueuePaginationSchema,
+  financeApprovalItemDtoSchema,
+  financeApprovalMetaDtoSchema,
+} from "../schemas/finance-approval.schema";
+import { isVoucherApprovalPage } from "../types/finance-approval.types";
 import type {
-  FinanceApprovalActionInput,
   FinanceApprovalActionResult,
   FinanceApprovalListQuery,
   FinanceApprovalListResult,
+  FinanceApprovalPage,
+  VoucherApprovalPage,
 } from "../types/finance-approval.types";
 
 export type FinanceApprovalClientError = {
@@ -19,19 +28,22 @@ type Envelope<T> = {
   data?: T;
   code?: string;
   errors?: unknown;
+  meta?: unknown;
 };
 
-async function readEnvelope<T>(response: Response): Promise<Envelope<T>> {
+export async function readApprovalEnvelope<T>(response: Response): Promise<Envelope<T>> {
   let payload: Envelope<T> = {};
   try {
-    payload = (await response.json()) as Envelope<T>;
+    payload = ((await response.json()) as Envelope<T> | null) ?? {};
   } catch {
     payload = {};
   }
-  if (!response.ok || payload.success === false) {
+  if (!response.ok || payload.success !== true) {
     throw {
       status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
+      message: typeof payload.message === "string" && payload.message.trim()
+        ? payload.message
+        : `Request failed (${response.status})`,
       code: payload.code,
       details: payload.errors,
     } satisfies FinanceApprovalClientError;
@@ -45,12 +57,27 @@ export function isFinanceApprovalClientError(
   return (
     typeof value === "object" &&
     value !== null &&
+    "status" in value &&
+    typeof value.status === "number" &&
     "message" in value &&
-    typeof (value as FinanceApprovalClientError).message === "string"
+    typeof value.message === "string"
   );
 }
 
-function withQuery(query: FinanceApprovalListQuery): string {
+export async function readApprovalData<T>(response: Response): Promise<T> {
+  const payload = await readApprovalEnvelope<T>(response);
+  if (payload.data === undefined) throw new Error("Approval response did not contain data");
+  return payload.data;
+}
+
+export async function readApprovalList<T>(response: Response) {
+  const { data, meta } = await readApprovalEnvelope<T[]>(response);
+  const pagination = approvalQueuePaginationSchema.safeParse(meta);
+  if (!Array.isArray(data) || !pagination.success) throw new Error("Unexpected approval queue response");
+  return { items: data, meta: pagination.data };
+}
+
+function withQuery(query: FinanceApprovalListQuery, page: FinanceApprovalPage): string {
   const params = new URLSearchParams();
   const values: Record<string, string | number | undefined> = {
     item_type: query.itemType,
@@ -63,43 +90,59 @@ function withQuery(query: FinanceApprovalListQuery): string {
     if (value != null && value !== "") params.set(key, String(value));
   }
   const text = params.toString();
-  return text ? `${endpoints.bff.financeApproval}?${text}` : endpoints.bff.financeApproval;
+  const url = `${financeApprovalBffPath}/${page}`;
+  return text ? `${url}?${text}` : url;
 }
 
 export async function fetchFinanceApprovals(
   query: FinanceApprovalListQuery,
+  page: FinanceApprovalPage,
 ): Promise<FinanceApprovalListResult> {
-  const response = await fetch(withQuery(query), {
+  const response = await fetch(withQuery(query, page), {
     method: "GET",
     headers: { Accept: "application/json" },
     credentials: "same-origin",
     cache: "no-store",
   });
-  const payload = await readEnvelope<FinanceApprovalListResult>(response);
-  return payload.data ?? {
-    items: [],
-    meta: {
-      total: 0,
-      page: query.page ?? 1,
-      perPage: query.perPage ?? 50,
-      lastPage: 1,
-      hasMore: false,
-    },
+  const { items, meta } = await readApprovalList<unknown>(response);
+  const pagination = items.length === 0 && meta.total === 0
+    ? { page: query.page ?? 1, per_page: query.perPage ?? 50, last_page: 1, ...meta }
+    : meta;
+  const parsedMeta = financeApprovalMetaDtoSchema.safeParse(pagination);
+  if (!parsedMeta.success) throw new Error("Unexpected approval pagination response");
+  return {
+    items: items.map((row) => {
+      const parsed = financeApprovalItemDtoSchema.safeParse(row);
+      if (!parsed.success) throw new Error("Unexpected approval queue row");
+      return mapFinanceApprovalItem(parsed.data);
+    }),
+    meta: mapFinanceApprovalMeta(parsedMeta.data),
   };
 }
 
 export async function submitFinanceApprovalAction(
-  input: FinanceApprovalActionInput,
+  input: { itemType: string; recordId: number; approve: boolean; remarks?: string },
+  page: FinanceApprovalPage,
 ): Promise<FinanceApprovalActionResult> {
-  const response = await fetch(endpoints.bff.financeApproval, {
+  const { recordId, approve, itemType, remarks } = input;
+  const decision = { record_id: recordId, approve };
+  const body = isVoucherApprovalPage(page)
+    ? { ...decision, ...(remarks ? { remarks } : {}) }
+    : { ...decision, item_type: itemType, remarks: remarks || null };
+  const response = await fetch(`${financeApprovalBffPath}/${page}/action`, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     credentials: "same-origin",
-    body: JSON.stringify(input),
+    body: JSON.stringify(body),
   });
-  const payload = await readEnvelope<unknown>(response);
+  const payload = await readApprovalEnvelope<unknown>(response);
   return {
     message: payload.message || "Finance approval updated successfully",
     data: payload.data,
   };
+}
+
+export async function fetchVoucherApprovalDetails(page: VoucherApprovalPage, recordId: number, signal: AbortSignal) {
+  const response = await fetch(`${financeApprovalBffPath}/${page}/details?record_id=${recordId}`, { cache: "no-store", signal });
+  return mapVoucherApprovalDetails(await readApprovalData<unknown>(response));
 }

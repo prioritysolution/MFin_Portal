@@ -3,6 +3,10 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
+import { financeApprovalBffPath } from "@/lib/api/finance-approval-endpoints";
+import { convertApiDates } from "@/lib/api/api-dates";
+import { isoDateToApi } from "@/lib/date-format";
+import { readApprovalData, readApprovalList } from "@/features/finance-approval/services/finance-approval-client";
 import type {
   LoanApplicationAddInput,
   LoanApplicationBulkAddInput,
@@ -407,6 +411,8 @@ export async function saveLoanInspection(
 
 export async function fetchSanctionPreview(
   query: LoanSanctionPreviewQuery,
+  approval = false,
+  signal?: AbortSignal,
 ): Promise<LoanSanctionPreviewResult> {
   const params = new URLSearchParams();
   params.set("application_id", String(query.application_id));
@@ -415,15 +421,17 @@ export async function fetchSanctionPreview(
   if (query.loan_duration != null) params.set("loan_duration", String(query.loan_duration));
   if (query.repay_schedule_cd != null) params.set("repay_schedule_cd", String(query.repay_schedule_cd));
   if (query.moratorium_days != null) params.set("moratorium_days", String(query.moratorium_days));
-  if (query.first_due_date) params.set("first_due_date", query.first_due_date);
+  if (query.first_due_date) params.set("first_due_date", approval ? isoDateToApi(query.first_due_date) ?? query.first_due_date : query.first_due_date);
 
-  const url = `${endpoints.bff.loanSanctionPreview}?${params.toString()}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  const path = approval ? `${financeApprovalBffPath}/loan/preview` : endpoints.bff.loanSanctionPreview;
+  const res = await fetch(`${path}?${params.toString()}`, { headers: { Accept: "application/json" }, cache: "no-store", signal });
+  if (approval) return convertApiDates(await readApprovalData<LoanSanctionPreviewResult>(res), "in") as LoanSanctionPreviewResult;
   return parseEnvelope<LoanSanctionPreviewResult>(res);
 }
 
 export async function fetchLoanApprovals(
   query: LoanApprovalListQuery = {},
+  approval = false,
 ): Promise<{ items: LoanApprovalRow[]; total: number }> {
   const params = new URLSearchParams();
   if (query.pending_only) params.set("pending_only", "1");
@@ -431,14 +439,19 @@ export async function fetchLoanApprovals(
   if (query.application_id != null) params.set("application_id", String(query.application_id));
   if (query.loan_approval_id != null) params.set("loan_approval_id", String(query.loan_approval_id));
   if (query.branch_id != null) params.set("branch_id", String(query.branch_id));
-  if (query.from_date) params.set("from_date", query.from_date);
-  if (query.to_date) params.set("to_date", query.to_date);
+  if (query.from_date) params.set("from_date", approval ? isoDateToApi(query.from_date) ?? query.from_date : query.from_date);
+  if (query.to_date) params.set("to_date", approval ? isoDateToApi(query.to_date) ?? query.to_date : query.to_date);
   if (query.keyword) params.set("keyword", query.keyword);
   if (query.page != null) params.set("page", String(query.page));
   if (query.per_page != null) params.set("per_page", String(query.per_page));
 
-  const url = `${endpoints.bff.loanApprovals}${params.toString() ? `?${params.toString()}` : ""}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  const path = approval ? `${financeApprovalBffPath}/loan` : endpoints.bff.loanApprovals;
+  const url = `${path}${params.toString() ? `?${params.toString()}` : ""}`;
+  const res = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
+  if (approval) {
+    const { items, meta } = await readApprovalList<LoanApprovalRow>(res);
+    return { items: convertApiDates(items, "in") as LoanApprovalRow[], total: meta.total };
+  }
   const { data, meta } = await parseRawEnvelope(res);
 
   return extractItemsAndTotal<LoanApprovalRow>(data, meta);
@@ -446,11 +459,14 @@ export async function fetchLoanApprovals(
 
 export async function submitLoanApproval(
   input: LoanApprovalAddInput,
+  approval = false,
 ): Promise<LoanApprovalAddResult> {
-  const res = await fetch(endpoints.bff.loanApprovals, {
+  const path = approval ? `${financeApprovalBffPath}/loan/action` : endpoints.bff.loanApprovals;
+  const res = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify(approval ? convertApiDates(input, "out") : input),
   });
+  if (approval) return readApprovalData<LoanApprovalAddResult>(res);
   return parseEnvelope<LoanApprovalAddResult>(res);
 }

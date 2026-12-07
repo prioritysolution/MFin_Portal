@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { SelectField } from "@/components/ui/Form";
 import { formatDateDMY } from "@/lib/date-format";
 import { fetchFinYearList, type FinYear } from "@/features/master/fin-year";
@@ -28,7 +29,7 @@ export function FinancialYearField({
   value,
   onChange,
   onYearsLoaded,
-  label = "Financial year",
+  label,
   hideLabel = false,
   placeholder,
   hint,
@@ -36,6 +37,8 @@ export function FinancialYearField({
   disabled = false,
   autoSelectActive = true,
 }: FinancialYearFieldProps) {
+  const t = useTranslations("legacyOpening.finYear");
+  const tAct = useTranslations("legacyOpening.actions");
   const [years, setYears] = useState<FinYear[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "invalid">("loading");
   const [reload, setReload] = useState(0);
@@ -48,7 +51,14 @@ export function FinancialYearField({
         const activeYears = res.items.filter((year) => year.isActive);
         const startDate = openingDateToInput(activeYears[0]?.startDate);
         const endDate = openingDateToInput(activeYears[0]?.endDate);
-        if (activeYears.length !== 1 || (res.meta && res.meta.lastPage > 1) || (!res.meta && res.items.length === 200) || !openingDateBeforeFinancialYear(startDate) || !openingDateBeforeFinancialYear(endDate) || endDate <= startDate) {
+        if (
+          activeYears.length !== 1 ||
+          (res.meta && res.meta.lastPage > 1) ||
+          (!res.meta && res.items.length === 200) ||
+          !openingDateBeforeFinancialYear(startDate) ||
+          !openingDateBeforeFinancialYear(endDate) ||
+          endDate <= startDate
+        ) {
           setYears([]);
           onYearsLoaded?.([]);
           setStatus("invalid");
@@ -85,7 +95,7 @@ export function FinancialYearField({
   return (
     <div>
       <SelectField
-        label={label}
+        label={label ?? t("label")}
         hideLabel={hideLabel}
         value={value}
         onChange={(next) =>
@@ -93,14 +103,12 @@ export function FinancialYearField({
         }
         options={years.map((y) => ({
           value: String(y.yearId),
-          label: y.isActive ? `${y.yearName} (Active)` : y.yearName,
+          label: y.isActive ? t("activeOption", { year: y.yearName }) : y.yearName,
         }))}
         placeholder={
-          status === "loading"
-            ? "Loading financial years..."
-            : (placeholder ?? "Select financial year")
+          status === "loading" ? t("loading") : (placeholder ?? t("placeholder"))
         }
-        emptyMessage="No financial years available"
+        emptyMessage={t("empty")}
         disabled={disabled || status !== "ready"}
         hint={hint ?? defaultHint}
         searchable
@@ -108,7 +116,7 @@ export function FinancialYearField({
       />
       {status === "error" && (
         <p role="alert" className="mt-1 text-xs text-rose-600">
-          Could not load financial years.{" "}
+          {t("loadError")}{" "}
           <button
             type="button"
             className="underline"
@@ -117,13 +125,13 @@ export function FinancialYearField({
               setReload((r) => r + 1);
             }}
           >
-            Try again
+            {tAct("tryAgain")}
           </button>
         </p>
       )}
       {status === "invalid" && (
         <p role="alert" className="mt-1 text-xs text-rose-600">
-          Exactly one active financial year with valid dates is required.
+          {t("invalid")}
         </p>
       )}
     </div>

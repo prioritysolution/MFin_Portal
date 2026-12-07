@@ -105,6 +105,9 @@ export type SavingsTransactionResult = {
 
 export type SavingsCustomerAccount = {
   accountId: number;
+  groupId: number | null;
+  groupName: string;
+  groupCode: string;
   fullAccountNo: string;
   applNo: string;
   holderName: string;
@@ -112,6 +115,7 @@ export type SavingsCustomerAccount = {
   depositTypeDesc: string;
   schemeCode: string;
   schemeName: string;
+  productDesc: string;
   branchId: number | null;
   branchName: string;
   statusCd: number;
@@ -129,6 +133,8 @@ export type SavingsCustomer = {
   mobileNo: string | null;
   memberId: number | null;
   groupId: number | null;
+  groupName: string;
+  groupCode: string;
   accounts: SavingsCustomerAccount[];
 };
 

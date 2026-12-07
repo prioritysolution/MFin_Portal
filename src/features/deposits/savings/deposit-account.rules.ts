@@ -1,6 +1,7 @@
 import type { BadgeTone } from "@/components/ui/Badge";
 import { STATUS_PENDING as TRANSACTION_STATUS_PENDING } from "@/features/deposits/savings-transaction/savings-transaction.constants";
 import { recordCode, recordPath } from "@/lib/navigation/record-code";
+import { SAVINGS_DEPOSITS_PATH } from "@/lib/navigation/savings-deposits-path";
 import {
   CUST_TYPE_GROUP,
   CUST_TYPE_INDIVIDUAL,
@@ -145,7 +146,7 @@ export function depositAccountHref(account: AccountRef, page: "view" | "edit" = 
 }
 
 export function savingsTransactionHref(account: AccountRef): string {
-  return `/deposits/savings-transaction?${new URLSearchParams({ account: depositAccountCode(account) })}`;
+  return `${SAVINGS_DEPOSITS_PATH}?${new URLSearchParams({ account: depositAccountCode(account) })}`;
 }
 
 /** Detail page URL carrying the save notice and the opening deposit outcome. */

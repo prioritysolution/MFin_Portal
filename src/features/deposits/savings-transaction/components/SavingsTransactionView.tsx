@@ -3,11 +3,12 @@
 import dynamic from "next/dynamic";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Printer, Search, Send, X } from "lucide-react";
+import { Printer, Search, Send, UserRound, Users, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { PageHeader } from "@/components/shared/PageHeader";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
+import { CollapsibleCard } from "@/components/shared/CollapsibleCard";
+import { SectionTabs } from "@/components/shared/SectionTabs";
 import { PageToast, useToastNotice, useToastText } from "@/components/ui/PageToast";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Alert } from "@/components/ui/Alert";
@@ -20,7 +21,6 @@ import { parseYmd, todayYmd } from "@/features/deposits/savings/deposit-account.
 import { fetchDepositAccounts } from "@/features/deposits/savings/services/deposit-account-client";
 import type { DepositAccount } from "@/features/deposits/savings/types/deposit-account.types";
 import {
-  DEPOSIT_BLOCKED,
   OPT_TRANS_TYPE,
   STATUS_PENDING,
   STATUS_POSTED,
@@ -28,11 +28,12 @@ import {
   TRANS_DEPOSIT,
   TRANS_MODES,
   TRANS_WITHDRAWAL,
-  WITHDRAWAL_BLOCKED,
   type TransMode,
 } from "../savings-transaction.constants";
 import { useSavingsTransactionLabels } from "./useSavingsTransactionLabels";
 import { useSavingsTransactionPrint } from "./useSavingsTransactionPrint";
+import { SavingsGroupCollectionPanel } from "./SavingsGroupCollectionPanel";
+import type { GroupCollectionType } from "../types/savings-group-collection.types";
 import {
   addSavingsTransaction,
   fetchSavingsAccountBalance,
@@ -53,7 +54,6 @@ const SavingsTransactionPrintReport = dynamic(() => import("./SavingsTransaction
 
 type Filters = {
   search: string;
-  transTypeCd: string;
   transMode: string;
   statusCd: string;
   depositTypeCd: string;
@@ -63,7 +63,6 @@ type Filters = {
 
 const emptyFilters: Filters = {
   search: "",
-  transTypeCd: "",
   transMode: "",
   statusCd: "",
   depositTypeCd: "",
@@ -143,12 +142,14 @@ async function findExactAccountMatches(
 }
 
 type SavingsTransactionViewProps = {
+  transactionType: GroupCollectionType;
   /** Preselects this account in the form and scopes the list to it. */
   initialAccountId?: number | null;
   reportContext: SavingsTransactionReportContext;
 };
 
 export function SavingsTransactionView({
+  transactionType,
   initialAccountId = null,
   reportContext,
 }: SavingsTransactionViewProps) {
@@ -157,6 +158,10 @@ export function SavingsTransactionView({
   const labels = useSavingsTransactionLabels();
   const { money } = labels;
   const today = todayYmd();
+  const [tab, setTab] = useState<"individual" | "group">("individual");
+  const [groupOpened, setGroupOpened] = useState(false);
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const withdrawal = transactionType === TRANS_WITHDRAWAL;
   const [scopeAccount, setScopeAccount] = useState<DepositAccount | null>(null);
   const [scopeAccountId, setScopeAccountId] = useState<number | null>(initialAccountId);
 
@@ -194,12 +199,13 @@ export function SavingsTransactionView({
   useEffect(() => () => directLookupAbortRef.current?.abort(), []);
   const [postingVouchers, setPostingVouchers] = useState(false);
   const [accountId, setAccountId] = useState("");
-  const [transTypeCd, setTransTypeCd] = useState(String(TRANS_DEPOSIT));
+  const transTypeCd = String(transactionType);
   const [amount, setAmount] = useState("");
   const [mode, setMode] = useState<TransMode>("CA");
   const [transDate, setTransDate] = useState(today);
   const [effectDate, setEffectDate] = useState(today);
   const [foId, setFoId] = useState("");
+  const officerEdited = useRef(false);
   const [officers, setOfficers] = useState<{ value: string; label: string }[]>([]);
   const [narration, setNarration] = useState("");
   const [remarks, setRemarks] = useState("");
@@ -210,52 +216,54 @@ export function SavingsTransactionView({
   const currentBalance = balance?.currentBalance ?? selected?.currentBalance ?? null;
   const startDate = balance?.startDate ?? null;
   const parsedStartDate = startDate ? parseYmd(startDate) : null;
-  const withdrawalBlocked = balance
-    ? !balance.canWithdraw
-    : selected != null && WITHDRAWAL_BLOCKED.has(selected.statusCd);
-  const depositBlocked = balance
-    ? !balance.canDeposit
-    : selected != null && DEPOSIT_BLOCKED.has(selected.statusCd);
+  const withdrawalBlocked = !balance || !balance.canWithdraw;
+  const depositBlocked = !balance || !balance.canDeposit;
+  const transactionBlocked = withdrawal ? withdrawalBlocked : depositBlocked;
 
   const listQuery = useMemo(
     () => ({
-      accountId: scopeAccountId ?? undefined,
+      accountId: tab === "individual" ? scopeAccountId ?? undefined : undefined,
       search: applied.search.trim() || undefined,
-      transTypeCd: applied.transTypeCd ? Number(applied.transTypeCd) : undefined,
+      transTypeCd: transactionType,
       transMode: applied.transMode || undefined,
       statusCd: applied.statusCd ? Number(applied.statusCd) : undefined,
       depositTypeCd: applied.depositTypeCd ? Number(applied.depositTypeCd) : undefined,
       fromDate: applied.fromDate || undefined,
       toDate: applied.toDate || undefined,
     }),
-    [applied, scopeAccountId],
+    [applied, scopeAccountId, tab, transactionType],
   );
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
-    try {
-      const result = await fetchSavingsTransactions({ ...listQuery, page, perPage: pageSize });
-      setRows(result.items ?? []);
-      setTotal(result.meta?.total ?? result.items?.length ?? 0);
-    } catch (error) {
-      setLoadError(
-        isSavingsTransactionClientError(error) ? error.message : t("table.empty"),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [listQuery, page, pageSize, t]);
+    fetchSavingsTransactions({ ...listQuery, page, perPage: pageSize }, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setRows(result.items);
+        setTotal(result.meta?.total ?? result.items.length);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadError(isSavingsTransactionClientError(error) ? error.message : t("table.empty"));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [listQuery, page, pageSize, historyRevision, t]);
+
+  function refreshHistory() {
+    setPage(1);
+    setHistoryRevision((value) => value + 1);
+  }
 
   function startPrint() {
     if (print.busy) return;
     setNotice(null);
     void print.start(listQuery);
   }
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   useEffect(() => {
     if (filtersEqual(filters, applied)) return;
@@ -269,12 +277,16 @@ export function SavingsTransactionView({
   useEffect(() => {
     if (initialAccountId == null) return;
     let cancelled = false;
+    const controller = new AbortController();
     fetchDepositAccounts({ accountId: initialAccountId, allTypes: true, perPage: 1 })
       .then((result) => {
         const account = result.items[0];
         if (cancelled || !account) return;
         const mapped: SavingsCustomerAccount = {
           accountId: account.accountId,
+          groupId: null,
+          groupName: "",
+          groupCode: "",
           fullAccountNo: account.fullAccountNo ?? "",
           applNo: account.applNo,
           holderName: account.holderName || account.primaryName,
@@ -282,6 +294,7 @@ export function SavingsTransactionView({
           depositTypeDesc: account.depositTypeDesc,
           schemeCode: account.schemeCode,
           schemeName: account.schemeName,
+          productDesc: account.prodTypeDesc,
           branchId: account.branchId,
           branchName: account.branchName,
           statusCd: account.statusCd,
@@ -295,6 +308,19 @@ export function SavingsTransactionView({
           setAccountId(String(account.accountId));
           setAccountQuery(formatAccountLabel(mapped));
           setAccountLookup("idle");
+          const reference = account.fullAccountNo || account.applNo;
+          if (reference) {
+            void findExactAccountMatches(reference, controller.signal)
+              .then((matches) => {
+                const match = matches.find((item) => item.accountId === account.accountId);
+                if (!cancelled && match) {
+                  setAccounts((current) => current.map((item) =>
+                    item.accountId === match.accountId ? { ...item, groupId: match.groupId, groupName: match.groupName, groupCode: match.groupCode } : item,
+                  ));
+                }
+              })
+              .catch(() => {});
+          }
         }
       })
       .catch(() => {
@@ -302,6 +328,7 @@ export function SavingsTransactionView({
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [initialAccountId]);
 
@@ -353,8 +380,13 @@ export function SavingsTransactionView({
       return;
     }
     let cancelled = false;
-    fetchStaffList({ branchId: selected.branchId, perPage: 200, status: 1 })
-      .then((result) => {
+    officerEdited.current = false;
+    setFoId("");
+    Promise.all([
+      fetchStaffList({ branchId: selected.branchId, perPage: 200, status: 1 }),
+      fetchDepositAccounts({ accountId: selected.accountId, allTypes: true, perPage: 1 }).catch(() => null),
+    ])
+      .then(([result, accountsResult]) => {
         if (cancelled) return;
         setOfficers(
           result.items.map((staff) => ({
@@ -364,6 +396,11 @@ export function SavingsTransactionView({
               : staff.fullName,
           })),
         );
+        const account = accountsResult?.items.find((item) => item.accountId === selected.accountId);
+        if (!officerEdited.current && account?.foId != null &&
+            result.items.some((staff) => staff.staffId === account.foId)) {
+          setFoId(String(account.foId));
+        }
       })
       .catch(() => {
         if (!cancelled) setOfficers([]);
@@ -399,22 +436,12 @@ export function SavingsTransactionView({
     };
   }, [accountId, balanceRetry, t]);
 
-  useEffect(() => {
-    if (transTypeCd === String(TRANS_WITHDRAWAL) && withdrawalBlocked) {
-      setTransTypeCd(depositBlocked ? "" : String(TRANS_DEPOSIT));
-    }
-    if (transTypeCd === String(TRANS_DEPOSIT) && depositBlocked) {
-      setTransTypeCd(withdrawalBlocked ? "" : String(TRANS_WITHDRAWAL));
-    }
-  }, [depositBlocked, transTypeCd, withdrawalBlocked]);
-
   const pickAccount = useCallback((account: SavingsCustomerAccount) => {
     directLookupAbortRef.current?.abort();
     setAccounts([account]);
     setAccountId(String(account.accountId));
     setAccountQuery(formatAccountLabel(account));
     setAccountLookup("idle");
-    setTransTypeCd(String(TRANS_DEPOSIT));
     setFoId("");
     setBalance(null);
     setFormError(null);
@@ -528,7 +555,6 @@ export function SavingsTransactionView({
       return t("form.depositBlocked");
     }
     if (moneyAmount(amount) == null) return t("form.amountInvalid");
-    if (!transTypeCd) return t("form.depositBlocked");
     if (transDate && transDate > today) return t("form.futureDate");
     if (effectDate && effectDate > today) return t("form.futureDate");
     const effectiveTrans = transDate || today;
@@ -561,6 +587,7 @@ export function SavingsTransactionView({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (saving) return;
     const error = validateForm();
     setFormError(error);
     if (error || !selected) return;
@@ -571,7 +598,7 @@ export function SavingsTransactionView({
     try {
       const result = await addSavingsTransaction({
         accountId: selected.accountId,
-        transTypeCd: Number(transTypeCd),
+        transTypeCd: transactionType,
         transAmount: parsed,
         transMode: mode,
         transDate: transDate || null,
@@ -590,10 +617,9 @@ export function SavingsTransactionView({
       setRemarks("");
       setTransDate(today);
       setEffectDate(today);
-      setPage(1);
-      const next = await fetchSavingsAccountBalance(selected.accountId).catch(() => null);
-      if (next) setBalance(next);
-      await load();
+      setBalance(null);
+      setBalanceRetry((value) => value + 1);
+      refreshHistory();
     } catch (caught) {
       setNotice({
         tone: "error",
@@ -668,6 +694,11 @@ export function SavingsTransactionView({
         ),
       },
       {
+        id: "voucher",
+        header: t("table.voucher"),
+        cell: (row) => row.voucherNo || "—",
+      },
+      {
         id: "date",
         header: t("table.date"),
         cell: labels.date,
@@ -687,18 +718,30 @@ export function SavingsTransactionView({
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title={t("title")} description={t("description")} />
+      <SectionTabs<"individual" | "group">
+        label={t("tabs.label")}
+        activeId={tab}
+        tabs={[
+          { id: "individual", title: t("tabs.individual"), icon: UserRound },
+          { id: "group", title: t("tabs.group"), icon: Users },
+        ]}
+        onChange={(value) => {
+          setTab(value);
+          setPage(1);
+          if (value === "group") setGroupOpened(true);
+        }}
+      />
       <PageToast message={notice?.text ?? null} tone={notice?.tone} />
       <PageToast message={formError} tone="error" />
-      {scopeAccountId != null && scopeAccount?.depositTypeCd === TERM_DEPOSIT_TYPE ? (
+      {tab === "individual" && scopeAccountId != null && scopeAccount?.depositTypeCd === TERM_DEPOSIT_TYPE ? (
         <Alert tone="info">{t("form.termHistoryOnly")}</Alert>
       ) : null}
 
+      <div role="tabpanel" aria-label={t("tabs.individual")} hidden={tab !== "individual"}>
+      <CollapsibleCard title={t("form.title")}>
       <form autoComplete="off"
-        className="rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]"
         onSubmit={(event) => void submit(event)}
       >
-        <h2 className="mb-4 text-base font-semibold text-slate-900">{t("form.title")}</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 [&>*]:min-w-0">
           <div className="sm:col-span-2">
             <div className="grid w-full max-w-2xl grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
@@ -767,6 +810,18 @@ export function SavingsTransactionView({
                 {selected.holderName || "—"}
               </p>
               <p>
+                <span className="block text-muted">{t("picker.columns.group")}</span>
+                {selected.groupName || "—"}
+              </p>
+              <p>
+                <span className="block text-muted">{t("form.groupId")}</span>
+                {selected.groupId ?? "—"}
+              </p>
+              <p>
+                <span className="block text-muted">{t("form.groupCode")}</span>
+                {selected.groupCode || "—"}
+              </p>
+              <p>
                 <span className="block text-muted">{t("form.scheme")}</span>
                 {[selected.schemeCode, selected.schemeName].filter(Boolean).join(" · ") || "—"}
               </p>
@@ -825,17 +880,10 @@ export function SavingsTransactionView({
             </div>
           ) : null}
           {selected && balanceError ? <div className="sm:col-span-2"><Alert tone="error">{t("form.balanceRequired")}</Alert><Button type="button" size="sm" variant="secondary" onClick={() => setBalanceRetry((value) => value + 1)}>{t("form.retryBalance")}</Button></div> : null}
-          <SelectField
+          <TextField
             label={t("form.type")}
-            value={transTypeCd}
-            required
-            options={typeOptions.map((option) => ({
-              ...option,
-              disabled:
-                (option.value === String(TRANS_WITHDRAWAL) && withdrawalBlocked) ||
-                (option.value === String(TRANS_DEPOSIT) && depositBlocked),
-            }))}
-            onChange={setTransTypeCd}
+            value={typeOptions.find((option) => option.value === transTypeCd)?.label ?? t(`types.${transactionType}`)}
+            readOnly
           />
           <TextField
             key={transTypeCd}
@@ -879,14 +927,20 @@ export function SavingsTransactionView({
             value={foId}
             placeholder={t("form.officerPlaceholder")}
             options={officers}
-            onChange={setFoId}
+            onChange={(value) => {
+              officerEdited.current = true;
+              setFoId(value);
+            }}
           />
           <DateField
             label={t("form.transDate")}
             value={transDate}
             max={today}
             min={startDate ?? undefined}
-            onChange={setTransDate}
+            onChange={(value) => {
+              setEffectDate((current) => current === transDate ? value : current);
+              setTransDate(value);
+            }}
           />
           <DateField
             label={t("form.effectDate")}
@@ -906,12 +960,26 @@ export function SavingsTransactionView({
             onChange={(value) => setRemarks(value.slice(0, 250))}
           />
         </div>
+        {balance && transactionBlocked ? (
+          <Alert tone="warning" className="mt-4">{t(withdrawal ? "form.withdrawalBlocked" : "form.depositBlocked")}</Alert>
+        ) : null}
         <div className="mt-4 flex justify-end">
-          <Button type="submit" icon={Send} loading={saving} disabled={saving || !transTypeCd || !selected || !balance || balance.accountId !== selected.accountId || selected.depositTypeCd !== SAVINGS_DEPOSIT_TYPE}>
-            {saving ? t("form.saving") : t("form.submit")}
+          <Button type="submit" icon={Send} loading={saving} disabled={saving || transactionBlocked || !selected || !balance || balance.accountId !== selected.accountId || selected.depositTypeCd !== SAVINGS_DEPOSIT_TYPE}>
+            {saving ? t("form.saving") : t(withdrawal ? "pages.postWithdrawal" : "pages.postDeposit")}
           </Button>
         </div>
       </form>
+      </CollapsibleCard>
+      </div>
+      {groupOpened ? (
+        <div role="tabpanel" aria-label={t("tabs.group")} hidden={tab !== "group"}>
+          <SavingsGroupCollectionPanel transactionType={transactionType} onSaved={() => {
+            setBalance(null);
+            setBalanceRetry((value) => value + 1);
+            refreshHistory();
+          }} />
+        </div>
+      ) : null}
 
       {(pickerOpen || pickerOpened) && <AccountPickerModal
         open={pickerOpen}
@@ -921,7 +989,7 @@ export function SavingsTransactionView({
         onSelect={pickAccount}
       />}
 
-      {scopeAccountId != null ? (
+      {tab === "individual" && scopeAccountId != null ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2 text-sm">
           <span className="min-w-0 text-slate-700">
             {t("accountScope", {
@@ -958,16 +1026,6 @@ export function SavingsTransactionView({
           maxLength={150}
           onChange={(value) => setFilters((current) => ({ ...current, search: value }))}
           placeholder={t("filters.searchPlaceholder")}
-        />
-        <SelectField
-          label={t("filters.type")}
-          value={filters.transTypeCd}
-          searchable={false}
-          onChange={(value) =>
-            setFilters((current) => ({ ...current, transTypeCd: value }))
-          }
-          options={[{ value: "", label: t("filters.all") }, ...typeOptions]}
-          placeholder={t("filters.all")}
         />
         <SelectField
           label={t("filters.mode")}
@@ -1019,7 +1077,7 @@ export function SavingsTransactionView({
         loading={loading}
         error={loadError != null}
         errorMessage={loadError ?? undefined}
-        onRetry={() => void load()}
+        onRetry={refreshHistory}
         emptyTitle={t("table.empty")}
         minWidth="1040px"
         actions={

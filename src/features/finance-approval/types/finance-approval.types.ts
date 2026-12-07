@@ -8,8 +8,16 @@ export const FINANCE_APPROVAL_ITEM_TYPES = [
 export type FinanceApprovalItemType =
   (typeof FINANCE_APPROVAL_ITEM_TYPES)[number];
 
+export const VOUCHER_APPROVAL_PAGES = ["voucher", "banking", "investment", "borrowings"] as const;
+export type VoucherApprovalPage = (typeof VOUCHER_APPROVAL_PAGES)[number];
+export type FinanceApprovalPage = "membership" | "deposit" | VoucherApprovalPage;
+
+export function isVoucherApprovalPage(value: string): value is VoucherApprovalPage {
+  return VOUCHER_APPROVAL_PAGES.some((page) => page === value);
+}
+
 export type FinanceApprovalItem = {
-  itemType: FinanceApprovalItemType;
+  itemType: string;
   recordId: number;
   referenceNo: string;
   title: string;
@@ -56,4 +64,16 @@ export type FinanceApprovalActionInput = {
 export type FinanceApprovalActionResult = {
   message: string;
   data: unknown;
+};
+
+export type VoucherApprovalDetails = {
+  date: string;
+  reference: string;
+  status: string;
+  maker: string;
+  checker: string;
+  particulars: string;
+  totalDebit: number | null;
+  totalCredit: number | null;
+  lines: { ledger: string; subledger: string; debit: number | null; credit: number | null }[];
 };

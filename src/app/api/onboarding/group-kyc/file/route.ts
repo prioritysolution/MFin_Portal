@@ -1,9 +1,10 @@
 import { resolveBranchFilter as scopedBranch } from "@/lib/auth/bff-scope";
 import { randomUUID } from "crypto";
-import { mkdir, readFile, writeFile } from "fs/promises";
+import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import { NextResponse } from "next/server";
 import { listGroups } from "@/features/onboarding/group-management/services/group.service";
+import { GROUP_KYC_FILE_PATH, groupKycStoragePath, readGroupKycFile } from "@/features/onboarding/group-kyc/services/group-kyc-file.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { ApiError } from "@/lib/api/errors";
 import { requireSessionUser } from "@/lib/auth/bff-scope";
@@ -14,16 +15,6 @@ const TYPES: Record<string, string> = {
   "image/png": "png",
   "application/pdf": "pdf",
 };
-const SAFE_PATH = /^group-kyc\/\d+\/[0-9a-f-]{36}\.(jpg|png|pdf)$/;
-
-function storagePath(relative: string): string {
-  const root = path.join(process.cwd(), "storage");
-  const full = path.resolve(root, relative);
-  if (!full.startsWith(path.resolve(root) + path.sep)) {
-    throw new ApiError({ message: "Invalid file", status: 422, code: "VALIDATION" });
-  }
-  return full;
-}
 
 async function assertGroup(groupId: number, branchId: number | undefined) {
   if (branchId == null) return;
@@ -51,7 +42,7 @@ export async function POST(request: Request) {
       throw new ApiError({ message: "Image must be 2 MB or smaller", status: 422, code: "VALIDATION" });
     }
     const relative = `group-kyc/${groupId}/${randomUUID()}.${extension}`;
-    const full = storagePath(relative);
+    const full = groupKycStoragePath(relative);
     await mkdir(path.dirname(full), { recursive: true });
     await writeFile(full, Buffer.from(await file.arrayBuffer()));
     return NextResponse.json({ success: true, message: "Image uploaded", data: { path: relative } });
@@ -64,20 +55,11 @@ export async function GET(request: Request) {
   try {
     const user = await requireSessionUser();
     const relative = new URL(request.url).searchParams.get("path") ?? "";
-    if (!SAFE_PATH.test(relative)) {
+    if (!GROUP_KYC_FILE_PATH.test(relative)) {
       throw new ApiError({ message: "Invalid file", status: 404, code: "NOT_FOUND" });
     }
     await assertGroup(Number(relative.split("/")[1]), scopedBranch(user, undefined));
-    const bytes = await readFile(storagePath(relative));
-    const extension = relative.split(".").pop();
-    const type = extension === "png" ? "image/png" : extension === "pdf" ? "application/pdf" : "image/jpeg";
-    return new NextResponse(new Uint8Array(bytes), {
-      headers: {
-        "Content-Type": type,
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    return await readGroupKycFile(relative);
   } catch (error) {
     return toBffErrorResponse(error);
   }

@@ -81,7 +81,7 @@ const ROUTE_ICON_RULES: Array<{ pattern: RegExp; icon: string }> = [
   { pattern: /^\/onboarding\/group-member-mapping(?:\/|$)/, icon: "Network" },
   { pattern: /^\/onboarding\/membership-closure(?:\/|$)/, icon: "FileCheck2" },
   { pattern: /^\/onboarding\/member-360(?:-enquiry)?(?:\/|$)/, icon: "UserCircle2" },
-  { pattern: /^\/deposits\/savings-transaction(?:\/|$)/, icon: "Receipt" },
+  { pattern: /^\/deposits\/savings-deposits(?:\/|$)/, icon: "Receipt" },
   { pattern: /^\/deposits\/savings-withdrawal(?:\/|$)/, icon: "Wallet" },
   { pattern: /^\/deposits\/interest(?:\/|$)/, icon: "Banknote" },
   { pattern: /^\/deposits\/fd-settlement(?:\/|$)/, icon: "Receipt" },
