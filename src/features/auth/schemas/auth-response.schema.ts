@@ -178,16 +178,24 @@ export function parseMeDataResponse(
 }
 
 const businessDayStatusSchema = z.enum(["not_started", "open", "closed"]);
+const nullableIntSchema = z.union([
+  z.number().int(),
+  z.string().trim().regex(/^\d+$/).transform(Number),
+]).nullable().optional();
+const nullableTimestampOrRecordSchema = z.union([
+  z.string(),
+  z.record(z.string(), z.unknown()),
+]).nullable().optional();
 
 const businessDayDataSchema = z.object({
-  branch_id: z.number().int().nullable().optional(),
+  branch_id: nullableIntSchema,
   business_date: z.string().trim().min(1),
   current_time: z.string().trim().nullable().optional(),
   current_at: z.string().trim().nullable().optional(),
   timezone: z.string().trim().min(1).optional(),
   day_status: businessDayStatusSchema.nullable().optional(),
-  sod: z.record(z.string(), z.unknown()).nullable().optional(),
-  eod: z.record(z.string(), z.unknown()).nullable().optional(),
+  sod: nullableTimestampOrRecordSchema,
+  eod: nullableTimestampOrRecordSchema,
 });
 
 export type ParsedBusinessDayDto = {
@@ -198,8 +206,8 @@ export type ParsedBusinessDayDto = {
   currentAt: string | null;
   timezone: string;
   dayStatus: BusinessDayStatus | null;
-  sod: Record<string, unknown> | null;
-  eod: Record<string, unknown> | null;
+  sod: string | Record<string, unknown> | null;
+  eod: string | Record<string, unknown> | null;
 };
 
 export function parseBusinessDayResponse(

@@ -135,6 +135,6 @@ export type BusinessDay = {
   currentAt: string | null;
   timezone: string;
   dayStatus: BusinessDayStatus | null;
-  sod: Record<string, unknown> | null;
-  eod: Record<string, unknown> | null;
+  sod: string | Record<string, unknown> | null;
+  eod: string | Record<string, unknown> | null;
 };
