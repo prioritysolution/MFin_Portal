@@ -4846,6 +4846,17 @@
         "group": "Group-wise Members"
       },
       "bulk": {
+        "batchListFailed": "Could not load group batches.",
+        "selectGroup": "Select a group",
+        "searchMembers": "Search members or accounts",
+        "noMatchingMembers": "No matching members",
+        "batch": "Batch",
+        "selectBatch": "Select a batch",
+        "searchBatch": "Search by batch ID or transaction number",
+        "noBatches": "No batches match the current filters.",
+        "incorrectGroup": "This batch belongs to a different group.",
+        "chooseGroupHistory": "Select a group to enter collections or view its savings history.",
+        "groupHistoryHint": "Member savings transactions linked to this group’s collection batches.",
         "findGroup": "Search groups",
         "group": "Group",
         "postDeposit": "Post group deposits",
@@ -4882,6 +4893,8 @@
       "accountScope": "Showing transactions for account {account}.",
       "clearScope": "Show all",
       "filters": {
+        "dateRange": "Date range",
+        "allDates": "All dates",
         "search": "Search",
         "searchPlaceholder": "Transaction no, account, member name or code",
         "type": "Type",

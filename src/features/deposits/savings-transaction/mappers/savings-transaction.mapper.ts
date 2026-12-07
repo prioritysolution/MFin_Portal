@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { apiDateToIso, isoDateToApi } from "@/lib/date-format";
 import type {
   savingsAccountBalanceSchema,
   savingsCustomerDtoSchema,
@@ -21,6 +22,8 @@ function text(value: string | null | undefined): string {
 export function mapSavingsTransactionDto(dto: Dto): SavingsTransaction {
   return {
     transId: dto.trans_id,
+    batchId: dto.batch_id ?? null,
+    collectionGroupId: dto.collection_group_id ?? null,
     transNo: text(dto.trans_no),
     accountId: dto.account_id,
     applNo: text(dto.appl_no),
@@ -68,8 +71,8 @@ export function mapSavingsTransactionAddToDto(
     trans_amount: input.transAmount,
   };
   if (input.transMode) payload.trans_mode = input.transMode;
-  if (input.transDate) payload.trans_date = input.transDate;
-  if (input.effectDate) payload.effect_date = input.effectDate;
+  if (input.transDate) payload.trans_date = isoDateToApi(input.transDate) ?? input.transDate;
+  if (input.effectDate) payload.effect_date = isoDateToApi(input.effectDate) ?? input.effectDate;
   if (input.foId != null) payload.fo_id = input.foId;
   if (input.ledgerNarration?.trim()) {
     payload.ledger_narration = input.ledgerNarration.trim();
@@ -129,8 +132,8 @@ export function mapSavingsAccountBalanceDto(dto: BalanceDto): SavingsAccountBala
     pendingWithdrawals: dto.pending_withdrawals ?? null,
     depositRemaining: dto.deposit_remaining ?? null,
     instAmount: dto.inst_amount ?? null,
-    maturityDate: text(dto.maturity_date) || null,
-    startDate: text(dto.start_date) || null,
+    maturityDate: apiDateToIso(text(dto.maturity_date)) || null,
+    startDate: apiDateToIso(text(dto.start_date)) || null,
     minBalance: dto.min_balance ?? null,
     vouchersMissing: dto.vouchers_missing ?? 0,
     isClosed: dto.is_closed === true,

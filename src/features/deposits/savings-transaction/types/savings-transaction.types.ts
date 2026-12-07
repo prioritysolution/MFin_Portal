@@ -1,5 +1,7 @@
 export type SavingsTransaction = {
   transId: number;
+  batchId: number | null;
+  collectionGroupId: number | null;
   transNo: string;
   accountId: number;
   applNo: string;
@@ -44,6 +46,7 @@ export type SavingsTransactionListQuery = {
   accountId?: number;
   memberId?: number;
   groupId?: number;
+  collectionGroupId?: number;
   branchId?: number;
   foId?: number;
   depositTypeCd?: number;

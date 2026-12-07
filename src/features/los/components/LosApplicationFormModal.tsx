@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { AlertCircle, Info, Plus, Save, Send, Trash2, UserPlus, Users, User } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
@@ -16,6 +16,7 @@ import {
   updateLoanApplication,
 } from "../services/los-client";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
+import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import { fetchLoanSchemeSetups } from "@/features/master/loan-schemes/services/loan-schemes-client";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import { fetchGroups } from "@/features/onboarding/group-management/services/group-client";
@@ -55,10 +56,19 @@ export function LosApplicationFormModal({
   const isEdit = Boolean(editingApp);
   const tPay = useTranslations("los.applications.disbursement");
   const format = useFormatter();
+  const { businessDate } = useBusinessDay();
   const [custTypeCd, setCustTypeCd] = useState<2 | 1>(editingApp?.cust_type_cd === 1 ? 1 : 2);
 
   // Common fields
-  const [applicationDate, setApplicationDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [applicationDate, setApplicationDate] = useState(businessDate);
+  const prevBusinessDateRef = useRef(businessDate);
+
+  useEffect(() => {
+    const prev = prevBusinessDateRef.current;
+    if (prev === businessDate) return;
+    prevBusinessDateRef.current = businessDate;
+    setApplicationDate((current) => (current === prev ? businessDate : current));
+  }, [businessDate]);
   const [branchId, setBranchId] = useState("");
   const [schemeId, setSchemeId] = useState("");
   const [foId, setFoId] = useState("");
@@ -173,7 +183,7 @@ export function LosApplicationFormModal({
       setSbAccountId(editingApp.sb_account_id ? String(editingApp.sb_account_id) : "");
       setAdjustmentRef(editingApp.adjustment_ref || "");
       setCustTypeCd(editingApp.cust_type_cd === 1 ? 1 : 2);
-      setApplicationDate(editingApp.application_date || new Date().toISOString().slice(0, 10));
+      setApplicationDate(editingApp.application_date || businessDate);
       setBranchId(String(editingApp.branch_id || ""));
       setSchemeId(String(editingApp.scheme_id || ""));
       setFoId(editingApp.fo_id ? String(editingApp.fo_id) : "");
@@ -186,6 +196,7 @@ export function LosApplicationFormModal({
       setIfscCode(editingApp.ifsc_code || "");
     } else {
       setCustTypeCd(2);
+      setApplicationDate(businessDate);
       setApplAmount("");
       setSelectedBorrower(null);
       setGroupMembers([]);
@@ -198,7 +209,7 @@ export function LosApplicationFormModal({
       setSbAccountId("");
       setAdjustmentRef("");
     }
-  }, [open, editingApp]);
+  }, [open, editingApp, businessDate]);
 
   const sbMemberId =
     custTypeCd === 2 ? (selectedBorrower?.member_id ?? (isEdit ? editingApp?.cust_id_primary : undefined)) : undefined;

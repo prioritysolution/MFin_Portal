@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { AlertTriangle, Save } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
@@ -16,7 +16,7 @@ import { fetchApplOptions } from "@/features/master/appl-options";
 import type { ApplOption } from "@/features/master/appl-options";
 import { depositSchemeSlabSaveInputSchema } from "../schemas/deposit-interest.schema";
 import { fetchDepositSchemeSlabs } from "../services/deposit-interest-client";
-import { todayYmd } from "@/features/deposits/savings/deposit-account.rules";
+import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import type {
   DepositSchemeSlab,
   DepositSchemeSlabSaveInput,
@@ -60,7 +60,7 @@ function checkDateOverlap(
   return aStartsBeforeBEnds && bStartsBeforeAEnds;
 }
 
-function createInitialFormState(slab: DepositSchemeSlab | null): FormState {
+function createInitialFormState(slab: DepositSchemeSlab | null, defaultDate: string): FormState {
   if (slab) return {
     schemeId: String(slab.schemeId), minDuration: String(slab.minDuration),
     maxDuration: String(slab.maxDuration), termCd: String(slab.termCd),
@@ -74,7 +74,7 @@ function createInitialFormState(slab: DepositSchemeSlab | null): FormState {
     termCd: "1", // Days by default
     roi: "",
     lockPeriod: "",
-    effectFrm: todayYmd(),
+    effectFrm: defaultDate,
     effectUpto: "",
     isActive: true,
   };
@@ -144,8 +144,21 @@ function DepositInterestFormBody({
 }) {
   const t = useTranslations("master.depositInterest");
   const tUi = useTranslations("ui");
+  const { businessDate } = useBusinessDay();
 
-  const [form, setForm] = useState<FormState>(() => createInitialFormState(slab));
+  const [form, setForm] = useState<FormState>(() => createInitialFormState(slab, businessDate));
+  const prevBusinessDateRef = useRef(businessDate);
+
+  useEffect(() => {
+    const prev = prevBusinessDateRef.current;
+    if (prev === businessDate) return;
+    prevBusinessDateRef.current = businessDate;
+    if (!slab) {
+      setForm((current) =>
+        current.effectFrm === prev ? { ...current, effectFrm: businessDate } : current,
+      );
+    }
+  }, [businessDate, slab]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [internalError, setInternalError] = useState<string | null>(null);
 

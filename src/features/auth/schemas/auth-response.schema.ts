@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { AuthUserDto, LoginDataDto } from "@/features/auth/types/auth";
+import { apiDateToIso } from "@/lib/date-format";
+import type { AuthUserDto, BusinessDayStatus, LoginDataDto } from "@/features/auth/types/auth";
 
 function pickField(raw: Record<string, unknown>, camel: string, snake: string): unknown {
   if (camel in raw) return raw[camel];
@@ -173,5 +174,60 @@ export function parseMeDataResponse(
     userRaw: row.user as AuthUserDto & Record<string, unknown>,
     passwordExpired: parsed.data.passwordExpired,
     orgSchema: parsed.data.orgSchema,
+  };
+}
+
+const businessDayStatusSchema = z.enum(["not_started", "open", "closed"]);
+
+const businessDayDataSchema = z.object({
+  branch_id: z.number().int().nullable().optional(),
+  business_date: z.string().trim().min(1),
+  current_time: z.string().trim().nullable().optional(),
+  current_at: z.string().trim().nullable().optional(),
+  timezone: z.string().trim().min(1).optional(),
+  day_status: businessDayStatusSchema.nullable().optional(),
+  sod: z.record(z.string(), z.unknown()).nullable().optional(),
+  eod: z.record(z.string(), z.unknown()).nullable().optional(),
+});
+
+export type ParsedBusinessDayDto = {
+  branchId: number | null;
+  businessDate: string;
+  businessDateDmy: string;
+  currentTime: string | null;
+  currentAt: string | null;
+  timezone: string;
+  dayStatus: BusinessDayStatus | null;
+  sod: Record<string, unknown> | null;
+  eod: Record<string, unknown> | null;
+};
+
+export function parseBusinessDayResponse(
+  raw: unknown,
+): { ok: true; data: ParsedBusinessDayDto } | { ok: false; issues: string[] } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, issues: ["data: expected object"] };
+  }
+  const parsed = businessDayDataSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, issues: formatValidationIssues(parsed.error) };
+  }
+  const iso = apiDateToIso(parsed.data.business_date);
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    return { ok: false, issues: ["business_date: expected DD/MM/YYYY or YYYY-MM-DD"] };
+  }
+  return {
+    ok: true,
+    data: {
+      branchId: parsed.data.branch_id ?? null,
+      businessDate: iso,
+      businessDateDmy: parsed.data.business_date,
+      currentTime: parsed.data.current_time ?? null,
+      currentAt: parsed.data.current_at ?? null,
+      timezone: parsed.data.timezone ?? "Asia/Kolkata",
+      dayStatus: parsed.data.day_status ?? null,
+      sod: parsed.data.sod ?? null,
+      eod: parsed.data.eod ?? null,
+    },
   };
 }

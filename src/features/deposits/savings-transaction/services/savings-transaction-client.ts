@@ -1,5 +1,5 @@
 import { endpoints } from "@/lib/api/endpoints";
-import type { GroupCollectionBatch, GroupCollectionInput, GroupCollectionMember } from "../types/savings-group-collection.types";
+import type { GroupCollectionBatch, GroupCollectionBatchList, GroupCollectionBatchListQuery, GroupCollectionInput, GroupCollectionMember } from "../types/savings-group-collection.types";
 import type {
   SavingsAccountBalance,
   SavingsCustomerListResult,
@@ -62,9 +62,27 @@ export function fetchGroupCollectionMembers(groupId: number, signal?: AbortSigna
   );
 }
 
-export function fetchGroupCollectionBatch(batchId: number) {
+export function fetchGroupCollectionBatch(batchId: number, signal?: AbortSignal) {
   return groupCollectionRequest<GroupCollectionBatch>(
-    `${endpoints.bff.savingsGroupCollection}?batch_id=${batchId}`,
+    `${endpoints.bff.savingsGroupCollection}?batch_id=${batchId}`, { signal },
+  );
+}
+
+export function fetchGroupCollectionBatches(query: GroupCollectionBatchListQuery, signal?: AbortSignal) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries({
+    group_id: query.groupId,
+    trans_type_cd: query.transactionType,
+    keyword: query.keyword,
+    from_date: query.fromDate,
+    to_date: query.toDate,
+    page: query.page,
+    per_page: query.perPage,
+  })) {
+    if (value != null && value !== "") params.set(key, String(value));
+  }
+  return groupCollectionRequest<GroupCollectionBatchList>(
+    `${endpoints.bff.savingsGroupCollection}/batches?${params}`, { signal },
   );
 }
 
@@ -98,6 +116,7 @@ function queryString(query: SavingsTransactionListQuery): string {
   if (query.accountId != null) params.set("account_id", String(query.accountId));
   if (query.memberId != null) params.set("member_id", String(query.memberId));
   if (query.groupId != null) params.set("group_id", String(query.groupId));
+  if (query.collectionGroupId != null) params.set("collection_group_id", String(query.collectionGroupId));
   if (query.branchId != null) params.set("branch_id", String(query.branchId));
   if (query.foId != null) params.set("fo_id", String(query.foId));
   if (query.transTypeCd != null) params.set("trans_type_cd", String(query.transTypeCd));

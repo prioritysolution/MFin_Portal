@@ -4846,6 +4846,17 @@
         "group": "समूहवार सदस्य"
       },
       "bulk": {
+        "batchListFailed": "समूह के बैच लोड नहीं हो सके।",
+        "selectGroup": "समूह चुनें",
+        "searchMembers": "सदस्य या खाता खोजें",
+        "noMatchingMembers": "कोई मेल खाता सदस्य नहीं मिला",
+        "batch": "बैच",
+        "selectBatch": "बैच चुनें",
+        "searchBatch": "बैच आईडी या लेनदेन संख्या से खोजें",
+        "noBatches": "इन फ़िल्टर से कोई बैच नहीं मिला।",
+        "incorrectGroup": "यह बैच किसी दूसरे समूह का है।",
+        "chooseGroupHistory": "संग्रह दर्ज करने या बचत का इतिहास देखने के लिए समूह चुनें।",
+        "groupHistoryHint": "इस समूह के संग्रह बैचों से जुड़े सदस्यों के बचत लेनदेन।",
         "findGroup": "समूह खोजें",
         "group": "समूह",
         "postDeposit": "समूह की जमा पोस्ट करें",
@@ -4882,6 +4893,8 @@
       "accountScope": "खाता {account} के लेनदेन दिखाए जा रहे हैं।",
       "clearScope": "सभी दिखाएँ",
       "filters": {
+        "dateRange": "तारीख की अवधि",
+        "allDates": "सभी तारीखें",
         "search": "खोजें",
         "searchPlaceholder": "लेनदेन नं, खाता, सदस्य का नाम या कोड",
         "type": "प्रकार",

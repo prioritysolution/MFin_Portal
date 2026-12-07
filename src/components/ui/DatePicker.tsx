@@ -13,6 +13,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { formatDateDMY } from "@/lib/date-format";
 import { Select } from "@/components/ui/Select";
+import { addMonths, buildMonthGrid, parseYmd, startOfMonth, toYmd, WEEKDAY_KEYS } from "./date-picker-calendar";
 
 type DatePickerProps = {
   value: string;
@@ -29,38 +30,6 @@ type DatePickerProps = {
   "aria-invalid"?: boolean;
 };
 
-const WEEKDAY_KEYS = [
-  "weekdayMo",
-  "weekdayTu",
-  "weekdayWe",
-  "weekdayTh",
-  "weekdayFr",
-  "weekdaySa",
-  "weekdaySu",
-] as const;
-
-function parseYmd(value: string): Date | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const [y, m, d] = value.split("-").map(Number);
-  if (!y || !m || !d) return null;
-  const date = new Date(y, m - 1, d);
-  if (
-    date.getFullYear() !== y ||
-    date.getMonth() !== m - 1 ||
-    date.getDate() !== d
-  ) {
-    return null;
-  }
-  return date;
-}
-
-function toYmd(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
 function formatTypedDate(value: string): string {
   const digits = value.replace(/\D/g, "").slice(0, 8);
   return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join("/");
@@ -71,27 +40,6 @@ function typedDateToYmd(value: string): string | null {
   const [day, month, year] = value.split("/");
   const ymd = `${year}-${month}-${day}`;
   return parseYmd(ymd) ? ymd : null;
-}
-
-function startOfMonth(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
-function addMonths(date: Date, delta: number): Date {
-  return new Date(date.getFullYear(), date.getMonth() + delta, 1);
-}
-
-/** Monday-first grid (42 cells). */
-function buildMonthGrid(month: Date): Date[] {
-  const first = startOfMonth(month);
-  const mondayOffset = (first.getDay() + 6) % 7;
-  const start = new Date(first);
-  start.setDate(first.getDate() - mondayOffset);
-  return Array.from({ length: 42 }, (_, index) => {
-    const day = new Date(start);
-    day.setDate(start.getDate() + index);
-    return day;
-  });
 }
 
 function isSameDay(a: Date, b: Date): boolean {

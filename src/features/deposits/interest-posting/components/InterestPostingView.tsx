@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock, Layers, Wallet } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionTabs, type SectionTab } from "@/components/shared/SectionTabs";
 import { DateField } from "@/components/ui/Form";
-import { todayYmd } from "@/features/deposits/savings/deposit-account.rules";
+import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import type { InterestMode } from "../types/interest-posting.types";
 import { BulkInterestPanel } from "./BulkInterestPanel";
 import { SingleInterestPanel } from "./SingleInterestPanel";
@@ -17,10 +17,19 @@ type InterestPostingViewProps = {
 
 export function InterestPostingView({ canPickBranch }: InterestPostingViewProps) {
   const t = useTranslations("deposits.interestPosting");
+  const { businessDate: today } = useBusinessDay();
   const [tab, setTab] = useState<InterestMode>("single");
-  const [today] = useState(() => todayYmd());
   const [asOnDate, setAsOnDate] = useState(today);
   const [postingDate, setPostingDate] = useState(today);
+  const prevBusinessDateRef = useRef(today);
+
+  useEffect(() => {
+    const prev = prevBusinessDateRef.current;
+    if (prev === today) return;
+    prevBusinessDateRef.current = today;
+    setAsOnDate((current) => (current === prev ? today : current));
+    setPostingDate((current) => (current === prev ? today : current));
+  }, [today]);
 
   const tabs: SectionTab<InterestMode>[] = [
     { id: "single", title: t("tabs.single"), description: t("tabHints.single"), icon: Wallet },

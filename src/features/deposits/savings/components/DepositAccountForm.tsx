@@ -17,6 +17,7 @@ import {
   TextField,
 } from "@/components/ui/Form";
 import { Select } from "@/components/ui/Select";
+import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import { fetchApplOptions, fetchApplOptionsBatch, type ApplOption } from "@/features/master/appl-options";
 import { DepositAccountCustomerPicker } from "./DepositAccountCustomerPicker";
 import {
@@ -73,7 +74,6 @@ import {
   jointVisibility,
   mapApiMessageToField,
   savingsFieldsLocked,
-  todayYmd,
   toCreateInput,
   toEditInput,
 } from "../deposit-account.rules";
@@ -211,6 +211,7 @@ function SavingsDetails({
   const t = useTranslations("deposits.savings");
   const tUi = useTranslations("ui");
   const format = useFormatter();
+  const { businessDate } = useBusinessDay();
   const startDate = form.sbStartTouched ? form.sbStartDate : form.applDate;
   const minBalanceHint =
     scheme?.minBalance != null
@@ -234,7 +235,7 @@ function SavingsDetails({
           required
           value={startDate}
           min={minStartDate || undefined}
-          max={todayYmd()}
+          max={businessDate}
           disabled={locked}
           error={errors.sbStartDate}
           onChange={(sbStartDate) => onChange({ sbStartDate, sbStartTouched: true })}
@@ -407,7 +408,7 @@ function customerFromAccount(
   };
 }
 
-function emptyState(): FormState {
+function emptyState(defaultDate: string): FormState {
   return {
     step: 1,
     prodTypeCd: "",
@@ -421,7 +422,7 @@ function emptyState(): FormState {
     holderNameManual: false,
     specialCatgCd: String(SPECIAL_NORMAL),
     nomRegd: false,
-    applDate: todayYmd(),
+    applDate: defaultDate,
     applDateTouched: false,
     applNo: "",
     branchId: "",
@@ -442,9 +443,9 @@ function emptyState(): FormState {
   };
 }
 
-function stateFromAccount(account: DepositAccount): FormState {
+function stateFromAccount(account: DepositAccount, defaultDate: string): FormState {
   return {
-    ...emptyState(),
+    ...emptyState(defaultDate),
     prodTypeCd: account.prodTypeCd != null ? String(account.prodTypeCd) : "",
     custTypeCd: account.custTypeCd,
     customer: customerFromAccount(account, "primary"),
@@ -458,7 +459,7 @@ function stateFromAccount(account: DepositAccount): FormState {
         ? String(account.specialCatgCd)
         : String(SPECIAL_NORMAL),
     nomRegd: account.nomRegd,
-    applDate: account.applDate || todayYmd(),
+    applDate: account.applDate || defaultDate,
     applDateTouched: true,
     applNo: account.applNo,
     branchId: account.branchId != null ? String(account.branchId) : "",
@@ -564,10 +565,23 @@ function DepositAccountFormBody({
   const tCommon = useTranslations("common");
   const tErrors = useTranslations("errors");
   const format = useFormatter();
+  const { businessDate } = useBusinessDay();
   const isTerm = depositTypeCd === TERM_DEPOSIT_TYPE;
   const [form, setForm] = useState<FormState>(() =>
-    account ? stateFromAccount(account) : emptyState(),
+    account ? stateFromAccount(account, businessDate) : emptyState(businessDate),
   );
+  const prevBusinessDateRef = useRef(businessDate);
+
+  useEffect(() => {
+    const prev = prevBusinessDateRef.current;
+    if (prev === businessDate) return;
+    prevBusinessDateRef.current = businessDate;
+    setForm((current) =>
+      !current.applDateTouched && current.applDate === prev
+        ? { ...current, applDate: businessDate }
+        : current,
+    );
+  }, [businessDate]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [nominees, setNominees] = useState<NomineeDraft[]>([]);
   const [listedNominees, setListedNominees] = useState<DepositNominee[]>([]);
@@ -758,7 +772,7 @@ function DepositAccountFormBody({
     schemes.find((scheme) => String(scheme.schemeId) === form.schemeId) ?? null;
   const age =
     form.customer?.dateOfBirth != null
-      ? ageOn(form.customer.dateOfBirth, form.applDate || todayYmd())
+      ? ageOn(form.customer.dateOfBirth, form.applDate || businessDate)
       : null;
   const preview = holderPreview(
     form.customer?.name ?? "",
@@ -1162,7 +1176,7 @@ function DepositAccountFormBody({
         else delete next[key];
       };
       if (changed.includes("applDate")) {
-        check("applDate", !nextForm.applDate || nextForm.applDate > todayYmd() || Boolean(nextForm.customer?.anchorDate && nextForm.applDate < nextForm.customer.anchorDate), t("form.errors.applDate"));
+        check("applDate", !nextForm.applDate || nextForm.applDate > businessDate || Boolean(nextForm.customer?.anchorDate && nextForm.applDate < nextForm.customer.anchorDate), t("form.errors.applDate"));
         if (isTerm && current.tdStartDate) {
           const issue = termIssues(nextForm.term, nextForm.applDate, prodTypeCd, tdMinStartDate).tdStartDate;
           if (issue) next.tdStartDate = termError(issue);
@@ -1171,7 +1185,7 @@ function DepositAccountFormBody({
       }
       if (changed.includes("sbStartDate") || changed.includes("applDate")) {
         const start = nextForm.sbStartTouched ? nextForm.sbStartDate : nextForm.applDate;
-        check("sbStartDate", !start || Boolean(sbMinStartDate && start < sbMinStartDate) || start > todayYmd(), t("form.errors.sbStart"));
+        check("sbStartDate", !start || Boolean(sbMinStartDate && start < sbMinStartDate) || start > businessDate, t("form.errors.sbStart"));
       }
       if (changed.includes("sbOpening")) {
         const value = Number(nextForm.sbOpening);
@@ -1367,7 +1381,7 @@ function DepositAccountFormBody({
     }
     if (step === 4 && !isTerm) {
       const start = form.sbStartTouched ? form.sbStartDate : form.applDate;
-      if (!start || (sbMinStartDate && start < sbMinStartDate) || start > todayYmd()) {
+      if (!start || (sbMinStartDate && start < sbMinStartDate) || start > businessDate) {
         next.sbStartDate = t("form.errors.sbStart");
       }
       if (form.sbAccountNo.trim()) {
@@ -1389,7 +1403,7 @@ function DepositAccountFormBody({
       if (form.sbRemarks.trim().length > 250) next.sbRemarks = t("form.errors.sbRemarks");
     }
     if (step === 5 && form.applDate) {
-      if (form.applDate > todayYmd()) next.applDate = t("form.errors.applDate");
+      if (form.applDate > businessDate) next.applDate = t("form.errors.applDate");
       if (form.customer?.anchorDate && form.applDate < form.customer.anchorDate) {
         next.applDate = t("form.errors.applDate");
       }
@@ -1606,7 +1620,7 @@ function DepositAccountFormBody({
     }
   }
 
-  const year = (form.applDate || todayYmd()).slice(0, 4);
+  const year = (form.applDate || businessDate).slice(0, 4);
   const applDateLabel = parseYmd(form.applDate)
     ? format.dateTime(parseYmd(form.applDate) as Date, {
         day: "2-digit",
@@ -2233,7 +2247,7 @@ function DepositAccountFormBody({
             required
             value={form.applDate}
             min={form.customer?.anchorDate || undefined}
-            max={todayYmd()}
+            max={businessDate}
             error={fieldErrors.applDate}
             onChange={(applDate) => patch({ applDate, applDateTouched: true })}
           />

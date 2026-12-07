@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Calculator,
@@ -20,6 +20,7 @@ import { fetchDepositAccounts } from "@/features/deposits/savings/services/depos
 import { fetchApplOptions } from "@/features/master/appl-options";
 import { OPT_PAYMENT_MODE } from "@/features/los/los-disbursement.constants";
 import { fetchLoanAccounts } from "@/features/lms/loan-accounts/services/loan-account-client";
+import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import {
   fetchDisbursementPreview,
   isDisbursementClientError,
@@ -42,10 +43,6 @@ type LmsDisbursementModalProps = {
   onSuccess: (result: LoanDisbursementAddResult) => void;
 };
 
-function todayYmd() {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export function LmsDisbursementModal({
   open,
   onClose,
@@ -54,11 +51,20 @@ export function LmsDisbursementModal({
   const t = useTranslations("loanModule.screens.disbursement");
   const tCommon = useTranslations("common");
   const format = useFormatter();
+  const { businessDate } = useBusinessDay();
 
   const [accounts, setAccounts] = useState<LoanAccount[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(false);
   const [selectedAccountId, setSelectedAccountId] = useState("");
-  const [disbursementDate, setDisbursementDate] = useState(todayYmd);
+  const [disbursementDate, setDisbursementDate] = useState(businessDate);
+  const prevBusinessDateRef = useRef(businessDate);
+
+  useEffect(() => {
+    const prev = prevBusinessDateRef.current;
+    if (prev === businessDate) return;
+    prevBusinessDateRef.current = businessDate;
+    setDisbursementDate((current) => (current === prev ? businessDate : current));
+  }, [businessDate]);
   const [grossAmount, setGrossAmount] = useState("");
   const [otherDeduction, setOtherDeduction] = useState("0");
   const [paymentModeCd, setPaymentModeCd] = useState(String(PAY_MODE_CASH));
@@ -98,7 +104,7 @@ export function LmsDisbursementModal({
 
   const resetForm = useCallback(() => {
     setSelectedAccountId("");
-    setDisbursementDate(todayYmd());
+    setDisbursementDate(businessDate);
     setGrossAmount("");
     setOtherDeduction("0");
     setPaymentModeCd(String(PAY_MODE_CASH));
@@ -111,7 +117,7 @@ export function LmsDisbursementModal({
     setPreview(null);
     setPreviewError(null);
     setSubmitError(null);
-  }, [setSubmitError]);
+  }, [businessDate, setSubmitError]);
 
   useEffect(() => {
     if (!open) return;

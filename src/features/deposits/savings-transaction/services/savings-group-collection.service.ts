@@ -6,16 +6,21 @@ import { endpoints } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
 import { requireAuthSession } from "@/lib/auth/bff-scope";
 import { clearAuthSession } from "@/lib/auth/session";
+import { isoDateToApi } from "@/lib/date-format";
 import {
   mapGroupCollectionBatch,
+  mapGroupCollectionBatchSummary,
   mapGroupCollectionInput,
   mapGroupCollectionMembers,
 } from "../mappers/savings-group-collection.mapper";
 import {
   groupCollectionBatchDto,
+  groupCollectionBatchListDto,
+  groupCollectionBatchListQuerySchema,
   groupCollectionInputSchema,
   groupCollectionMembersDto,
 } from "../schemas/savings-group-collection.schema";
+import type { GroupCollectionBatchList } from "../types/savings-group-collection.types";
 
 const paths = endpoints.savingsTransaction;
 
@@ -49,6 +54,56 @@ export async function getGroupCollectionBatch(batchId: number) {
   const parsed = groupCollectionBatchDto.safeParse(response);
   if (!parsed.success || parsed.data.batch_id !== batchId) return unexpected();
   return mapGroupCollectionBatch(parsed.data);
+}
+
+/** Laravel: GET /api/SavingsGroupCollectionBatchList */
+export async function listGroupCollectionBatches(input: unknown, signal?: AbortSignal): Promise<GroupCollectionBatchList> {
+  const parsed = groupCollectionBatchListQuerySchema.safeParse(input);
+  if (!parsed.success) {
+    throw new ApiError({
+      status: 422,
+      code: "VALIDATION",
+      message: "Invalid savings group batch filters",
+      details: parsed.error.flatten(),
+    });
+  }
+  const query = parsed.data;
+  const page = query.page ?? 1;
+  const perPage = query.per_page ?? 50;
+  const response = await withToken((accessToken) => api.get<unknown>(paths.groupBatchList, {
+    accessToken,
+    expectEnvelope: false,
+    signal,
+    searchParams: {
+      ...query,
+      from_date: query.from_date ? (isoDateToApi(query.from_date) ?? query.from_date) : undefined,
+      to_date: query.to_date ? (isoDateToApi(query.to_date) ?? query.to_date) : undefined,
+      page,
+      per_page: perPage,
+    },
+  }));
+  const result = groupCollectionBatchListDto.safeParse(response);
+  if (!result.success || result.data.data.some((row) =>
+    (query.group_id != null && row.group_id !== query.group_id) ||
+    (query.trans_type_cd != null && row.trans_type_cd !== query.trans_type_cd)
+  )) {
+    throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Unexpected savings group batch list response" });
+  }
+
+  const { data, meta } = result.data;
+  const currentPage = meta.page ?? page;
+  const size = meta.per_page ?? perPage;
+  const lastPage = Math.max(1, meta.last_page ?? Math.ceil(meta.total / size));
+  return {
+    items: data.map(mapGroupCollectionBatchSummary),
+    meta: {
+      total: meta.total,
+      page: currentPage,
+      perPage: size,
+      lastPage,
+      hasMore: meta.has_more == null ? currentPage < lastPage : Boolean(meta.has_more),
+    },
+  };
 }
 
 export async function submitGroupCollectionBatch(body: unknown) {

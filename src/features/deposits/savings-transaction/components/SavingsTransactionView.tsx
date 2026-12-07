@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Printer, Search, Send, UserRound, Users, X } from "lucide-react";
@@ -13,13 +14,16 @@ import { PageToast, useToastNotice, useToastText } from "@/components/ui/PageToa
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { DateField, SelectField, TextField } from "@/components/ui/Form";
+import { DateField, FormField, SelectField, TextField } from "@/components/ui/Form";
+import { DateRangePicker } from "@/components/ui/DateRangePicker";
 import { fetchApplOptions, fetchApplOptionsBatch } from "@/features/master/appl-options";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import { OPT_DEPOSIT_TYPE, SAVINGS_DEPOSIT_TYPE, TERM_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
-import { parseYmd, todayYmd } from "@/features/deposits/savings/deposit-account.rules";
+import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
+import { parseYmd } from "@/features/deposits/savings/deposit-account.rules";
 import { fetchDepositAccounts } from "@/features/deposits/savings/services/deposit-account-client";
 import type { DepositAccount } from "@/features/deposits/savings/types/deposit-account.types";
+import type { Group } from "@/features/onboarding/group-management/types/group.types";
 import {
   OPT_TRANS_TYPE,
   STATUS_PENDING,
@@ -33,7 +37,9 @@ import {
 import { useSavingsTransactionLabels } from "./useSavingsTransactionLabels";
 import { useSavingsTransactionPrint } from "./useSavingsTransactionPrint";
 import { SavingsGroupCollectionPanel } from "./SavingsGroupCollectionPanel";
-import type { GroupCollectionType } from "../types/savings-group-collection.types";
+import { SavingsCollectionGroupSelect } from "./SavingsCollectionGroupSelect";
+import { SavingsGroupBatchSelect, useSavingsGroupBatches } from "./SavingsGroupBatchHistory";
+import type { GroupCollectionMember, GroupCollectionType } from "../types/savings-group-collection.types";
 import {
   addSavingsTransaction,
   fetchSavingsAccountBalance,
@@ -157,16 +163,24 @@ export function SavingsTransactionView({
   const format = useFormatter();
   const labels = useSavingsTransactionLabels();
   const { money } = labels;
-  const today = todayYmd();
-  const [tab, setTab] = useState<"individual" | "group">("individual");
-  const [groupOpened, setGroupOpened] = useState(false);
+  const { businessDate: today } = useBusinessDay();
+  const tab = useSearchParams().get("tab") === "group" ? "group" : "individual";
+  const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
+  const [entryGroup, setEntryGroup] = useState<Group | null>(null);
+  const [groupMembers, setGroupMembers] = useState<GroupCollectionMember[]>([]);
+  const [groupEntryLocked, setGroupEntryLocked] = useState(false);
+  const [groupEntryExpanded, setGroupEntryExpanded] = useState(false);
+  const batches = useSavingsGroupBatches(selectedGroup?.groupId, transactionType);
+  const groupView = tab === "group";
+  const showBatch = groupView && batches.id != null;
+  const showHistory = true;
   const [historyRevision, setHistoryRevision] = useState(0);
   const withdrawal = transactionType === TRANS_WITHDRAWAL;
   const [scopeAccount, setScopeAccount] = useState<DepositAccount | null>(null);
   const [scopeAccountId, setScopeAccountId] = useState<number | null>(initialAccountId);
 
-  const [filters, setFilters] = useState<Filters>(emptyFilters);
-  const [applied, setApplied] = useState<Filters>(emptyFilters);
+  const [filters, setFilters] = useState<Filters>(() => groupView ? { ...emptyFilters, fromDate: today, toDate: today } : emptyFilters);
+  const [applied, setApplied] = useState<Filters>(() => groupView ? { ...emptyFilters, fromDate: today, toDate: today } : emptyFilters);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [rows, setRows] = useState<SavingsTransaction[]>([]);
@@ -204,6 +218,27 @@ export function SavingsTransactionView({
   const [mode, setMode] = useState<TransMode>("CA");
   const [transDate, setTransDate] = useState(today);
   const [effectDate, setEffectDate] = useState(today);
+  const prevBusinessDateRef = useRef(today);
+
+  useEffect(() => {
+    const prev = prevBusinessDateRef.current;
+    if (prev === today) return;
+    prevBusinessDateRef.current = today;
+    setTransDate((current) => (current === prev ? today : current));
+    setEffectDate((current) => (current === prev ? today : current));
+    if (groupView) {
+      setFilters((current) =>
+        current.fromDate === prev && current.toDate === prev
+          ? { ...current, fromDate: today, toDate: today }
+          : current,
+      );
+      setApplied((current) =>
+        current.fromDate === prev && current.toDate === prev
+          ? { ...current, fromDate: today, toDate: today }
+          : current,
+      );
+    }
+  }, [today, groupView]);
   const [foId, setFoId] = useState("");
   const officerEdited = useRef(false);
   const [officers, setOfficers] = useState<{ value: string; label: string }[]>([]);
@@ -222,23 +257,41 @@ export function SavingsTransactionView({
 
   const listQuery = useMemo(
     () => ({
-      accountId: tab === "individual" ? scopeAccountId ?? undefined : undefined,
+      accountId: groupView ? undefined : scopeAccountId ?? undefined,
+      collectionGroupId: groupView ? selectedGroup?.groupId : undefined,
       search: applied.search.trim() || undefined,
       transTypeCd: transactionType,
       transMode: applied.transMode || undefined,
       statusCd: applied.statusCd ? Number(applied.statusCd) : undefined,
-      depositTypeCd: applied.depositTypeCd ? Number(applied.depositTypeCd) : undefined,
+      depositTypeCd: groupView ? SAVINGS_DEPOSIT_TYPE : applied.depositTypeCd ? Number(applied.depositTypeCd) : undefined,
       fromDate: applied.fromDate || undefined,
       toDate: applied.toDate || undefined,
     }),
-    [applied, scopeAccountId, tab, transactionType],
+    [applied, groupView, scopeAccountId, selectedGroup?.groupId, transactionType],
   );
 
   useEffect(() => {
+    if (!showHistory) return;
     const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
-    fetchSavingsTransactions({ ...listQuery, page, perPage: pageSize }, controller.signal)
+    const load = async () => {
+      if (!showBatch || batches.id == null) {
+        return fetchSavingsTransactions({ ...listQuery, page, perPage: pageSize }, controller.signal);
+      }
+      const matches: SavingsTransaction[] = [];
+      let current = 1;
+      let lastPage = 1;
+      do {
+        const result = await fetchSavingsTransactions({ ...listQuery, page: current, perPage: 200 }, controller.signal);
+        if (!result.meta) throw new Error(t("bulk.batchFailed"));
+        matches.push(...result.items.filter((row) => row.batchId === batches.id));
+        lastPage = result.meta.lastPage;
+        current += 1;
+      } while (current <= lastPage && !controller.signal.aborted);
+      return { items: matches.slice((page - 1) * pageSize, page * pageSize), meta: { total: matches.length } };
+    };
+    void load()
       .then((result) => {
         if (controller.signal.aborted) return;
         setRows(result.items);
@@ -246,13 +299,15 @@ export function SavingsTransactionView({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setLoadError(isSavingsTransactionClientError(error) ? error.message : t("table.empty"));
+        setRows([]);
+        setTotal(0);
+        setLoadError(isSavingsTransactionClientError(error) || error instanceof Error ? error.message : t("table.empty"));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [listQuery, page, pageSize, historyRevision, t]);
+  }, [showHistory, showBatch, batches.id, listQuery, page, pageSize, historyRevision, t]);
 
   function refreshHistory() {
     setPage(1);
@@ -715,6 +770,18 @@ export function SavingsTransactionView({
     value: code,
     label: t(`statuses.${code}`),
   }));
+  const historyColumns: DataTableColumn<SavingsTransaction>[] = groupView
+    ? [...columns, {
+        id: "batch",
+        header: t("bulk.batch"),
+        cell: ({ batchId }) => batchId == null ? "—" : (
+          <Button type="button" size="sm" variant="ghost" className="whitespace-nowrap"
+            onClick={() => { batches.select(batchId); setPage(1); }}>
+            {t("bulk.batchTitle", { id: batchId })}
+          </Button>
+        ),
+      }]
+    : columns;
 
   return (
     <div className="flex flex-col gap-4">
@@ -726,9 +793,20 @@ export function SavingsTransactionView({
           { id: "group", title: t("tabs.group"), icon: Users },
         ]}
         onChange={(value) => {
-          setTab(value);
+          if (value === tab) return;
+          const url = new URL(window.location.href);
+          if (value === "group") {
+            url.searchParams.set("tab", "group");
+          } else {
+            url.searchParams.delete("tab");
+          }
+          window.history.replaceState(null, "", url);
+          const defaults = value === "group" ? { ...emptyFilters, fromDate: today, toDate: today } : emptyFilters;
+          setFilters(defaults);
+          setApplied(defaults);
+          setRows([]);
+          setTotal(0);
           setPage(1);
-          if (value === "group") setGroupOpened(true);
         }}
       />
       <PageToast message={notice?.text ?? null} tone={notice?.tone} />
@@ -971,16 +1049,6 @@ export function SavingsTransactionView({
       </form>
       </CollapsibleCard>
       </div>
-      {groupOpened ? (
-        <div role="tabpanel" aria-label={t("tabs.group")} hidden={tab !== "group"}>
-          <SavingsGroupCollectionPanel transactionType={transactionType} onSaved={() => {
-            setBalance(null);
-            setBalanceRetry((value) => value + 1);
-            refreshHistory();
-          }} />
-        </div>
-      ) : null}
-
       {(pickerOpen || pickerOpened) && <AccountPickerModal
         open={pickerOpen}
         selectedAccountId={accountId ? Number(accountId) : null}
@@ -1013,73 +1081,122 @@ export function SavingsTransactionView({
         </div>
       ) : null}
 
+      <div role="tabpanel" aria-label={t("tabs.group")} hidden={!groupView}>
+          <SavingsGroupCollectionPanel key={entryGroup?.groupId ?? "none"} transactionType={transactionType}
+            group={entryGroup} members={groupMembers} expanded={groupEntryExpanded} onExpandedChange={setGroupEntryExpanded} onGroupChange={(group) => {
+              if (groupEntryLocked || group?.groupId === entryGroup?.groupId) return;
+              setEntryGroup(group);
+              setGroupMembers([]);
+            }} onMembersChange={setGroupMembers} onLockChange={setGroupEntryLocked}
+            onSaved={(batch, message) => {
+              if (message) setNotice({ tone: "success", text: message });
+              setBalance(null);
+              setBalanceRetry((value) => value + 1);
+              refreshHistory();
+            }} />
+      </div>
+
       <FilterPanel
-        onReset={() => {
-          setFilters(emptyFilters);
-          setApplied(emptyFilters);
+        onReset={showHistory || showBatch ? () => {
+          const defaults = groupView ? { ...emptyFilters, fromDate: today, toDate: today } : emptyFilters;
+          setFilters(defaults);
+          setApplied(defaults);
           setPage(1);
-        }}
+          if (groupView) batches.clear();
+        } : undefined}
       >
-        <TextField
-          label={t("filters.search")}
-          value={filters.search}
-          maxLength={150}
-          onChange={(value) => setFilters((current) => ({ ...current, search: value }))}
-          placeholder={t("filters.searchPlaceholder")}
-        />
-        <SelectField
-          label={t("filters.mode")}
-          value={filters.transMode}
-          searchable={false}
-          onChange={(value) => setFilters((current) => ({ ...current, transMode: value }))}
-          options={[{ value: "", label: t("filters.all") }, ...modeOptions]}
-          placeholder={t("filters.all")}
-        />
-        <SelectField
-          label={t("filters.status")}
-          value={filters.statusCd}
-          searchable={false}
-          onChange={(value) => setFilters((current) => ({ ...current, statusCd: value }))}
-          options={[{ value: "", label: t("filters.all") }, ...statusOptions]}
-          placeholder={t("filters.all")}
-        />
-        <SelectField
-          label={t("form.depositType")}
-          value={filters.depositTypeCd}
-          searchable={false}
-          onChange={(value) =>
-            setFilters((current) => ({ ...current, depositTypeCd: value }))
-          }
-          options={[{ value: "", label: t("filters.all") }, ...depositTypeOptions]}
-          placeholder={t("filters.all")}
-        />
-        <DateField
-          label={t("filters.from")}
-          value={filters.fromDate}
-          max={filters.toDate || today}
-          onChange={(value) => setFilters((current) => ({ ...current, fromDate: value }))}
-        />
-        <DateField
-          label={t("filters.to")}
-          value={filters.toDate}
-          min={filters.fromDate || undefined}
-          max={today}
-          onChange={(value) => setFilters((current) => ({ ...current, toDate: value }))}
-        />
+        {groupView ? (
+          <SavingsCollectionGroupSelect value={selectedGroup} onChange={(group) => {
+            if (group?.groupId === selectedGroup?.groupId) return;
+            batches.clear();
+            setSelectedGroup(group);
+            setRows([]);
+            setTotal(0);
+            setPage(1);
+          }} />
+        ) : null}
+        {groupView && selectedGroup ? (
+          <SavingsGroupBatchSelect
+            key={`${selectedGroup.groupId}:${applied.fromDate}:${applied.toDate}:${historyRevision}`}
+            groupId={selectedGroup.groupId}
+            transactionType={transactionType}
+            fromDate={applied.fromDate}
+            toDate={applied.toDate}
+            value={batches.id}
+            onChange={(batchId) => {
+              if (batchId == null) {
+                batches.clear();
+                setPage(1);
+              } else {
+                batches.select(batchId);
+                setPage(1);
+              }
+            }} />
+        ) : null}
+        {showHistory ? (
+          <>
+            <TextField
+              label={t("filters.search")}
+              value={filters.search}
+              maxLength={150}
+              onChange={(value) => setFilters((current) => ({ ...current, search: value }))}
+              placeholder={t("filters.searchPlaceholder")}
+            />
+            <SelectField
+              label={t("filters.mode")}
+              value={filters.transMode}
+              searchable={false}
+              onChange={(value) => setFilters((current) => ({ ...current, transMode: value }))}
+              options={[{ value: "", label: t("filters.all") }, ...modeOptions]}
+              placeholder={t("filters.all")}
+            />
+            <SelectField
+              label={t("filters.status")}
+              value={filters.statusCd}
+              searchable={false}
+              onChange={(value) => setFilters((current) => ({ ...current, statusCd: value }))}
+              options={[{ value: "", label: t("filters.all") }, ...statusOptions]}
+              placeholder={t("filters.all")}
+            />
+            {!groupView ? <SelectField
+              label={t("form.depositType")}
+              value={filters.depositTypeCd}
+              searchable={false}
+              onChange={(value) =>
+                setFilters((current) => ({ ...current, depositTypeCd: value }))
+              }
+              options={[{ value: "", label: t("filters.all") }, ...depositTypeOptions]}
+              placeholder={t("filters.all")}
+            /> : null}
+          </>
+        ) : null}
+        {showHistory || showBatch ? (
+          <FormField label={t("filters.dateRange")} className="sm:!min-w-60">
+            <DateRangePicker label={t("filters.dateRange")} fromLabel={t("filters.from")} toLabel={t("filters.to")}
+              placeholder={t("filters.allDates")} value={{ fromDate: filters.fromDate, toDate: filters.toDate }} max={today}
+              onChange={(range) => {
+                if (range.fromDate === filters.fromDate && range.toDate === filters.toDate) return;
+                if (showBatch) batches.clear();
+                setFilters((current) => ({ ...current, ...range }));
+                setApplied((current) => ({ ...current, ...range }));
+                setPage(1);
+              }} />
+          </FormField>
+        ) : null}
       </FilterPanel>
 
-      <DataTable
+      {showHistory ? <DataTable
         data={rows}
-        columns={columns}
+        columns={historyColumns}
         getRowKey={(row) => String(row.transId)}
         title={t("table.title")}
-        description={t("table.description")}
+        description={t(groupView && selectedGroup ? "bulk.groupHistoryHint" : "table.description")}
         loading={loading}
         error={loadError != null}
         errorMessage={loadError ?? undefined}
         onRetry={refreshHistory}
         emptyTitle={t("table.empty")}
-        minWidth="1040px"
+        minWidth={groupView ? "1160px" : "1040px"}
         actions={
           <Button
             type="button"
@@ -1087,7 +1204,7 @@ export function SavingsTransactionView({
             size="sm"
             icon={Printer}
             loading={print.busy}
-            disabled={print.busy || loading || total === 0}
+            disabled={print.busy || loading || total === 0 || showBatch}
             onClick={startPrint}
           >
             {print.busy ? t("print.preparing") : t("print.button")}
@@ -1103,7 +1220,7 @@ export function SavingsTransactionView({
             setPage(1);
           },
         }}
-      />
+      /> : null}
 
       {print.report ? (
         <SavingsTransactionPrintReport

@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock, Layers, Wallet } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionTabs, type SectionTab } from "@/components/shared/SectionTabs";
 import { DateField } from "@/components/ui/Form";
-import { todayYmd } from "@/features/deposits/savings/deposit-account.rules";
+import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import type { ChargeMode } from "../types/charge-posting.types";
 import { BulkChargePanel } from "./BulkChargePanel";
 import { SingleChargePanel } from "./SingleChargePanel";
@@ -17,9 +17,17 @@ type ChargePostingViewProps = {
 
 export function ChargePostingView({ canPickBranch }: ChargePostingViewProps) {
   const t = useTranslations("deposits.chargePosting");
+  const { businessDate: today } = useBusinessDay();
   const [tab, setTab] = useState<ChargeMode>("single");
-  const [today] = useState(() => todayYmd());
   const [chargeDate, setChargeDate] = useState(today);
+  const prevBusinessDateRef = useRef(today);
+
+  useEffect(() => {
+    const prev = prevBusinessDateRef.current;
+    if (prev === today) return;
+    prevBusinessDateRef.current = today;
+    setChargeDate((current) => (current === prev ? today : current));
+  }, [today]);
 
   const tabs: SectionTab<ChargeMode>[] = [
     { id: "single", title: t("tabs.single"), description: t("tabHints.single"), icon: Wallet },

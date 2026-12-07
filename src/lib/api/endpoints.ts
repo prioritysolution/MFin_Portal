@@ -14,6 +14,7 @@ export const endpoints = {
     changePassword: "/api/auth/change-password",
     logout: "/api/auth/logout",
     me: "/api/auth/me",
+    businessDay: "/api/auth/business-day",
   },
   /** Same-origin BFF routes (browser → Next → Laravel). */
   bff: {
@@ -441,6 +442,7 @@ export const endpoints = {
     groupDeposit: "/api/SavingsGroupCollectionDeposit",
     groupWithdrawal: "/api/SavingsGroupCollectionWithdrawal",
     groupBatch: "/api/SavingsGroupCollectionBatch",
+    groupBatchList: "/api/SavingsGroupCollectionBatchList",
   },
   /** Contract: docs/savings-interest-api.md. */
   savingsInterest: {

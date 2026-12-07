@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   ClipboardList,
@@ -22,6 +22,7 @@ import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { loanModulePage } from "@/features/loan/loan-screen.data";
 import { fetchApplOptions } from "@/features/master/appl-options";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
+import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import {
   fetchLoanInspections,
   isLosClientError,
@@ -76,9 +77,16 @@ export function LosFieldVerificationView({
   const [pendingApps, setPendingApps] = useState<LoanInspectionRow[]>([]);
   const [loadingPendingApps, setLoadingPendingApps] = useState(false);
   const [inspectAppId, setInspectAppId] = useState("");
-  const [inspectionDate, setInspectionDate] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const { businessDate } = useBusinessDay();
+  const [inspectionDate, setInspectionDate] = useState(businessDate);
+  const prevBusinessDateRef = useRef(businessDate);
+
+  useEffect(() => {
+    const prev = prevBusinessDateRef.current;
+    if (prev === businessDate) return;
+    prevBusinessDateRef.current = businessDate;
+    setInspectionDate((current) => (current === prev ? businessDate : current));
+  }, [businessDate]);
   const [foId, setFoId] = useState("");
   const [allVerified, setAllVerified] = useState(true);
   const [recommendedAmount, setRecommendedAmount] = useState("");
@@ -224,7 +232,7 @@ export function LosFieldVerificationView({
 
   const openAddModal = async (app?: LoanInspectionRow) => {
     setInspectAppId(app ? String(app.loan_application_id) : "");
-    setInspectionDate(new Date().toISOString().slice(0, 10));
+    setInspectionDate(businessDate);
     setFoId(app?.fo_id ? String(app.fo_id) : "");
     setAllVerified(true);
     setRecommendedAmount(

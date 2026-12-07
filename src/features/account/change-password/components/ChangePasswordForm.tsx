@@ -103,6 +103,8 @@ export function ChangePasswordForm() {
         setNotice({ tone: "error", message: result.message || tErrors("generic") });
       } else if (result.status === 429) {
         setNotice({ tone: "error", message: t("rateLimit") });
+      } else if (result.status === 503) {
+        setNotice({ tone: "error", message: result.message || tErrors("generic") });
       } else {
         setNotice({ tone: "error", message: tErrors("generic") });
       }

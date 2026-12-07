@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Lock } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
@@ -10,7 +10,7 @@ import { DateField, FormField } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
 import { STATUS_FREEZED } from "../deposit-account.constants";
-import { todayYmd } from "../deposit-account.rules";
+import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import type { DepositAccount } from "../types/deposit-account.types";
 
 type DepositAccountCloseModalProps = {
@@ -30,16 +30,25 @@ export function DepositAccountCloseModal({
 }: DepositAccountCloseModalProps) {
   const t = useTranslations("deposits.savings");
   const format = useFormatter();
+  const { businessDate } = useBusinessDay();
   const [reason, setReason] = useState("");
-  const [closingDate, setClosingDate] = useState(todayYmd());
+  const [closingDate, setClosingDate] = useState(businessDate);
   const [reasonError, setReasonError] = useState("");
+  const prevBusinessDateRef = useRef(businessDate);
+
+  useEffect(() => {
+    const prev = prevBusinessDateRef.current;
+    if (prev === businessDate) return;
+    prevBusinessDateRef.current = businessDate;
+    setClosingDate((current) => (current === prev ? businessDate : current));
+  }, [businessDate]);
 
   useEffect(() => {
     if (!account) return;
     setReason("");
     setReasonError("");
-    setClosingDate(todayYmd());
-  }, [account]);
+    setClosingDate(businessDate);
+  }, [account, businessDate]);
 
   if (!account) {
     return (
@@ -111,7 +120,7 @@ export function DepositAccountCloseModal({
           label={t("closeDialog.date")}
           value={closingDate}
           min={account.applDate || undefined}
-          max={todayYmd()}
+          max={businessDate}
           onChange={setClosingDate}
           disabled={blocked}
         />

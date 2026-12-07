@@ -4,6 +4,7 @@ import { api } from "@/lib/api/client";
 import { endpoints } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
 import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
+import { isoDateToApi } from "@/lib/date-format";
 import {
   mapSavingsAccountBalanceDto,
   mapSavingsCustomerDto,
@@ -98,14 +99,15 @@ export async function listSavingsTransactions(
           account_id: query.accountId,
           member_id: query.memberId,
           group_id: query.groupId,
+          collection_group_id: query.collectionGroupId,
           branch_id: query.branchId,
           fo_id: query.foId,
           deposit_type_cd: query.depositTypeCd,
           trans_type_cd: query.transTypeCd,
           trans_mode: query.transMode,
           status_cd: query.statusCd,
-          from_date: query.fromDate,
-          to_date: query.toDate,
+          from_date: query.fromDate ? (isoDateToApi(query.fromDate) ?? query.fromDate) : undefined,
+          to_date: query.toDate ? (isoDateToApi(query.toDate) ?? query.toDate) : undefined,
           keyword: query.search,
         },
       },
@@ -140,6 +142,12 @@ export async function listSavingsTransactions(
     const metaParsed = paginationMetaDtoSchema.safeParse(
       "meta" in payload ? payload.meta : null,
     );
+    if (query.collectionGroupId != null && (
+      !metaParsed.success ||
+      items.some((item) => item.collectionGroupId !== query.collectionGroupId || item.batchId == null || item.batchId <= 0)
+    )) {
+      throw new ApiError({ message: "Unexpected group collection history response", status: 502, code: "UNEXPECTED" });
+    }
 
     return {
       items,

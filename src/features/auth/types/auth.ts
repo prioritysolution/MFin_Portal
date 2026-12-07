@@ -122,3 +122,19 @@ export type AuthSession = {
   user: AuthUser;
   persist?: boolean;
 };
+
+export type BusinessDayStatus = "not_started" | "open" | "closed";
+
+export type BusinessDay = {
+  branchId: number | null;
+  /** ISO calendar date (YYYY-MM-DD) normalized from Laravel's d/m/Y business_date. */
+  businessDate: string;
+  /** Original d/m/Y business_date returned by Laravel. */
+  businessDateDmy: string;
+  currentTime: string | null;
+  currentAt: string | null;
+  timezone: string;
+  dayStatus: BusinessDayStatus | null;
+  sod: Record<string, unknown> | null;
+  eod: Record<string, unknown> | null;
+};

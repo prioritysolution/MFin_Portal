@@ -10,7 +10,7 @@ import { TextAreaField } from "@/components/ui/Form";
 import { PageToast, useToastNotice } from "@/components/ui/PageToast";
 import type { SelectOption } from "@/components/ui/Select";
 import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
-import { todayYmd } from "@/features/deposits/savings/deposit-account.rules";
+import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import { fetchApplOptions, fetchApplOptionsBatch } from "@/features/master/appl-options";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
 import type { Branch } from "@/features/master/branch/types/branch.types";
@@ -69,7 +69,7 @@ export function ShareSubscriptionView() {
   const tCommon = useTranslations("common");
   const format = useFormatter();
   const router = useRouter();
-  const today = todayYmd();
+  const { businessDate: today } = useBusinessDay();
   const pageMeta = useMemo(() => onboardingModulePages.shareSubscription.toJSON(), []);
 
   const [user, setUser] = useState<ReturnType<typeof getStoredAuthUser>>(null);

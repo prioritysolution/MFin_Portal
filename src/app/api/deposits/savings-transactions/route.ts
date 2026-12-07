@@ -6,6 +6,8 @@ import {
   listSavingsTransactions,
 } from "@/features/deposits/savings-transaction/services/savings-transaction.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
+import { ApiError } from "@/lib/api/errors";
+import { groupCollectionIdSchema } from "@/features/deposits/savings-transaction/schemas/savings-group-collection.schema";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
 import { listDepositAccounts } from "@/features/deposits/savings/services/deposit-account.service";
 
@@ -25,6 +27,10 @@ export async function GET(request: Request) {
   try {
     const user = await requireSessionUser();
     const { searchParams } = new URL(request.url);
+    const collectionGroupId = groupCollectionIdSchema.optional().safeParse(searchParams.get("collection_group_id") ?? undefined);
+    if (!collectionGroupId.success) {
+      throw new ApiError({ status: 422, code: "VALIDATION", message: "Supply a valid collection group ID." });
+    }
     const result = await listSavingsTransactions({
       page: readOptionalNumber(searchParams.get("page")),
       perPage: readOptionalNumber(searchParams.get("per_page")),
@@ -32,6 +38,7 @@ export async function GET(request: Request) {
       accountId: readOptionalNumber(searchParams.get("account_id")),
       memberId: readOptionalNumber(searchParams.get("member_id")),
       groupId: readOptionalNumber(searchParams.get("group_id")),
+      collectionGroupId: collectionGroupId.data,
       branchId: resolveBranchFilter(
         user,
         readOptionalNumber(searchParams.get("branch_id")),
@@ -76,9 +83,13 @@ export async function POST(request: Request) {
       if (!Number.isInteger(transId) || transId <= 0) {
         return NextResponse.json({ success: false, message: "A valid transaction is required" }, { status: 422 });
       }
-      const result = await listSavingsTransactions({ transId, branchId, perPage: 1 });
-      if (!result.items.some((item) => item.transId === transId)) {
-        return NextResponse.json({ success: false, message: "Transaction not found" }, { status: 404 });
+      // Skip listSavingsTransactions preflight for non-admins: SavingsTransactionList
+      // restricts non-admins to their own created_by rows, whereas makers cannot approve own rows.
+      if (user.isAdmin) {
+        const result = await listSavingsTransactions({ transId, branchId, perPage: 1 });
+        if (!result.items.some((item) => item.transId === transId)) {
+          return NextResponse.json({ success: false, message: "Transaction not found" }, { status: 404 });
+        }
       }
     } else {
       const accountId = Number(payload.accountId);

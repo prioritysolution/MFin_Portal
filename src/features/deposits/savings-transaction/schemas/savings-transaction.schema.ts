@@ -19,6 +19,8 @@ const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const savingsTransactionDtoSchema = z
   .object({
     trans_id: requiredInt,
+    batch_id: optionalInt.nullish(),
+    collection_group_id: optionalInt.nullish(),
     trans_no: optionalText,
     account_id: requiredInt,
     appl_no: optionalText,

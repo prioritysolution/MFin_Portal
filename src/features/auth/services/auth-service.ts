@@ -12,11 +12,13 @@ import {
 } from "@/lib/auth/session";
 import { mapAuthUserDto, mapLoginDataToSession } from "@/features/auth/mappers/auth-mapper";
 import {
+  parseBusinessDayResponse,
   parseLoginDataResponse,
   parseMeDataResponse,
 } from "@/features/auth/schemas/auth-response.schema";
 import type {
   AuthUser,
+  BusinessDay,
   LoginRequest,
 } from "@/features/auth/types/auth";
 
@@ -143,4 +145,34 @@ export async function changePasswordWithLaravel(input: ChangePasswordInput): Pro
     throw new ApiError({ message: "Unauthorized", status: 401, code: "UNAUTHORIZED" });
   }
   await api.post<null>(endpoints.auth.changePassword, input, { accessToken: token });
+}
+
+/** Laravel: GET /api/auth/business-day */
+export async function fetchBusinessDayFromLaravel(): Promise<BusinessDay> {
+  const session = await getAuthSession();
+  if (!session) {
+    throw new ApiError({ message: "Unauthorized", status: 401, code: "UNAUTHORIZED" });
+  }
+  const rawData = await api.get<unknown>(endpoints.auth.businessDay, {
+    accessToken: session.token,
+    expectEnvelope: true,
+  });
+
+  const parsed = parseBusinessDayResponse(rawData);
+  if (!parsed.ok) {
+    logAuthValidationFailure(endpoints.auth.businessDay, parsed.issues);
+    throw new ApiError({
+      message: "Unexpected business day response shape",
+      status: 500,
+      code: "UNEXPECTED",
+      upstream: {
+        path: endpoints.auth.businessDay,
+        method: "GET",
+        status: 200,
+        message: parsed.issues.join("; "),
+      },
+    });
+  }
+
+  return parsed.data;
 }

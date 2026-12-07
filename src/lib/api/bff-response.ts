@@ -99,6 +99,14 @@ function validationSentences(error: ApiError): string[] {
 }
 
 function clientMessageFor(error: ApiError): string {
+  // For 503 Service Unavailable (e.g. un-migrated tenant feature gates), pass a sanitized client-safe message.
+  if (error.status === 503) {
+    const trimmed = error.message?.trim();
+    if (trimmed && trimmed.length <= 200 && !/[\\{}$]/.test(trimmed)) {
+      return trimmed;
+    }
+    return SAFE_MESSAGE.SERVER;
+  }
   // Prefer stable code messages for server/unexpected to avoid leaking internals.
   if (error.code === "SERVER") {
     return SAFE_MESSAGE[error.code];

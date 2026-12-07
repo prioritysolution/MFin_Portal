@@ -215,6 +215,7 @@ export function Select({
   ) {
     if (event.key === "ArrowDown") {
       event.preventDefault();
+      if (activeIndex >= filtered.length - 1) onReachEnd?.();
       setActiveIndex((index) =>
         Math.min(index + 1, Math.max(filtered.length - 1, 0)),
       );
@@ -231,6 +232,7 @@ export function Select({
     } else if (event.key === "End") {
       event.preventDefault();
       setActiveIndex(Math.max(filtered.length - 1, 0));
+      onReachEnd?.();
     }
   }
 
