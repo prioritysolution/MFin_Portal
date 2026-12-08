@@ -77,8 +77,17 @@ export function SavingsGroupCollectionPanel({
   const [entries, setEntries] = useState<Record<number, Entry>>({});
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [mode, setMode] = useState<Draft["mode"]>("CA");
-  const [transDate, setTransDate] = useState("");
-  const [effectDate, setEffectDate] = useState("");
+  const [transDate, setTransDate] = useState(today);
+  const [effectDate, setEffectDate] = useState(today);
+  const prevBusinessDateRef = useRef(today);
+
+  useEffect(() => {
+    const prev = prevBusinessDateRef.current;
+    if (prev === today) return;
+    prevBusinessDateRef.current = today;
+    setTransDate((current) => (current === prev ? today : current));
+    setEffectDate((current) => (current === prev ? today : current));
+  }, [today]);
   const [foId, setFoId] = useState("");
   const officerEdited = useRef(false);
   const [officers, setOfficers] = useState<{ value: string; label: string }[]>([]);
@@ -266,6 +275,8 @@ export function SavingsGroupCollectionPanel({
       setUnconfirmed(null);
       setEntries({});
       setRowErrors({});
+      setTransDate(today);
+      setEffectDate(today);
       setExpanded(false);
       setMemberReload((value) => value + 1);
       onSaved(result.batch, result.message);
@@ -371,7 +382,9 @@ export function SavingsGroupCollectionPanel({
               onChange={(value) => setMode(TRANS_MODES.find((code) => code === value))} />
             <DateField label={t("form.transDate")} value={transDate} max={today} disabled={!group || entryLocked}
               onChange={(value) => {
-                if (effectDate > (value || today)) setEffectDate("");
+                setEffectDate((current) =>
+                  current === transDate || (value && current > value) ? value : current,
+                );
                 setTransDate(value);
               }} />
             <DateField label={t("form.effectDate")} value={effectDate} max={transDate || today} disabled={!group || entryLocked} onChange={setEffectDate} />
