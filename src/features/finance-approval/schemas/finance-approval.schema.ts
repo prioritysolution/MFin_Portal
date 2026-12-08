@@ -20,6 +20,7 @@ export const financeApprovalListQuerySchema = z.object({
   itemType: z.enum(FINANCE_APPROVAL_ITEM_TYPES).optional(),
   branchId: z.number().int().positive().optional(),
   keyword: z.string().trim().max(100).optional(),
+  excludeBatched: z.boolean().optional(),
   page: z.number().int().min(1).optional(),
   perPage: z.number().int().min(1).max(200).optional(),
 });

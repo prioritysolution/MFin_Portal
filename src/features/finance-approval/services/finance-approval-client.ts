@@ -83,6 +83,7 @@ function withQuery(query: FinanceApprovalListQuery, page: FinanceApprovalPage): 
     item_type: query.itemType,
     branch_id: query.branchId,
     keyword: query.keyword,
+    exclude_batched: page === "deposit" && query.excludeBatched ? 1 : undefined,
     page: query.page,
     per_page: query.perPage,
   };

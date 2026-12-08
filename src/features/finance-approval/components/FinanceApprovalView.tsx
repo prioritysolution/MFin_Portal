@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Banknote,
   CheckCircle2,
@@ -9,6 +10,8 @@ import {
   Landmark,
   RefreshCw,
   ShieldCheck,
+  UserRound,
+  Users,
   UsersRound,
   XCircle,
 } from "lucide-react";
@@ -17,6 +20,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { SectionTabs, type SectionTab } from "@/components/shared/SectionTabs";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/Alert";
@@ -29,6 +33,7 @@ import {
   isFinanceApprovalClientError,
   submitFinanceApprovalAction,
 } from "../services/finance-approval-client";
+import { DepositBatchApprovalPanel } from "./DepositBatchApprovalPanel";
 import { VoucherApprovalDetailModal } from "./VoucherApprovalDetailModal";
 import { isVoucherApprovalPage } from "../types/finance-approval.types";
 import type {
@@ -72,7 +77,14 @@ function moneyValue(value: number | null): number {
 export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName }: Props) {
   const format = useFormatter();
   const t = useTranslations("financeApproval");
+  const tb = useTranslations("financeApproval.depositBatches");
   const tBorrowing = useTranslations("financeApproval.borrowingReceipt");
+  const isDepositPage = approvalPage === "deposit";
+  const searchParams = useSearchParams();
+  const [depositTab, setDepositTab] = useState<"individual" | "group">(() =>
+    approvalPage === "deposit" && searchParams.get("tab") === "group" ? "group" : "individual",
+  );
+  const [batchLoading, setBatchLoading] = useState(false);
   const isVoucher = isVoucherApprovalPage(approvalPage);
   const isBorrowing = approvalPage === "borrowings";
   const [detail, setDetail] = useState<FinanceApprovalItem | null>(null);
@@ -134,6 +146,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
   }, [isHead, setErrorMessage, t]);
 
   const load = useCallback(async () => {
+    if (isDepositPage && depositTab === "group") return;
     const version = ++requestVersion.current;
     setLoading(true);
     setLoadError(null);
@@ -142,6 +155,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
         itemType: itemType || undefined,
         branchId: isHead && branchFilter ? Number(branchFilter) : undefined,
         keyword: appliedSearch || undefined,
+        excludeBatched: isDepositPage ? true : undefined,
         page,
         perPage,
       }, approvalPage);
@@ -165,7 +179,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [approvalPage, appliedSearch, branchFilter, isHead, itemType, page, perPage, t]);
+  }, [approvalPage, appliedSearch, branchFilter, depositTab, isDepositPage, isHead, itemType, page, perPage, t]);
 
   useEffect(() => {
     void load();
@@ -174,9 +188,9 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
 
   const refreshQueue = useCallback(() => {
     requestVersion.current += 1;
-    setLoading(true);
+    if (!(isDepositPage && depositTab === "group")) setLoading(true);
     setRefreshVersion((version) => version + 1);
-  }, []);
+  }, [depositTab, isDepositPage]);
 
   const openDecision = useCallback(
     (item: FinanceApprovalItem, approve: boolean) => {
@@ -338,6 +352,24 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
 
   const visibleAmount = rows.reduce((sum, row) => sum + moneyValue(row.amount), 0);
   const restrictedCount = rows.filter((row) => !row.canApprove).length;
+  const showGroupBatches = isDepositPage && depositTab === "group";
+  const depositTabs = useMemo<SectionTab<"individual" | "group">[]>(
+    () => [
+      {
+        id: "individual",
+        title: tb("individualTab"),
+        description: tb("individualHint"),
+        icon: UserRound,
+      },
+      {
+        id: "group",
+        title: tb("groupTab"),
+        description: tb("groupHint"),
+        icon: Users,
+      },
+    ],
+    [tb],
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -348,7 +380,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
             type="button"
             variant="secondary"
             icon={RefreshCw}
-            loading={loading}
+            loading={showGroupBatches ? batchLoading : loading}
             onClick={refreshQueue}
           >
             {t("refresh")}
@@ -357,6 +389,36 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
       />
       <PageToast message={toastMessage} />
       <PageToast message={errorMessage} tone="error" />
+
+      {isDepositPage ? (
+        <SectionTabs<"individual" | "group">
+          label={tb("tabsLabel")}
+          activeId={depositTab}
+          tabs={depositTabs}
+          onChange={(nextTab) => {
+            if (nextTab === depositTab) return;
+            const url = new URL(window.location.href);
+            if (nextTab === "group") url.searchParams.set("tab", "group");
+            else url.searchParams.delete("tab");
+            window.history.replaceState(null, "", url);
+            setDepositTab(nextTab);
+          }}
+        />
+      ) : null}
+
+      {showGroupBatches ? (
+        <DepositBatchApprovalPanel
+          isHead={isHead}
+          branchId={branchId}
+          branchName={branchName}
+          branchOptions={branchOptions}
+          refreshVersion={refreshVersion}
+          onLoadingChange={setBatchLoading}
+          onSuccessToast={setToastMessage}
+          onRefresh={refreshQueue}
+        />
+      ) : (
+        <>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
@@ -566,6 +628,8 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
           </FormField>
         </div>
       </ConfirmDialog>
+        </>
+      )}
     </div>
   );
 }

@@ -771,16 +771,31 @@ export function SavingsTransactionView({
     label: t(`statuses.${code}`),
   }));
   const historyColumns: DataTableColumn<SavingsTransaction>[] = groupView
-    ? [...columns, {
-        id: "batch",
-        header: t("bulk.batch"),
-        cell: ({ batchId }) => batchId == null ? "—" : (
-          <Button type="button" size="sm" variant="ghost" className="whitespace-nowrap"
-            onClick={() => { batches.select(batchId); setPage(1); }}>
-            {t("bulk.batchTitle", { id: batchId })}
-          </Button>
-        ),
-      }]
+    ? columns.map((column) =>
+        column.id === "type"
+          ? {
+              id: "batch",
+              header: t("bulk.batch"),
+              cell: ({ batchId }) =>
+                batchId == null ? (
+                  "—"
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="whitespace-nowrap"
+                    onClick={() => {
+                      batches.select(batchId);
+                      setPage(1);
+                    }}
+                  >
+                    {t("bulk.batchTitle", { id: batchId })}
+                  </Button>
+                ),
+            }
+          : column,
+      )
     : columns;
 
   return (
@@ -1196,7 +1211,7 @@ export function SavingsTransactionView({
         errorMessage={loadError ?? undefined}
         onRetry={refreshHistory}
         emptyTitle={t("table.empty")}
-        minWidth={groupView ? "1160px" : "1040px"}
+        minWidth="1040px"
         actions={
           <Button
             type="button"

@@ -102,6 +102,7 @@ export async function listFinanceApprovals(
           item_type: !page || page === "deposit" ? query.itemType : undefined,
           branch_id: query.branchId,
           keyword: query.keyword,
+          exclude_batched: page === "deposit" && query.excludeBatched ? 1 : undefined,
           page: query.page ?? 1,
           per_page: query.perPage ?? DEFAULT_PER_PAGE,
         },

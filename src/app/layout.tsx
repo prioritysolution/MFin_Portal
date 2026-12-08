@@ -10,6 +10,7 @@ import { MENU_BOOT_SCRIPT } from "@/features/navigation/utils/menu-boot-script";
 import { FormErrorFocus } from "@/components/shared/FormErrorFocus";
 import { NumberInputWheelGuard } from "@/components/shared/NumberInputWheelGuard";
 import { ServiceWorkerRegister } from "@/components/shared/ServiceWorkerRegister";
+import { BrandLoaderHost } from "@/components/shared/BrandLoaderHost";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -73,7 +74,10 @@ export default async function RootLayout({ children }: RootLayoutProps) {
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{ __html: MENU_BOOT_SCRIPT }}
         />
-        <ThemeProvider initialTheme={theme}>{children}</ThemeProvider>
+        <ThemeProvider initialTheme={theme}>
+          {children}
+          <BrandLoaderHost />
+        </ThemeProvider>
       </body>
     </html>
   );

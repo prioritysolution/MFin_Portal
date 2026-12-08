@@ -1,4 +1,6 @@
 import Image from "next/image";
+import { ANIMATED_LOGO_ROUND_MS } from "./brand-loader-hold";
+import { BrandLoaderBeacon } from "./BrandLoaderHost";
 
 const ANIMATED_LOGO_SRC = "/PrioSuite_Transparent_Logo.gif";
 const ANIMATED_LOGO_SIZE = 512;
@@ -12,6 +14,8 @@ export type BrandLoaderBaseProps = {
   title?: string;
   message?: string;
   variant?: BrandLoaderVariant;
+  minRoundMs?: number;
+  trackHold?: boolean;
   className?: string;
 };
 
@@ -24,6 +28,8 @@ export function BrandLoaderBase({
   title = "Loading",
   message = "Please wait…",
   variant = "fullscreen",
+  minRoundMs = ANIMATED_LOGO_ROUND_MS,
+  trackHold = true,
   className = "",
 }: BrandLoaderBaseProps) {
   const containerClass =
@@ -74,6 +80,15 @@ export function BrandLoaderBase({
       >
         <div className="brand-loader-bar h-full w-1/2 rounded-full" />
       </div>
+
+      {trackHold ? (
+        <BrandLoaderBeacon
+          appName={appName}
+          title={title}
+          message={message}
+          minRoundMs={minRoundMs}
+        />
+      ) : null}
     </div>
   );
 }

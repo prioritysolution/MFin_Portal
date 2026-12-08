@@ -50,6 +50,7 @@ export type FinanceApprovalListQuery = {
   itemType?: FinanceApprovalItemType;
   branchId?: number;
   keyword?: string;
+  excludeBatched?: boolean;
   page?: number;
   perPage?: number;
 };
