@@ -127,7 +127,7 @@ export function DepositBatchApprovalPanel({
       try {
         const result = await fetchGroupCollectionBatches(
           {
-            transTypeCd: transTypeCd
+            transactionType: transTypeCd
               ? (Number(transTypeCd) as GroupCollectionType)
               : undefined,
             keyword: appliedSearch || undefined,
