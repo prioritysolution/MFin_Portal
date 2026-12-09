@@ -431,6 +431,31 @@ export function GeneralLedgerOpening({
 
   const dirtyRows = useMemo(() => rows.filter(isRowDirty), [rows]);
 
+  const liveSummary = useMemo(() => {
+    let debitPaise = 0;
+    let creditPaise = 0;
+    let entered = 0;
+    for (const row of rows) {
+      const raw = row.openBalance.trim();
+      if (!raw) continue;
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num < 0) continue;
+      entered += 1;
+      const paise = Math.round(num * 100);
+      if (row.balanceType === "CR") creditPaise += paise;
+      else debitPaise += paise;
+    }
+    const diffPaise = debitPaise - creditPaise;
+    return {
+      entered,
+      total: rows.length,
+      debit: debitPaise / 100,
+      credit: creditPaise / 100,
+      diff: Math.abs(diffPaise) / 100,
+      higherSide: diffPaise > 0 ? ("DR" as const) : diffPaise < 0 ? ("CR" as const) : null,
+    };
+  }, [rows]);
+
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredRows.length / pageSize)));
   const pagedRows = useMemo(
     () => filteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize),
@@ -930,7 +955,7 @@ export function GeneralLedgerOpening({
         }}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
         <Button
           type="button"
           variant="danger"
@@ -940,6 +965,43 @@ export function GeneralLedgerOpening({
         >
           {tAct("deleteSelected", { count: selectedSavedIds.length })}
         </Button>
+
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          <span className="text-xs text-muted">{t("liveSummaryHint")}</span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-medium text-muted">{t("liveEnteredLabel")}</span>
+            <span className="font-semibold tabular-nums text-foreground">
+              {liveSummary.entered}/{liveSummary.total}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-medium text-muted">{t("liveDebitLabel")}</span>
+            <span className="font-mono font-semibold tabular-nums text-blue-700">
+              {money(liveSummary.debit)}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-medium text-muted">{t("liveCreditLabel")}</span>
+            <span className="font-mono font-semibold tabular-nums text-violet-700">
+              {money(liveSummary.credit)}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-medium text-muted">{t("liveDiffLabel")}</span>
+            <span className="font-mono font-semibold tabular-nums text-foreground">
+              {money(liveSummary.diff)}
+            </span>
+            {liveSummary.diff === 0 && (liveSummary.debit > 0 || liveSummary.credit > 0) ? (
+              <Badge tone="success" caps={false}>
+                {t("liveBalanced")}
+              </Badge>
+            ) : liveSummary.higherSide ? (
+              <Badge tone="warning" caps={false}>
+                {liveSummary.higherSide === "DR" ? t("debitShort") : t("creditShort")}
+              </Badge>
+            ) : null}
+          </div>
+        </div>
       </div>
 
       <ConfirmDialog

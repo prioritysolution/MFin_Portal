@@ -561,11 +561,6 @@ export function GeneralSettingsView({
                               <p className="font-medium text-slate-900">
                                 {setting.purpose}
                               </p>
-                              {setting.code === "FinApprv" ? (
-                                <p className="mt-0.5 max-w-2xl text-xs leading-4 text-amber-800">
-                                  {t("financeApprovalImpact")}
-                                </p>
-                              ) : null}
                             </td>
 
                             <td className="px-4 py-2 align-middle font-mono text-xs text-muted whitespace-nowrap">
