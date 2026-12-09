@@ -33,7 +33,7 @@ export async function GET(request: Request) {
       searchParams.get("is_active") ?? searchParams.get("status");
 
     const ledgerType = readOptionalText(searchParams.get("ledger_type"));
-    if (ledgerType && (!/^\d+$/.test(ledgerType) || Number(ledgerType) < 1 || Number(ledgerType) > 255)) {
+    if (ledgerType && (!/^\d+$/.test(ledgerType) || Number(ledgerType) < 1 || Number(ledgerType) > 127)) {
       throw new ApiError({ message: "Invalid ledger type", status: 422, code: "VALIDATION" });
     }
 

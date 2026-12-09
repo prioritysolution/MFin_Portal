@@ -25,6 +25,7 @@ export const endpoints = {
     openingDepositExport: "/api/opening/deposits/export",
     openingLoans: "/api/opening/loans",
     openingLoanExport: "/api/opening/loans/export",
+    openingLedgerBalances: "/api/opening/ledger-balances",
     menu: "/api/menu",
     dashboard: "/api/dashboard",
     auditLog: "/api/security/audit-log",
@@ -504,6 +505,13 @@ export const endpoints = {
     delete: "/api/OpeningLoanDraftDelete",
     export: "/api/OpeningLoanDraftExport",
     finalize: "/api/OpeningLoanDraftFinalize",
+  },
+  openingLedgerBalance: {
+    list: "/api/OpeningLedgerBalanceList",
+    add: "/api/OpeningLedgerBalanceAdd",
+    edit: "/api/OpeningLedgerBalanceEdit",
+    save: "/api/OpeningLedgerBalanceSave",
+    delete: "/api/OpeningLedgerBalanceDelete",
   },
   virtualBank: {
     banks: "/api/VirtualBankList",

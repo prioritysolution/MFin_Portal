@@ -69,6 +69,7 @@ export type GroupCollectionBatch = {
     amount: number;
     balanceAfter: number | null;
     voucherId: number | null;
+    voucherNo?: string | null;
     utrNo?: string | null;
   }[];
 };

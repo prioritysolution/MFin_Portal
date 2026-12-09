@@ -284,7 +284,7 @@ function AcctLedgerFormBody({
         options={[
           ...ledgerTypes.filter((option) => !cashTaken || option.label.trim().toLocaleLowerCase() !== "cash"),
           ...(form.ledgerType && !ledgerTypes.some((option) => option.value === form.ledgerType)
-            ? [{ value: form.ledgerType, label: form.ledgerType }]
+            ? [{ value: form.ledgerType, label: ledger?.ledgerTypeDesc || form.ledgerType }]
             : []),
         ]}
       />

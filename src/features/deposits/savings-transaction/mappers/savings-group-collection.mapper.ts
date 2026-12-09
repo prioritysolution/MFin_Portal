@@ -45,6 +45,7 @@ export function mapGroupCollectionBatch(dto: z.infer<typeof groupCollectionBatch
     amount: item.amount,
     balanceAfter: item.balance_after,
     voucherId: item.voucher_id ?? null,
+    voucherNo: item.voucher_no?.trim() || null,
     utrNo: item.utr_no?.trim() || null,
   }));
   return {

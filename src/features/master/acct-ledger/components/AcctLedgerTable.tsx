@@ -69,9 +69,9 @@ export function AcctLedgerTable({
           return (
             <div className="min-w-0">
               <p className="truncate text-slate-800">{name}</p>
-              {row.categCode ? (
+              {row.categCode || row.categyType ? (
                 <p className="font-mono text-[11px] text-slate-500">
-                  {row.categCode}
+                  {[row.categCode, row.categyType].filter(Boolean).join(" · ")}
                 </p>
               ) : null}
             </div>
@@ -107,7 +107,10 @@ export function AcctLedgerTable({
         cell: (row) =>
           row.ledgerType ? (
             <Badge tone="info" caps>
-              {ledgerTypes.find((option) => option.value === row.ledgerType)?.label ?? row.ledgerType}
+              {row.ledgerTypeDesc ??
+                ledgerTypes.find((option) => option.value === row.ledgerType)
+                  ?.label ??
+                row.ledgerType}
             </Badge>
           ) : (
             <span className="text-slate-400">—</span>

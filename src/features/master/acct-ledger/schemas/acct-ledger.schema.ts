@@ -24,6 +24,7 @@ export const acctLedgerDtoSchema = z.object({
   ledger_code: z.string(),
   ledger_name: z.string(),
   ledger_type: z.union([z.string(), z.number(), z.null()]).optional().transform((value) => value == null || String(value).trim() === "" ? null : String(value).trim()),
+  ledger_type_desc: nullableText,
   adjustable_eligible: boolish.nullable().optional(),
   mainhd_id: z.coerce.number().int().positive(),
   mainhd_code: nullableText,
@@ -31,6 +32,7 @@ export const acctLedgerDtoSchema = z.object({
   categ_id: z.coerce.number().int().positive().nullable().optional(),
   categ_code: nullableText,
   categ_name: nullableText,
+  categy_type: nullableText,
   is_active: boolish,
   created_by: z.coerce.number().int().nullable().optional(),
   created_at: nullableText,
@@ -66,7 +68,7 @@ const ledgerTypeSchema = z
     const trimmed = value.trim();
     return trimmed === "" ? null : /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
   })
-  .refine((value) => value == null || (Number.isInteger(value) && value > 0 && value <= 255), {
+  .refine((value) => value == null || (Number.isInteger(value) && value > 0 && value <= 127), {
     message: "Ledger type is invalid",
   });
 

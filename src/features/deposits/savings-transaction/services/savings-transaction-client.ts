@@ -68,8 +68,12 @@ export function fetchGroupCollectionMembers(groupId: number, signal?: AbortSigna
 }
 
 export function fetchGroupCollectionBatch(batchId: number, signal?: AbortSignal) {
-  return groupCollectionRequest<GroupCollectionBatch>(
-    `${endpoints.bff.savingsGroupCollection}?batch_id=${batchId}`, { signal },
+  const url = `${endpoints.bff.savingsGroupCollection}?batch_id=${batchId}`;
+  if (signal) return groupCollectionRequest<GroupCollectionBatch>(url, { signal });
+  return dedupeRequest(
+    `deposits:savings-group-batch:${batchId}`,
+    () => groupCollectionRequest<GroupCollectionBatch>(url),
+    0,
   );
 }
 

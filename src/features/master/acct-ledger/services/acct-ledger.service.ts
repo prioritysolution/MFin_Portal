@@ -222,21 +222,16 @@ async function assertCashLedgerUnique(ledgerType: string | number | null | undef
   if (cashOptions.length !== 1) {
     throw new ApiError({ message: "Unable to identify the cash ledger type", status: 422, code: "VALIDATION" });
   }
-  if (String(ledgerType) !== String(cashOptions[0].optCode)) return;
-  let page = 1;
-  let lastPage = 1;
-  const cashLedgers: AcctLedger[] = [];
-  do {
-    const result = await listAcctLedgers({ page, perPage: 200 });
-    cashLedgers.push(...result.items.filter((item) => item.ledgerType === String(cashOptions[0].optCode)));
-    if (!result.meta && result.items.length === 200) {
-      throw new ApiError({ message: "Unable to verify existing cash ledgers", status: 500, code: "UNEXPECTED" });
-    }
-    lastPage = result.meta?.lastPage ?? 1;
-    page += 1;
-  } while (page <= lastPage);
+  const cashCode = String(cashOptions[0].optCode);
+  if (String(ledgerType) !== cashCode) return;
+  const result = await listAcctLedgers({
+    page: 1,
+    perPage: 20,
+    ledgerType: cashCode,
+  });
+  const cashLedgers = result.items.filter((item) => item.ledgerType === cashCode);
   if (ledgerId != null && cashLedgers.some((item) => item.ledgerId === ledgerId)) return;
   if (cashLedgers.length) {
-    throw new ApiError({ message: "A cash ledger already exists", status: 422, code: "VALIDATION" });
+    throw new ApiError({ message: "Only one Cash ledger is allowed.", status: 422, code: "VALIDATION" });
   }
 }

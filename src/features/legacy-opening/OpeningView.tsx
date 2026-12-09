@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { BadgeIndianRupee, Banknote, Coins, HandHeart, Users } from "lucide-react";
+import { BadgeIndianRupee, Banknote, BookOpen, Coins, HandHeart, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { SectionTabs } from "@/components/shared/SectionTabs";
 import { LoadingState } from "@/components/shared/LoadingState";
@@ -17,6 +17,7 @@ import { ShareAccountOpening } from "./ShareAccountOpening";
 import { GeneralFundOpening } from "./GeneralFundOpening";
 import { LoanAccountOpening } from "./OtherAccountOpenings";
 import { ThriftFundOpening } from "./ThriftFundOpening";
+import { GeneralLedgerOpening } from "./GeneralLedgerOpening";
 import { OpeningCustomerField } from "./OpeningCustomerField";
 import { OpeningCustomerType } from "./OpeningCustomerType";
 import { OpeningDraftTable } from "./OpeningDraftTable";
@@ -39,7 +40,7 @@ import type { FinYear } from "@/features/master/fin-year";
 import { formatDateDMY } from "@/lib/date-format";
 import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
 
-const TAB_IDS = ["deposit", "share", "gf", "tf", "loan"] as const;
+const TAB_IDS = ["deposit", "share", "gf", "tf", "loan", "gl"] as const;
 type Tab = (typeof TAB_IDS)[number];
 const TAB_STORAGE_KEY = "mfin.opening.active-tab";
 type SavingsDefaults = { schemeId: string; customerType: "1" | "2"; remarks: string };
@@ -74,6 +75,7 @@ const products: Record<Tab, { type: string; scheme: string }> = {
   gf: { type: "GF", scheme: "" },
   tf: { type: "TF", scheme: "" },
   loan: { type: "LOAN", scheme: "" },
+  gl: { type: "GL", scheme: "" },
 };
 
 export function OpeningView() {
@@ -91,6 +93,7 @@ export function OpeningView() {
     { id: "gf" as const, title: tTabs("gf"), icon: HandHeart },
     { id: "tf" as const, title: tTabs("tf"), icon: Banknote },
     { id: "loan" as const, title: tTabs("loan"), icon: BadgeIndianRupee },
+    { id: "gl" as const, title: tTabs("gl"), icon: BookOpen },
   ];
 
   const [tab, setTab] = useState<Tab>("deposit");
@@ -420,7 +423,7 @@ export function OpeningView() {
     sbSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  if (!tabRestored) return <LoadingState variant="list" tabs={5} />;
+  if (!tabRestored) return <LoadingState variant="list" tabs={6} />;
 
   return (
     <div className="space-y-5">
@@ -476,6 +479,7 @@ export function OpeningView() {
       <GeneralFundOpening visible={tab === "gf"} selectedFinYear={selectedFinYear} />
       <ThriftFundOpening visible={tab === "tf"} selectedFinYear={selectedFinYear} />
       <LoanAccountOpening visible={tab === "loan"} selectedFinYear={selectedFinYear} />
+      <GeneralLedgerOpening visible={tab === "gl"} selectedFinYear={selectedFinYear} />
       <div className="space-y-5" hidden={tab !== "deposit" || form.type === "FD"}>
         <CollapsibleOpeningCard
           title={tSb("cardTitle")}

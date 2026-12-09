@@ -7,6 +7,7 @@ export type AcctLedgerDto = {
   ledger_code: string;
   ledger_name: string;
   ledger_type?: string | number | null;
+  ledger_type_desc?: string | null;
   adjustable_eligible?: boolean | number | string | null;
   mainhd_id: number;
   mainhd_code?: string | null;
@@ -14,6 +15,7 @@ export type AcctLedgerDto = {
   categ_id?: number | null;
   categ_code?: string | null;
   categ_name?: string | null;
+  categy_type?: string | null;
   is_active: boolean;
   created_by?: number | null;
   created_at?: string | null;
@@ -25,6 +27,7 @@ export type AcctLedger = {
   ledgerCode: string;
   ledgerName: string;
   ledgerType: string | null;
+  ledgerTypeDesc?: string | null;
   adjustableEligible: boolean | null;
   mainhdId: number;
   mainhdCode: string | null;
@@ -32,6 +35,7 @@ export type AcctLedger = {
   categId: number | null;
   categCode: string | null;
   categName: string | null;
+  categyType?: string | null;
   isActive: boolean;
   createdBy: number | null;
   createdAt: string | null;

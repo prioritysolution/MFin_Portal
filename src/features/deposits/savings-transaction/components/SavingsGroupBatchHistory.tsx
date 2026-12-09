@@ -7,10 +7,22 @@ import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/Form";
+import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
-import { formatDateDMY } from "@/lib/date-format";
-import { fetchGroupCollectionBatch, fetchGroupCollectionBatches, isSavingsTransactionClientError } from "../services/savings-transaction-client";
-import type { GroupCollectionBatch, GroupCollectionBatchSummary, GroupCollectionMember, GroupCollectionType } from "../types/savings-group-collection.types";
+import { apiDateToIso, formatDateDMY } from "@/lib/date-format";
+import {
+  fetchGroupCollectionBatch,
+  fetchGroupCollectionBatches,
+  fetchGroupCollectionMembers,
+  fetchSavingsTransactions,
+  isSavingsTransactionClientError,
+} from "../services/savings-transaction-client";
+import type {
+  GroupCollectionBatch,
+  GroupCollectionBatchSummary,
+  GroupCollectionMember,
+  GroupCollectionType,
+} from "../types/savings-group-collection.types";
 
 export function useSavingsGroupBatches(groupId: number | undefined, transactionType: GroupCollectionType) {
   const t = useTranslations("deposits.savingsTransaction");
@@ -176,10 +188,11 @@ export function SavingsGroupBatchSelect({ groupId, transactionType, fromDate, to
   );
 }
 
-export function SavingsGroupBatchTable({ id, batch, members, loading, error, onRefresh }: {
+export function SavingsGroupBatchTable({ id, batch, members, voucherNoByTransId, loading, error, onRefresh }: {
   id: number;
   batch: GroupCollectionBatch | null;
   members: GroupCollectionMember[];
+  voucherNoByTransId?: Map<number, string>;
   loading: boolean;
   error: string;
   onRefresh: () => void;
@@ -195,10 +208,13 @@ export function SavingsGroupBatchTable({ id, batch, members, loading, error, onR
   const columns: DataTableColumn<GroupCollectionBatch["items"][number]>[] = [
     { id: "member", header: t("table.member"), cell: (item) => {
       const member = memberById.get(item.memberId);
-      return member ? member.name + " · " + member.memberNo : t("bulk.memberId", { id: item.memberId });
+      if (member) return member.name + " · " + member.memberNo;
+      return item.memberName || t("bulk.memberId", { id: item.memberId });
     } },
     { id: "account", header: t("form.accountNo"), cell: (item) =>
-      memberById.get(item.memberId)?.accounts.find((account) => account.accountId === item.accountId)?.accountNo ?? item.accountId },
+      item.accountNo ||
+      memberById.get(item.memberId)?.accounts.find((account) => account.accountId === item.accountId)?.accountNo ||
+      item.accountId },
     {
       id: "transaction",
       header: t("table.transNo"),
@@ -215,7 +231,11 @@ export function SavingsGroupBatchTable({ id, batch, members, loading, error, onR
     },
     { id: "amount", header: t("form.amount"), align: "end", cell: (item) => money(item.amount) },
     { id: "balance", header: t("form.balanceAfter"), align: "end", cell: (item) => item.balanceAfter == null ? "—" : money(item.balanceAfter) },
-    { id: "voucher", header: t("bulk.voucherId"), cell: (item) => item.voucherId ?? "—" },
+    {
+      id: "voucher",
+      header: t("table.voucher"),
+      cell: (item) => item.voucherNo || voucherNoByTransId?.get(item.transactionId) || "—",
+    },
     { id: "status", header: t("table.status"), cell: (item) => (
       <Badge caps={false} tone={item.status === 1 ? "success" : item.status === 2 ? "warning" : "danger"}>{t("statuses." + item.status)}</Badge>
     ) },
@@ -244,5 +264,143 @@ export function SavingsGroupBatchTable({ id, batch, members, loading, error, onR
         onPageSizeChange: (size) => { setPageSize(size); setPage(1); } }}
       actions={<Button type="button" variant="secondary" size="sm" icon={RefreshCw}
         disabled={loading} onClick={onRefresh}>{t("bulk.refreshBatch")}</Button>} />
+  );
+}
+
+/** Modal displaying batch summary and every member transaction inside a group batch. */
+export function SavingsGroupBatchModal({
+  batchSummary,
+  onClose,
+}: {
+  batchSummary: GroupCollectionBatchSummary;
+  onClose: () => void;
+}) {
+  const t = useTranslations("deposits.savingsTransaction");
+  const common = useTranslations("common");
+  const format = useFormatter();
+  const money = (value: number) =>
+    format.number(value, { style: "currency", currency: "INR" });
+  const [batch, setBatch] = useState<GroupCollectionBatch | null>(null);
+  const [members, setMembers] = useState<GroupCollectionMember[]>([]);
+  const [voucherNoByTransId, setVoucherNoByTransId] = useState<Map<number, string>>(() => new Map());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    void Promise.all([
+      fetchGroupCollectionBatch(batchSummary.batchId),
+      fetchGroupCollectionMembers(batchSummary.groupId).catch(
+        () => [] as GroupCollectionMember[],
+      ),
+    ])
+      .then(async ([loadedBatch, loadedMembers]) => {
+        if (cancelled) return;
+        const nextVoucherMap = new Map<number, string>();
+        if (loadedBatch.items.some((item) => item.voucherId != null && !item.voucherNo)) {
+          const txDate = apiDateToIso(batchSummary.transactionDate ?? "") ?? undefined;
+          const txResult = await fetchSavingsTransactions({
+            collectionGroupId: batchSummary.groupId,
+            transTypeCd: batchSummary.transactionType,
+            statusCd: 1,
+            fromDate: txDate,
+            toDate: txDate,
+            perPage: 200,
+          }).catch(() => null);
+          if (txResult) {
+            for (const row of txResult.items) {
+              if (row.voucherNo) nextVoucherMap.set(row.transId, row.voucherNo);
+            }
+          }
+        }
+        if (cancelled) return;
+        setBatch(loadedBatch);
+        setMembers(loadedMembers);
+        setVoucherNoByTransId(nextVoucherMap);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setBatch(null);
+        setVoucherNoByTransId(new Map());
+        setError(
+          isSavingsTransactionClientError(err) ? err.message : t("bulk.batchFailed"),
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [batchSummary.batchId, batchSummary.groupId, batchSummary.transactionDate, batchSummary.transactionType, reloadKey, t]);
+
+  const utr = batch?.utrNo || batchSummary.utrNo;
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t("bulk.batchTitle", { id: batchSummary.batchId })}
+      subtitle={t("bulk.batchModalSubtitle")}
+      size="xl"
+      confirmOnClose={false}
+      footer={
+        <div className="flex justify-end">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {common("close")}
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/70 p-3 text-sm sm:grid-cols-4">
+          <div>
+            <p className="text-xs text-muted">{t("bulk.group")}</p>
+            <p className="font-medium text-slate-900">
+              {batchSummary.groupName || `#${batchSummary.groupId}`}
+              {batchSummary.groupCode ? ` · ${batchSummary.groupCode}` : ""}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-muted">{t("table.type")}</p>
+            <p className="font-medium text-slate-900">
+              {t(`types.${batchSummary.transactionType}`)}
+            </p>
+            {utr ? (
+              <p className="mt-0.5 font-mono text-[11px] text-slate-600">
+                UTR: {utr}
+              </p>
+            ) : null}
+          </div>
+          <div>
+            <p className="text-xs text-muted">{t("table.date")}</p>
+            <p className="font-medium text-slate-900">
+              {batchSummary.transactionDate
+                ? formatDateDMY(batchSummary.transactionDate)
+                : "—"}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-muted">{t("bulk.totalAmount")}</p>
+            <p className="font-semibold tabular-nums text-slate-900">
+              {money(batchSummary.totalAmount)}
+            </p>
+          </div>
+        </div>
+
+        <SavingsGroupBatchTable
+          id={batchSummary.batchId}
+          batch={batch}
+          members={members}
+          voucherNoByTransId={voucherNoByTransId}
+          loading={loading}
+          error={error}
+          onRefresh={() => setReloadKey((value) => value + 1)}
+        />
+      </div>
+    </Modal>
   );
 }

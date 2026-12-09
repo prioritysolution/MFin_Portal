@@ -142,6 +142,7 @@ export const groupCollectionBatchDto = z.object({
     amount: decimal,
     balance_after: decimal.nullable(),
     voucher_id: apiId.nullish(),
+    voucher_no: z.string().nullish(),
     utr_no: z.string().nullish(),
   })),
 });

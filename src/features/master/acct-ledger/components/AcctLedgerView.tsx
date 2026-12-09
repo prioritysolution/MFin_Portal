@@ -113,16 +113,11 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
       try {
         const cashOptions = ledgerTypes.filter((option) => !option.disabled && option.label.trim().toLocaleLowerCase() === "cash");
         if (cashOptions.length !== 1) throw new Error("Cash type unavailable");
-        const ids: number[] = [];
-        let pageNo = 1;
-        let lastPage = 1;
-        do {
-          const result = await fetchAcctLedgerList({ page: pageNo, perPage: 200 });
-          ids.push(...result.items.filter((item) => item.ledgerType === cashOptions[0].value).map((item) => item.ledgerId));
-          if (!result.meta && result.items.length === 200) throw new Error("Ledger pagination missing");
-          lastPage = result.meta?.lastPage ?? 1;
-          pageNo += 1;
-        } while (pageNo <= lastPage);
+        const cashCode = cashOptions[0].value;
+        const result = await fetchAcctLedgerList({ page: 1, perPage: 20, ledgerType: cashCode });
+        const ids = result.items
+          .filter((item) => item.ledgerType === cashCode)
+          .map((item) => item.ledgerId);
         if (!cancelled) setCashLedgerIds(ids);
       } catch (err) {
         if (cancelled) return;
@@ -260,17 +255,25 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
       setErrorMessage(undefined);
       try {
         const mainhdId = Number(appliedFilters.mainhdId);
+        const selectedCategoryName = appliedFilters.categId
+          ? categories.find((item) => item.value === appliedFilters.categId)?.label.trim()
+          : undefined;
+        const serverCategName =
+          selectedCategoryName && selectedCategoryName.length <= 100
+            ? selectedCategoryName
+            : undefined;
         const query = {
           keyword: appliedFilters.keyword.trim() || undefined,
           mainhdId:
             Number.isFinite(mainhdId) && mainhdId > 0 ? mainhdId : undefined,
           ledgerType: appliedFilters.ledgerType.trim() || undefined,
+          categName: serverCategName,
           isActive:
             appliedFilters.isActive === ""
               ? undefined
               : Number(appliedFilters.isActive),
         };
-        if (appliedFilters.categId) {
+        if (appliedFilters.categId && !serverCategName) {
           const matches: AcctLedger[] = [];
           let pageNo = 1;
           let lastPage = 1;
@@ -313,7 +316,7 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
     return () => {
       cancelled = true;
     };
-  }, [appliedFilters, page, pageSize, reloadKey, router, tErrors]);
+  }, [appliedFilters, categories, page, pageSize, reloadKey, router, tErrors]);
 
   function openCreate() {
     setFormMode("create");
@@ -372,6 +375,11 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
                 categCode: selectedHead?.categCode ?? item.categCode,
                 categName: selectedHead?.categName ?? item.categName,
                 ledgerType: input.ledgerType == null ? null : String(input.ledgerType),
+                ledgerTypeDesc:
+                  input.ledgerType == null
+                    ? null
+                    : ledgerTypes.find((opt) => opt.value === String(input.ledgerType))
+                        ?.label ?? item.ledgerTypeDesc,
                 isActive:
                   input.isActive !== undefined ? input.isActive : item.isActive,
               }
