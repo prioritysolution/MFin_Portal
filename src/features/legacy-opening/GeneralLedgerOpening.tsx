@@ -624,7 +624,6 @@ export function GeneralLedgerOpening({
               ...item,
               rowKey: `new-${item.ledgerId}`,
               savedId: null,
-              isExtraRow: false,
               subledgId: null,
               subledgCode: "",
               subledgName: "",
