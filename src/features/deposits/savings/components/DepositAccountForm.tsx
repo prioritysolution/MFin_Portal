@@ -1640,7 +1640,7 @@ function DepositAccountFormBody({
         setSignatories([
           primaryExisting
             ? draftFromSignatory(primaryExisting)
-            : emptySignatory(form.customer.id),
+            : { ...emptySignatory(), member: form.customer },
         ]);
         setSignatoryDeactivateIds([]);
       } else if (form.custTypeCd === CUST_TYPE_GROUP) {

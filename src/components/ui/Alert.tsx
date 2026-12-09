@@ -12,12 +12,14 @@ const toneClass: Record<AlertTone, string> = {
 
 type AlertProps = {
   children: ReactNode;
+  title?: string;
   tone?: AlertTone;
   className?: string;
 };
 
 export function Alert({
   children,
+  title,
   tone = "info",
   className = "",
 }: AlertProps) {
@@ -26,6 +28,7 @@ export function Alert({
       role={tone === "error" ? "alert" : "status"}
       className={`rounded-xl border px-4 py-3 text-sm ${toneClass[tone]} ${className}`.trim()}
     >
+      {title ? <p className="mb-1 font-semibold">{title}</p> : null}
       {children}
     </div>
   );
