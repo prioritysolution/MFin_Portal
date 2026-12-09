@@ -101,5 +101,8 @@ export function writeSavingsFilters(
   else url.searchParams.delete("page");
   if (accountId != null) url.searchParams.set("account_id", String(accountId));
   else url.searchParams.delete("account_id");
-  window.history.replaceState(null, "", url.toString());
+  const nextUrl = url.toString();
+  if (nextUrl !== window.location.href) {
+    window.history.replaceState(null, "", nextUrl);
+  }
 }

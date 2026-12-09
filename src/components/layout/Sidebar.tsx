@@ -173,7 +173,7 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
       const result = await fetchMenuClient({
         userId: user.userId,
         orgId: user.orgId,
-        roleId: user.roleId,
+        roleId: user.roles.length > 1 ? undefined : user.roleId,
         lang: menuLang,
       });
       if (cancelled) return;
@@ -216,7 +216,7 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
     return () => {
       cancelled = true;
     };
-  }, [menuLang, user.orgId, user.roleId, user.userId]);
+  }, [menuLang, user.orgId, user.roleId, user.roles.length, user.userId]);
 
   const activeNodeKey = useMemo(() => {
     if (shownMenu.status !== "ready") return null;
@@ -421,7 +421,13 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
 
           {shownMenu.status === "ready" ? (
             <nav className="space-y-1.5">
-              {shownMenu.items.filter((item) => !isDashboardMenuItem(item)).map((item) => {
+              {shownMenu.items
+                .filter(
+                  (item) =>
+                    !isDashboardMenuItem(item) &&
+                    (item.children.length > 0 || sanitizeMenuRoute(item.route) != null),
+                )
+                .map((item) => {
                 const key = String(item.id);
                 const active = isNodeActive(item, pathname);
                 const isOpen = expandedKey === key;

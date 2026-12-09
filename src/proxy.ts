@@ -16,28 +16,24 @@ import { canonicalSavingsDepositsPath } from "@/lib/navigation/savings-deposits-
 
 const intlMiddleware = createMiddleware(routing);
 
-const MENU_GUARDED_PREFIXES = ["/master", "/onboarding", "/deposits", "/los", "/lms", "/accounting", "/mis", "/hr", "/security", "/customer-kyc"];
+const MENU_GUARDED_PREFIXES = ["/master", "/onboarding", "/deposits", "/los", "/lms", "/accounting", "/mis", "/hr", "/security", "/customer-kyc", "/approval"];
 
 async function menuAllowsPath(pathname: string, session: NonNullable<Awaited<ReturnType<typeof readSessionFromRequest>>>): Promise<boolean> {
-  const roleIds = [...new Set([session.user.roleId, ...session.user.roles.map((role) => role.roleId)].filter((id): id is number => typeof id === "number"))];
-  if (roleIds.length === 0) return false;
-  const menus = await Promise.all(roleIds.map((roleId) => api.get<unknown[]>(endpoints.menuTree, {
+  const rows = await api.get<unknown[]>(endpoints.menuTree, {
     accessToken: session.token,
-    searchParams: { status: 1, role_id: roleId, lang: "EN" },
+    searchParams: { status: 1, lang: "EN" },
     expectEnvelope: true,
-  })));
-  const routes = menus.flatMap((rows) => {
-    if (!Array.isArray(rows)) throw new Error("Invalid menu response");
-    return rows.flatMap((row) => {
-      const parsed = menuTreeNodeDtoSchema.safeParse(row);
-      if (!parsed.success || parsed.data.status !== 1) return [];
-      const children = parsed.data.children.flatMap((child) => {
-        const result = menuTreeChildDtoSchema.safeParse(child);
-        return result.success ? [result.data] : [];
-      });
-      const node = mapMenuTreeNode({ ...parsed.data, children });
-      return [node.route, ...node.children.filter((child) => child.status === 1).map((child) => child.route)];
+  });
+  if (!Array.isArray(rows)) throw new Error("Invalid menu response");
+  const routes = rows.flatMap((row) => {
+    const parsed = menuTreeNodeDtoSchema.safeParse(row);
+    if (!parsed.success || parsed.data.status !== 1) return [];
+    const children = parsed.data.children.flatMap((child) => {
+      const result = menuTreeChildDtoSchema.safeParse(child);
+      return result.success ? [result.data] : [];
     });
+    const node = mapMenuTreeNode({ ...parsed.data, children });
+    return [node.route, ...node.children.filter((child) => child.status === 1).map((child) => child.route)];
   });
   return routes.some((route) => route != null && route !== "/" && (pathname === route || pathname.startsWith(`${route}/`)));
 }
@@ -132,7 +128,12 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.redirect(homeUrl);
   }
 
-  if (session && !session.user.isAdmin && MENU_GUARDED_PREFIXES.some((prefix) => pathnameWithoutLocale === prefix || pathnameWithoutLocale.startsWith(`${prefix}/`))) {
+  if (
+    session &&
+    !session.user.isAdmin &&
+    pathnameWithoutLocale !== "/approval" &&
+    MENU_GUARDED_PREFIXES.some((prefix) => pathnameWithoutLocale === prefix || pathnameWithoutLocale.startsWith(`${prefix}/`))
+  ) {
     try {
       if (!(await menuAllowsPath(pathnameWithoutLocale, session))) {
         return new NextResponse("Access denied", { status: 403 });

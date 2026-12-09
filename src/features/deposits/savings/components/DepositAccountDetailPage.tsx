@@ -39,6 +39,8 @@ export type DepositAccountNotice = {
   created: string;
   updated: string;
   openingPending: boolean;
+  openingVoucher?: string;
+  openingUtr?: string;
   voucherNote: string;
 };
 
@@ -58,6 +60,8 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
   const [reloadKey, setReloadKey] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [openingPending] = useState(notice.openingPending);
+  const [openingVoucher] = useState(notice.openingVoucher ?? "");
+  const [openingUtr] = useState(notice.openingUtr ?? "");
   const [voucherNote] = useState(notice.voucherNote);
   const [successMessage, setSuccessMessage] = useToastText();
   const [actionError, setActionError] = useToastText();
@@ -79,7 +83,15 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
     if (notice.created) setSuccessMessage(t("toast.created", { accountNo: notice.created }));
     else if (notice.updated) setSuccessMessage(t("toast.updated", { accountNo: notice.updated }));
     const url = new URL(window.location.href);
-    for (const key of ["created", "updated", "opening", "voucherNote"]) {
+    for (const key of [
+      "created",
+      "updated",
+      "opening",
+      "openingVoucher",
+      "openingMode",
+      "openingUtr",
+      "voucherNote",
+    ]) {
       url.searchParams.delete(key);
     }
     window.history.replaceState(null, "", url.toString());
@@ -216,6 +228,16 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
       />
 
       {openingPending ? <Alert tone="info">{t("view.openingPending")}</Alert> : null}
+      {openingVoucher || openingUtr ? (
+        <Alert tone="info">
+          {[
+            openingVoucher ? t("view.openingVoucher", { voucher: openingVoucher }) : "",
+            openingUtr ? t("view.openingUtr", { utr: openingUtr }) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </Alert>
+      ) : null}
       {voucherNote ? (
         <Alert tone="warning">{t("view.voucherNote", { note: voucherNote })}</Alert>
       ) : null}

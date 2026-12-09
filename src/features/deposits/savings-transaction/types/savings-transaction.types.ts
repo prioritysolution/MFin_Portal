@@ -19,6 +19,7 @@ export type SavingsTransaction = {
   effectDate: string;
   transMode: string;
   transModeDesc: string;
+  utrNo?: string | null;
   transTypeCd: number;
   transTypeDesc: string;
   transAmount: number;
@@ -88,6 +89,7 @@ export type SavingsTransactionAddInput = {
   transTypeCd: number;
   transAmount: number;
   transMode?: string | null;
+  utrNo?: string | null;
   transDate?: string | null;
   effectDate?: string | null;
   foId?: number | null;

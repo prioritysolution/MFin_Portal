@@ -12,34 +12,68 @@ import { addMonths, buildMonthGrid, parseYmd, startOfMonth, toYmd, WEEKDAY_KEYS 
 export type DateRange = { fromDate: string; toDate: string };
 type Boundary = keyof DateRange;
 
-export function DateRangePicker({ label, fromLabel, toLabel, placeholder, value, max, onChange }: {
-  label: string;
-  fromLabel: string;
-  toLabel: string;
-  placeholder: string;
+export type DateRangePickerProps = {
+  label?: string;
+  fromLabel?: string;
+  toLabel?: string;
+  placeholder?: string;
   value: DateRange;
-  max: string;
+  min?: string;
+  max?: string;
+  clearable?: boolean;
+  disabled?: boolean;
+  "aria-invalid"?: boolean;
   onChange: (value: DateRange) => void;
-}) {
+};
+
+export function DateRangePicker({
+  label,
+  fromLabel,
+  toLabel,
+  placeholder,
+  value,
+  min,
+  max,
+  clearable = true,
+  disabled = false,
+  onChange,
+  ...aria
+}: DateRangePickerProps) {
   const locale = useLocale();
   const ui = useTranslations("ui");
   const common = useTranslations("common");
+  const resolvedLabel = label ?? ui("dateRange");
+  const resolvedFromLabel = fromLabel ?? ui("dateRangeFrom");
+  const resolvedToLabel = toLabel ?? ui("dateRangeTo");
+  const resolvedPlaceholder = placeholder ?? ui("dateRangeAll");
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const fromButton = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const [placement, setPlacement] = useState<"bottom" | "top">("bottom");
   const [style, setStyle] = useState<CSSProperties>();
   const [draft, setDraft] = useState(value);
   const [boundary, setBoundary] = useState<Boundary>("fromDate");
-  const maxDate = parseYmd(max) ?? new Date();
-  const [month, setMonth] = useState(() => startOfMonth(maxDate));
+  const minDate = min ? parseYmd(min) : null;
+  const maxDate = max ? parseYmd(max) : null;
+  const fallbackNow = new Date();
+  const upperYear = maxDate ? maxDate.getFullYear() : fallbackNow.getFullYear() + 5;
+  const lowerYear = minDate
+    ? Math.min(minDate.getFullYear(), upperYear)
+    : (maxDate ? maxDate.getFullYear() : fallbackNow.getFullYear()) - 120;
+  const [month, setMonth] = useState(() =>
+    startOfMonth(maxDate ?? (minDate && minDate > fallbackNow ? minDate : fallbackNow)),
+  );
   const formatMonth = new Intl.DateTimeFormat(locale, { month: "long" });
   const formatDay = new Intl.DateTimeFormat(locale, { dateStyle: "full" });
-  const yearOptions = Array.from({ length: 121 }, (_, offset) => {
-    const year = String(maxDate.getFullYear() - offset);
-    return { value: year, label: year };
-  });
+  const yearOptions = Array.from(
+    { length: Math.max(1, upperYear - lowerYear + 1) },
+    (_, offset) => {
+      const year = String(upperYear - offset);
+      return { value: year, label: year };
+    },
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -51,6 +85,7 @@ export function DateRangePicker({ label, fromLabel, toLabel, placeholder, value,
       const above = box.top - 14;
       const height = panel.current?.scrollHeight ?? 406;
       const down = below >= height || below >= above;
+      setPlacement(down ? "bottom" : "top");
       setStyle({
         position: "fixed",
         zIndex: 240,
@@ -85,10 +120,15 @@ export function DateRangePicker({ label, fromLabel, toLabel, placeholder, value,
   }, [open]);
 
   function toggle() {
+    if (disabled) return;
     if (!open) {
       setDraft(value);
       setBoundary("fromDate");
-      setMonth(startOfMonth(parseYmd(value.fromDate || value.toDate) ?? maxDate));
+      const anchor = parseYmd(value.fromDate || value.toDate)
+        ?? (maxDate && maxDate < fallbackNow ? maxDate : null)
+        ?? (minDate && minDate > fallbackNow ? minDate : null)
+        ?? fallbackNow;
+      setMonth(startOfMonth(anchor));
     }
     setOpen(!open);
   }
@@ -105,30 +145,43 @@ export function DateRangePicker({ label, fromLabel, toLabel, placeholder, value,
   }
 
   function commit(next: DateRange) {
-    onChange(next);
+    const resolved =
+      !clearable && next.fromDate && !next.toDate
+        ? { fromDate: next.fromDate, toDate: next.fromDate }
+        : next;
+    onChange(resolved);
     setOpen(false);
     trigger.current?.focus();
   }
 
   const text = value.fromDate || value.toDate
     ? [value.fromDate ? formatDateDMY(value.fromDate) : "…", value.toDate ? formatDateDMY(value.toDate) : "…"].join(" – ")
-    : placeholder;
+    : resolvedPlaceholder;
+
+  const prevMonthDisabled = minDate
+    ? startOfMonth(addMonths(month, -1)) < startOfMonth(minDate)
+    : month.getFullYear() <= lowerYear && month.getMonth() === 0;
+  const nextMonthDisabled = max
+    ? toYmd(addMonths(month, 1)) > max
+    : month.getFullYear() >= upperYear && month.getMonth() === 11;
 
   return (
     <>
-      <button type="button" ref={trigger} aria-label={label + ", " + text}
+      <button type="button" ref={trigger} disabled={disabled}
+        aria-label={resolvedLabel + ", " + text}
+        aria-invalid={aria["aria-invalid"]}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
         onClick={toggle}
-        className="flex w-full items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2.5 text-start text-sm outline-none hover:border-border-strong focus-visible:border-brand focus-visible:shadow-[var(--focus-ring)]">
+        className="flex w-full items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2.5 text-start text-sm outline-none hover:border-border-strong focus-visible:border-brand focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50">
         <CalendarDays className="size-4 shrink-0 text-muted-soft" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">{text}</span>
+        <span className={`min-w-0 flex-1 truncate ${value.fromDate || value.toDate ? "font-medium text-slate-900" : "text-muted"}`}>{text}</span>
         <ChevronDown className="size-4 shrink-0 text-muted-soft" aria-hidden="true" />
       </button>
       {open && style ? createPortal(
-        <div ref={panel} id={id} role="dialog" aria-label={label} style={style}
-          className="overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-[var(--shadow-card)]">
+        <div ref={panel} id={id} role="dialog" aria-label={resolvedLabel} data-placement={placement} style={style}
+          className="select-menu scrollbar-thin overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-[var(--shadow-card)]">
           <div className="grid grid-cols-2 gap-2">
-            {([["fromDate", fromLabel], ["toDate", toLabel]] as const).map(([key, caption]) => (
+            {([["fromDate", resolvedFromLabel], ["toDate", resolvedToLabel]] as const).map(([key, caption]) => (
               <button key={key} ref={key === "fromDate" ? fromButton : undefined} type="button"
                 aria-pressed={boundary === key} onClick={() => setBoundary(key)}
                 className="rounded-lg border border-border px-2.5 py-1.5 text-start text-xs aria-pressed:border-brand aria-pressed:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand">
@@ -139,15 +192,24 @@ export function DateRangePicker({ label, fromLabel, toLabel, placeholder, value,
           </div>
           <div className="my-2 flex items-center justify-between gap-1">
             <Button type="button" size="sm" variant="ghost" icon={ChevronLeft} aria-label={ui("calendarPrevMonth")}
-              disabled={month.getFullYear() <= maxDate.getFullYear() - 120 && month.getMonth() === 0}
+              disabled={prevMonthDisabled}
               onClick={() => setMonth((current) => addMonths(current, -1))} />
             <span className="min-w-0 flex-1 truncate text-center text-sm font-medium">{formatMonth.format(month)}</span>
             <Select aria-label={ui("calendarYear")} size="sm" options={yearOptions} value={String(month.getFullYear())}
               clearable={false} portalContainerRef={panel} className="w-[5.5rem]"
-              onChange={(year) => setMonth(new Date(Number(year), Number(year) === maxDate.getFullYear()
-                ? Math.min(month.getMonth(), maxDate.getMonth()) : month.getMonth(), 1))} />
+              onChange={(year) => {
+                const targetYear = Number(year);
+                let targetMonth = month.getMonth();
+                if (maxDate && targetYear === maxDate.getFullYear()) {
+                  targetMonth = Math.min(targetMonth, maxDate.getMonth());
+                }
+                if (minDate && targetYear === minDate.getFullYear()) {
+                  targetMonth = Math.max(targetMonth, minDate.getMonth());
+                }
+                setMonth(new Date(targetYear, targetMonth, 1));
+              }} />
             <Button type="button" size="sm" variant="ghost" icon={ChevronRight} aria-label={ui("calendarNextMonth")}
-              disabled={toYmd(addMonths(month, 1)) > max}
+              disabled={nextMonthDisabled}
               onClick={() => setMonth((current) => addMonths(current, 1))} />
           </div>
           <div className="grid grid-cols-7 gap-y-0.5">
@@ -156,21 +218,26 @@ export function DateRangePicker({ label, fromLabel, toLabel, placeholder, value,
               const ymd = toYmd(day);
               const endpoint = ymd === draft.fromDate || ymd === draft.toDate;
               const inRange = ymd > draft.fromDate && ymd < draft.toDate && Boolean(draft.fromDate);
+              const outOfBounds = (min != null && ymd < min) || (max != null && ymd > max);
               const tone = endpoint ? "rounded-md bg-brand font-semibold text-white" : inRange
                 ? "bg-brand-soft text-brand-ink"
                 : day.getMonth() === month.getMonth() ? "text-slate-800 hover:bg-surface-muted" : "text-muted-soft hover:bg-surface-muted";
               return (
                 <button key={ymd} type="button" aria-label={formatDay.format(day)} aria-pressed={endpoint}
-                  disabled={ymd > max} onClick={() => choose(ymd)}
+                  disabled={outOfBounds} onClick={() => choose(ymd)}
                   className={"h-8 rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-35 " + tone}>
                   {day.getDate()}
                 </button>
               );
             })}
           </div>
-          <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2">
-            <Button type="button" size="sm" variant="ghost" onClick={() => commit({ fromDate: "", toDate: "" })}>{ui("dateClear")}</Button>
-            <Button type="button" size="sm" variant="primary" onClick={() => commit(draft)}>{common("apply")}</Button>
+          <div className={`mt-2 flex items-center gap-2 border-t border-border pt-2 ${clearable ? "justify-between" : "justify-end"}`}>
+            {clearable ? (
+              <Button type="button" size="sm" variant="ghost" onClick={() => commit({ fromDate: "", toDate: "" })}>{ui("dateClear")}</Button>
+            ) : null}
+            <Button type="button" size="sm" variant="primary"
+              disabled={!clearable && !draft.fromDate && !draft.toDate}
+              onClick={() => commit(draft)}>{common("apply")}</Button>
           </div>
         </div>, document.body,
       ) : null}

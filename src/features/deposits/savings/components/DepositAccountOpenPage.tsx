@@ -109,11 +109,29 @@ export function DepositAccountOpenPage({
       }
       router.push(accountDetailHref(saved, "created"));
     } catch (err) {
-      if (isTerm && isDepositAccountClientError(err) && err.status === 422 && err.details && typeof err.details === "object") {
+      if (isDepositAccountClientError(err) && err.status === 422 && err.details && typeof err.details === "object") {
         const details = err.details as { fieldErrors?: Record<string, unknown> };
-        if (details.fieldErrors?.["td.quote_token"] || details.fieldErrors?.["td.slab_id"]) {
+        const fieldErrors = details.fieldErrors ?? {};
+        const firstFieldMessage = (keys: string[]) => {
+          for (const key of keys) {
+            const val = fieldErrors[key];
+            if (Array.isArray(val) && typeof val[0] === "string") return val[0];
+            if (typeof val === "string") return val;
+          }
+          return null;
+        };
+        if (isTerm && (fieldErrors["td.quote_token"] || fieldErrors["td.slab_id"])) {
           setFormError(`${t("form.term.quoteStale")} ${err.message}`);
-        } else setFormError(err.message);
+        } else {
+          setFormError(
+            firstFieldMessage([
+              "td.sbdebit_ac_id",
+              "td.utr_no",
+              "sb.utr_no",
+              "sb.opening_deposit",
+            ]) ?? err.message,
+          );
+        }
       } else setFormError(isDepositAccountClientError(err) ? err.message : tErrors("generic"));
     } finally {
       setSaving(false);

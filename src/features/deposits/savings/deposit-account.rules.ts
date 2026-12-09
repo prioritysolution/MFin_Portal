@@ -27,6 +27,7 @@ export type DepositAccountField =
   | "schemeId"
   | "custIdPrimary"
   | "opModeCd"
+  | "singleSignatoryId"
   | "specialCatgCd"
   | "branchId"
   | "foId"
@@ -43,6 +44,7 @@ export type DepositAccountField =
   | "sbCbsAcNo"
   | "sbRoi"
   | "sbOpening"
+  | "sbUtrNo"
   | "sbRemarks"
   | "tdStartDate"
   | "tdRefAcNo"
@@ -50,7 +52,9 @@ export type DepositAccountField =
   | "tdInstAmount"
   | "tdInstNo"
   | "tdMatuInsCd"
-  | "tdSbCreditAcId";
+  | "tdSbCreditAcId"
+  | "tdUtrNo"
+  | "tdSbDebitAcId";
 
 export function todayYmd(now = new Date()): string {
   const year = now.getFullYear();
@@ -158,6 +162,10 @@ export function accountDetailHref(
   params.set(notice, result.account.fullAccountNo || result.account.applNo);
   const opening = result.openingTransaction;
   if (opening?.statusCd === TRANSACTION_STATUS_PENDING) params.set("opening", "pending");
+  if (opening?.voucherNo) params.set("openingVoucher", opening.voucherNo);
+  if (opening?.paymentModeCd != null) params.set("openingMode", String(opening.paymentModeCd));
+  if (opening?.utrNo) params.set("openingUtr", opening.utrNo);
+  if (opening?.sbWithdrawalTransNo) params.set("openingSbTxn", opening.sbWithdrawalTransNo);
   if (opening?.voucherNote) params.set("voucherNote", opening.voucherNote);
   if (result.account.depositTypeCd === TERM_DEPOSIT_TYPE) {
     params.set("account_id", String(result.account.accountId));
@@ -204,7 +212,17 @@ export function mapApiMessageToField(message: string): DepositAccountField | "to
   if (text.includes("cannot be changed once")) return "toast";
   if (text.includes("closed deposit account")) return "toast";
   if (text.includes("individual deposit accounts only")) return "toast";
-  if (text.includes("opening deposit")) return "sbOpening";
+  if (text.includes("branch day") || text.includes("financial year")) return "toast";
+  if (
+    text.includes("opening deposit") ||
+    text.includes("minimum balance") ||
+    text.includes("min_balance")
+  ) {
+    return "sbOpening";
+  }
+  if (text.includes("utr") || text.includes("bank transfer reference")) {
+    return "sbUtrNo";
+  }
   if (text.includes("product type") || text.includes("savings product")) {
     return "prodTypeCd";
   }
@@ -219,6 +237,9 @@ export function mapApiMessageToField(message: string): DepositAccountField | "to
   ) {
     return "nominees";
   }
+  if (text.includes("single_signatory") || text.includes("single signatory")) {
+    return "singleSignatoryId";
+  }
   if (text.includes("signatory") || text.includes("signatories")) return "signatories";
   if (text.includes("td start date")) return "tdStartDate";
   if (text.includes("deposit period") || text.includes("period must")) return "tdPeriod";
@@ -226,6 +247,15 @@ export function mapApiMessageToField(message: string): DepositAccountField | "to
   if (text.includes("installment")) return "tdInstNo";
   if (text.includes("maturity instruction")) return "tdMatuInsCd";
   if (text.includes("sb credit")) return "tdSbCreditAcId";
+  if (
+    text.includes("sbdebit") ||
+    text.includes("funding") ||
+    text.includes("available balance") ||
+    text.includes("withdrawal limit") ||
+    text.includes("insufficient")
+  ) {
+    return "tdSbDebitAcId";
+  }
   if (text.includes("td rate") || text.includes("tds deduct")) return "toast";
   if (
     text.includes("balance must be zero") ||
@@ -262,6 +292,8 @@ export function mapApiMessageToField(message: string): DepositAccountField | "to
   if (text.includes("field officer")) return "foId";
   if (text.includes("branch")) return "branchId";
   if (
+    text.includes("kyc") ||
+    text.includes("unexpired") ||
     text.includes("member") ||
     text.includes("group") ||
     text.includes("primary")
@@ -278,6 +310,7 @@ type FormSnapshot = {
   custTypeCd: number;
   custIdPrimary: number;
   opModeCd: number;
+  singleSignatoryId?: number | null;
   applNo: string;
   specialCatgCd: number | null;
   custIdJoint1: number | null;
@@ -332,6 +365,13 @@ export function toEditInput(
     input.custIdPrimary = next.custIdPrimary;
   }
   if (next.opModeCd !== account.opModeCd) input.opModeCd = next.opModeCd;
+  if (
+    next.opModeCd === 1 &&
+    account.opModeCd !== 1 &&
+    form.singleSignatoryId != null
+  ) {
+    input.singleSignatoryId = form.singleSignatoryId;
+  }
   const currentApplNo = account.applNo.trim().toUpperCase();
   const nextApplNo = next.applNo?.trim().toUpperCase() ?? "";
   if (nextApplNo && nextApplNo !== currentApplNo) input.applNo = nextApplNo;
@@ -375,6 +415,7 @@ export function toEditInput(
     if ((next.sb.openingDeposit ?? null) !== (account.openingDeposit ?? null)) {
       sb.openingDeposit = next.sb.openingDeposit ?? null;
       if (next.sb.paymentModeCd != null) sb.paymentModeCd = next.sb.paymentModeCd;
+      if (next.sb.paymentModeCd === 3 && next.sb.utrNo) sb.utrNo = next.sb.utrNo;
       if (next.sb.remarks) sb.remarks = next.sb.remarks;
     }
     if (Object.keys(sb).length > 0) input.sb = sb;

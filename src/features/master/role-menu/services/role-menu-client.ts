@@ -4,7 +4,7 @@
 
 import { endpoints } from "@/lib/api/endpoints";
 import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
-import { invalidateMenuRequestCache } from "@/features/navigation/services/menu-client";
+import { clearMenuClientCache } from "@/features/navigation/services/menu-client";
 import type {
   RoleMenuAssignInput,
   RoleMenuGetQuery,
@@ -108,6 +108,6 @@ export async function saveRoleMenu(
   });
   const data = await parseEnvelope<RoleMenuMatrix>(response);
   clearDedupe();
-  invalidateMenuRequestCache();
+  clearMenuClientCache();
   return data;
 }

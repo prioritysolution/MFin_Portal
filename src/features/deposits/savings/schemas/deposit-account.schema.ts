@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UTR_PATTERN } from "../deposit-account.constants";
 
 function asNumber(value: unknown): unknown {
   if (typeof value === "string" && value.trim() !== "") {
@@ -127,6 +128,23 @@ export const depositOpeningTransactionDtoSchema = z.object({
   voucher_id: optionalInt.nullish(),
   voucher_no: z.string().nullish(),
   voucher_note: z.string().nullish(),
+  payment_mode_cd: optionalInt.nullish(),
+  utr_no: z.string().nullish(),
+  sbdebit_ac_id: optionalInt.nullish(),
+  sb_withdrawal_trans_id: optionalInt.nullish(),
+  sb_withdrawal_trans_no: z.string().nullish(),
+});
+
+export const termFundingAccountDtoSchema = z.object({
+  account_id: requiredInt,
+  full_account_no: z.string().nullish(),
+  branch_id: requiredInt,
+  scheme_name: z.string().nullish(),
+  available_balance: z.union([z.string(), z.number()]),
+  can_fund: z.preprocess(
+    (value) => (value == null ? null : asBoolean(value)),
+    z.boolean().nullable(),
+  ),
 });
 
 export const depositProductSchemeDtoSchema = z.object({
@@ -158,16 +176,33 @@ const optionalText = (max: number) =>
     return trimmed === "" ? null : trimmed;
   }, z.string().max(max).nullable().optional());
 
-const sbInputSchema = z.object({
-  startDate: ymd.nullable().optional(),
-  accountNo: z.number().int().min(1).max(32767).nullable().optional(),
-  refAcNo: optionalText(15),
-  cbsAcNo: optionalText(25),
-  roi: z.number().min(0).max(100).nullable().optional(),
-  openingDeposit: z.number().min(0).nullable().optional(),
-  paymentModeCd: z.number().int().positive().nullable().optional(),
-  remarks: optionalText(250),
-});
+const optionalUtr = z.preprocess((value) => {
+  if (value == null) return value;
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim().toUpperCase();
+  return trimmed === "" ? null : trimmed;
+}, z.string().regex(UTR_PATTERN, "Enter a valid bank transfer reference (up to 25 characters).").nullable().optional());
+
+const sbInputSchema = z
+  .object({
+    startDate: ymd.nullable().optional(),
+    accountNo: z.number().int().min(1).max(32767).nullable().optional(),
+    refAcNo: optionalText(15),
+    cbsAcNo: optionalText(25),
+    roi: z.number().min(0).max(100).nullable().optional(),
+    openingDeposit: z.number().min(0).nullable().optional(),
+    paymentModeCd: z.union([z.literal(1), z.literal(3)]).nullable().optional(),
+    utrNo: optionalUtr,
+    remarks: optionalText(250),
+  })
+  .refine(
+    (sb) =>
+      !((sb.openingDeposit ?? 0) > 0 && sb.paymentModeCd === 3 && !sb.utrNo),
+    {
+      path: ["utrNo"],
+      message: "Bank transfer UTR reference is required.",
+    },
+  );
 
 const nomineeItemSchema = z.object({
   nomCustId: z.number().int().positive().nullable().optional(),
@@ -194,7 +229,9 @@ const tdInputSchema = z
     sbCreditAcId: z.number().int().positive().nullable().optional(),
     tdsDeduct: z.boolean().optional(),
     collectDeposit: z.boolean().optional(),
-    paymentModeCd: z.number().int().min(1).max(3).nullable().optional(),
+    paymentModeCd: z.union([z.literal(1), z.literal(3), z.literal(4)]).nullable().optional(),
+    utrNo: optionalUtr,
+    sbDebitAcId: z.number().int().positive().nullable().optional(),
     remarks: optionalText(250),
     slabId: z.number().int().positive().optional(),
     quoteToken: z.string().min(1).max(256).optional(),
@@ -202,9 +239,24 @@ const tdInputSchema = z
   .refine((td) => td.periodYy + td.periodMm + td.periodDd > 0, {
     path: ["periodYy"],
     message: "Deposit period is required",
-  }).refine((td) => Boolean(td.slabId) === Boolean(td.quoteToken), {
+  })
+  .refine((td) => td.paymentModeCd !== 3 || Boolean(td.utrNo), {
+    path: ["utrNo"],
+    message: "Bank transfer UTR reference is required.",
+  })
+  .refine((td) => td.paymentModeCd !== 4 || td.sbDebitAcId != null, {
+    path: ["sbDebitAcId"],
+    message: "Select an eligible savings account for S/B funding",
+  })
+  .refine((td) => Boolean(td.slabId) === Boolean(td.quoteToken), {
     path: ["quoteToken"], message: "Slab and quote must be supplied together",
   });
+
+const signatoryItemSchema = z.object({
+  custId: z.number().int().positive(),
+  signFileNm: z.string().trim().max(75).nullable().optional(),
+  photoFileNm: z.string().trim().max(75).nullable().optional(),
+});
 
 export const depositAccountCreateSchema = z.object({
   applDate: ymd,
@@ -222,7 +274,7 @@ export const depositAccountCreateSchema = z.object({
   foId: z.number().int().positive().nullable().optional(),
   branchId: z.number().int().positive().nullable().optional(),
   statusCd: z.union([z.literal(1), z.literal(7)]).optional(),
-  signatories: z.array(z.object({ custId: z.number().int().positive() })).max(10).optional(),
+  signatories: z.array(signatoryItemSchema).max(10).optional(),
   nominees: z.array(nomineeItemSchema).min(1).max(4).optional(),
   sb: sbInputSchema.optional(),
   td: tdInputSchema.optional(),
@@ -236,6 +288,7 @@ export const depositAccountEditSchema = z.object({
   custTypeCd: z.number().int().positive().optional(),
   custIdPrimary: z.number().int().positive().optional(),
   opModeCd: z.number().int().positive().optional(),
+  singleSignatoryId: z.number().int().positive().nullable().optional(),
   applNo: optionalText(25),
   specialCatgCd: z.number().int().positive().nullable().optional(),
   custIdJoint1: z.number().int().positive().nullable().optional(),
@@ -300,12 +353,6 @@ export const depositNomineeEditSchema = z.object({
 export const depositNomineeStatusSchema = z.object({
   nomineeId: z.number().int().positive(),
   isActive: z.boolean(),
-});
-
-const signatoryItemSchema = z.object({
-  custId: z.number().int().positive(),
-  signFileNm: z.string().trim().max(75).nullable().optional(),
-  photoFileNm: z.string().trim().max(75).nullable().optional(),
 });
 
 export const depositSignatoryAddSchema = z.object({

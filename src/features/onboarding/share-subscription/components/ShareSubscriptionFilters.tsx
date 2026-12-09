@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Search } from "lucide-react";
 import { FilterPanel } from "@/components/shared/FilterPanel";
-import { DateField, SelectField } from "@/components/ui/Form";
+import { DateRangeField, SelectField } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import type { SelectOption } from "@/components/ui/Select";
 import type { Branch } from "@/features/master/branch/types/branch.types";
@@ -117,22 +117,13 @@ export function ShareSubscriptionFilters({
         />
       </div>
 
-      <div className="min-w-[9.5rem] sm:max-w-[11.5rem]">
-        <DateField
-          label={t("filters.from")}
-          value={values.fromDate}
-          max={values.toDate || today}
-          onChange={(fromDate) => onChange({ ...values, fromDate })}
-        />
-      </div>
-
-      <div className="min-w-[9.5rem] sm:max-w-[11.5rem]">
-        <DateField
-          label={t("filters.to")}
-          value={values.toDate}
-          min={values.fromDate || undefined}
+      <div className="min-w-[14rem] sm:max-w-[18rem]">
+        <DateRangeField
+          fromLabel={t("filters.from")}
+          toLabel={t("filters.to")}
+          value={{ fromDate: values.fromDate, toDate: values.toDate }}
           max={today}
-          onChange={(toDate) => onChange({ ...values, toDate })}
+          onChange={(range) => onChange({ ...values, ...range })}
         />
       </div>
     </FilterPanel>

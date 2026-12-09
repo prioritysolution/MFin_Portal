@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { FilterPanel } from "@/components/shared/FilterPanel";
-import { DateField, SelectField, TextField } from "@/components/ui/Form";
+import { DateRangeField, SelectField, TextField } from "@/components/ui/Form";
 import { fetchApplOptions } from "@/features/master/appl-options";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
 import { OPT_PAYMENT_MODE } from "@/features/los/los-disbursement.constants";
@@ -161,18 +161,12 @@ export function LmsDisbursementFilters({
           </p>
         </div>
       )}
-      <div className="min-w-[9rem] sm:max-w-[12rem]">
-        <DateField
-          label={t("filters.fromDate")}
-          value={values.fromDate}
-          onChange={(fromDate) => onChange({ ...values, fromDate })}
-        />
-      </div>
-      <div className="min-w-[9rem] sm:max-w-[12rem]">
-        <DateField
-          label={t("filters.toDate")}
-          value={values.toDate}
-          onChange={(toDate) => onChange({ ...values, toDate })}
+      <div className="min-w-[14rem] sm:max-w-[18rem]">
+        <DateRangeField
+          fromLabel={t("filters.fromDate")}
+          toLabel={t("filters.toDate")}
+          value={{ fromDate: values.fromDate, toDate: values.toDate }}
+          onChange={(range) => onChange({ ...values, ...range })}
         />
       </div>
     </FilterPanel>

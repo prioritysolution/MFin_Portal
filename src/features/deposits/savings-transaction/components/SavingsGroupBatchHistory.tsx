@@ -199,7 +199,20 @@ export function SavingsGroupBatchTable({ id, batch, members, loading, error, onR
     } },
     { id: "account", header: t("form.accountNo"), cell: (item) =>
       memberById.get(item.memberId)?.accounts.find((account) => account.accountId === item.accountId)?.accountNo ?? item.accountId },
-    { id: "transaction", header: t("table.transNo"), cell: (item) => item.transactionNo || item.transactionId },
+    {
+      id: "transaction",
+      header: t("table.transNo"),
+      cell: (item) => (
+        <div className="min-w-0">
+          <div>{item.transactionNo || item.transactionId}</div>
+          {item.utrNo && item.utrNo !== batch?.utrNo ? (
+            <div className="truncate font-mono text-[11px] text-slate-500">
+              {item.utrNo}
+            </div>
+          ) : null}
+        </div>
+      ),
+    },
     { id: "amount", header: t("form.amount"), align: "end", cell: (item) => money(item.amount) },
     { id: "balance", header: t("form.balanceAfter"), align: "end", cell: (item) => item.balanceAfter == null ? "—" : money(item.balanceAfter) },
     { id: "voucher", header: t("bulk.voucherId"), cell: (item) => item.voucherId ?? "—" },
@@ -211,8 +224,20 @@ export function SavingsGroupBatchTable({ id, batch, members, loading, error, onR
   return (
     <DataTable data={items.slice((currentPage - 1) * pageSize, currentPage * pageSize)} columns={columns}
       getRowKey={(row) => String(row.transactionId)} title={t("bulk.batchTitle", { id })}
-      description={batch ? t("bulk.batchSummary", { posted: items.filter((item) => item.status === 1).length,
-        pending: items.filter((item) => item.status === 2).length, rejected: items.filter((item) => item.status === 3).length }) : undefined}
+      description={
+        batch
+          ? [
+              t("bulk.batchSummary", {
+                posted: items.filter((item) => item.status === 1).length,
+                pending: items.filter((item) => item.status === 2).length,
+                rejected: items.filter((item) => item.status === 3).length,
+              }),
+              batch.utrNo ? `UTR: ${batch.utrNo}` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : undefined
+      }
       minWidth="680px" maxVisibleRows={8} loading={loading} error={Boolean(error)}
       errorMessage={error} onRetry={onRefresh}
       pagination={{ page: currentPage, pageSize, total: items.length, onPageChange: setPage,

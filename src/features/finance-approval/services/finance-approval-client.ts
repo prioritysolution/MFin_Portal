@@ -1,4 +1,5 @@
 import { financeApprovalBffPath } from "@/lib/api/finance-approval-endpoints";
+import { dedupeRequest } from "@/lib/client/request-dedupe";
 import { mapFinanceApprovalItem, mapFinanceApprovalMeta } from "../mappers/finance-approval.mapper";
 import { mapVoucherApprovalDetails } from "../mappers/voucher-approval.mapper";
 import {
@@ -7,6 +8,10 @@ import {
   financeApprovalMetaDtoSchema,
 } from "../schemas/finance-approval.schema";
 import { isVoucherApprovalPage } from "../types/finance-approval.types";
+import type {
+  GroupCollectionBatch,
+  GroupCollectionBatchDecisionInput,
+} from "@/features/deposits/savings-transaction/types/savings-group-collection.types";
 import type {
   FinanceApprovalActionResult,
   FinanceApprovalListQuery,
@@ -146,4 +151,43 @@ export async function submitFinanceApprovalAction(
 export async function fetchVoucherApprovalDetails(page: VoucherApprovalPage, recordId: number, signal: AbortSignal) {
   const response = await fetch(`${financeApprovalBffPath}/${page}/details?record_id=${recordId}`, { cache: "no-store", signal });
   return mapVoucherApprovalDetails(await readApprovalData<unknown>(response));
+}
+
+export async function fetchDepositBatchDetails(
+  batchId: number,
+  signal?: AbortSignal,
+): Promise<GroupCollectionBatch> {
+  const url = `${financeApprovalBffPath}/deposit/batch/details?batch_id=${batchId}`;
+  const load = async () => {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+    });
+    return readApprovalData<GroupCollectionBatch>(response);
+  };
+  return signal ? load() : dedupeRequest(`approval:deposit-batch:${batchId}`, load, 0);
+}
+
+export async function submitDepositBatchAction(
+  input: GroupCollectionBatchDecisionInput,
+): Promise<{ message: string; data: GroupCollectionBatch }> {
+  const response = await fetch(`${financeApprovalBffPath}/deposit/batch/action`, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({
+      batch_id: input.batchId,
+      approve: input.approve,
+      ...(input.remarks ? { remarks: input.remarks } : {}),
+    }),
+  });
+  const payload = await readApprovalEnvelope<GroupCollectionBatch>(response);
+  if (!payload.data) throw new Error("Approval batch action returned no data");
+  return {
+    message: payload.message || "Group deposit batch updated successfully",
+    data: payload.data,
+  };
 }

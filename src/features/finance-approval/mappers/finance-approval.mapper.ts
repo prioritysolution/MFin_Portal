@@ -13,6 +13,14 @@ type ItemDto = z.infer<typeof financeApprovalItemDtoSchema>;
 type MetaDto = z.infer<typeof financeApprovalMetaDtoSchema>;
 
 export function mapFinanceApprovalItem(dto: ItemDto): FinanceApprovalItem {
+  const opening = dto.opening_transaction;
+  const openingRef =
+    typeof opening === "string"
+      ? opening.trim() || null
+      : opening
+        ? opening.trans_no?.trim() || (opening.trans_id != null ? `#${opening.trans_id}` : null)
+        : null;
+  const openingObj = opening && typeof opening === "object" ? opening : null;
   return {
     itemType: dto.item_type,
     recordId: dto.record_id,
@@ -28,6 +36,25 @@ export function mapFinanceApprovalItem(dto: ItemDto): FinanceApprovalItem {
     requestedByName: dto.requested_by_name,
     requestedAt: dto.requested_at,
     canApprove: dto.can_approve,
+    paymentModeCode: dto.payment_mode_cd ?? openingObj?.payment_mode_cd ?? null,
+    utrNo: dto.utr_no ?? (openingObj?.utr_no?.trim() || null),
+    openingTransactionRef: openingRef,
+    transfer: dto.transfer
+      ? {
+          source: {
+            accountId: dto.transfer.source.account_id,
+            accountNo: dto.transfer.source.account_no,
+            transactionId: dto.transfer.source.transaction_id,
+            transactionNo: dto.transfer.source.transaction_no,
+          },
+          destination: {
+            accountId: dto.transfer.destination.account_id,
+            accountNo: dto.transfer.destination.account_no,
+            transactionId: dto.transfer.destination.transaction_id,
+            transactionNo: dto.transfer.destination.transaction_no,
+          },
+        }
+      : null,
   };
 }
 

@@ -8,11 +8,16 @@ export default async function ApprovalPage() {
   const [locale, session] = await Promise.all([getLocale(), getAuthSession()]);
   if (!session) return redirect({ href: "/login", locale });
 
-  const menu = await fetchMenuTree({
-    roleId: session.user.roleId ?? session.user.roles[0]?.roleId,
-  }, session.token).catch(() => []);
+  const menu = await fetchMenuTree({ lang: "EN" }, session.token).catch(() => []);
   const children = menu.find((node) => node.menuId === 22)?.children ?? [];
   const first = children.find((child) => child.status === 1 && child.submenuId >= 1 && child.submenuId <= 8);
-  const href = first ? resolveMenuRoute({ ...first, route: null }) : null;
+  const href = first
+    ? resolveMenuRoute({
+        route: first.route,
+        menuId: first.menuId,
+        submenuId: first.submenuId,
+        name: first.nameDefault ?? first.name,
+      })
+    : null;
   return redirect({ href: href ?? "/dashboard", locale });
 }

@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { Input } from "@/components/ui/Input";
-import { DateField, SelectField } from "@/components/ui/Form";
+import { DateRangeField, SelectField } from "@/components/ui/Form";
 import { AUDIT_ACTIONS } from "@/features/security/audit-log/types/audit-log.types";
 
 export type AuditLogFilterValues = {
@@ -97,19 +97,14 @@ export function AuditLogFilters({
           </label>
         </div>
 
-        <div className="min-w-[9rem] sm:max-w-[11rem]">
-          <DateField
-            label={t("filters.dateFrom")}
-            value={values.dateFrom}
-            onChange={(dateFrom) => onChange({ ...values, dateFrom })}
-          />
-        </div>
-
-        <div className="min-w-[9rem] sm:max-w-[11rem]">
-          <DateField
-            label={t("filters.dateTo")}
-            value={values.dateTo}
-            onChange={(dateTo) => onChange({ ...values, dateTo })}
+        <div className="min-w-[14rem] sm:max-w-[18rem]">
+          <DateRangeField
+            fromLabel={t("filters.dateFrom")}
+            toLabel={t("filters.dateTo")}
+            value={{ fromDate: values.dateFrom, toDate: values.dateTo }}
+            onChange={({ fromDate, toDate }) =>
+              onChange({ ...values, dateFrom: fromDate, dateTo: toDate })
+            }
           />
         </div>
 

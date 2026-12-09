@@ -33,6 +33,8 @@ import type {
   DepositSignatorySave,
   SignatoryCandidate,
   DepositProductSchemeGroup,
+  TermFundingAccount,
+  TermFundingAccountQuery,
 } from "../types/deposit-account.types";
 
 export type DepositAccountClientError = {
@@ -450,6 +452,32 @@ export async function fetchDepositProductSchemes(
     },
     0,
   );
+}
+
+export async function fetchTermFundingAccounts(
+  query: TermFundingAccountQuery,
+  signal?: AbortSignal,
+): Promise<TermFundingAccount[]> {
+  const params = new URLSearchParams();
+  params.set("cust_type_cd", String(query.custTypeCd));
+  params.set("cust_id_primary", String(query.custIdPrimary));
+  params.set("branch_id", String(query.branchId));
+  if (query.instAmount?.trim()) params.set("inst_amount", query.instAmount.trim());
+  const qs = params.toString();
+  const load = async () => {
+    const response = await fetch(
+      `${endpoints.bff.termDepositFundingAccounts}?${qs}`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
+        signal,
+      },
+    );
+    return parseEnvelope<TermFundingAccount[]>(response);
+  };
+  return signal ? load() : dedupeRequest(`deposits:term-funding:${qs}`, load, 0);
 }
 
 export async function syncTermDepositSchedule(accountId: number): Promise<void> {

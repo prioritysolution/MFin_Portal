@@ -47,6 +47,7 @@ import {
   depositSignatoryEditSchema,
   depositSignatoryStatusSchema,
   paginationMetaDtoSchema,
+  termFundingAccountDtoSchema,
 } from "../schemas/deposit-account.schema";
 import type {
   DepositAccount,
@@ -66,6 +67,8 @@ import type {
   DepositAccountTransaction,
   DepositAccountViewData,
   SignatoryCandidate,
+  TermFundingAccount,
+  TermFundingAccountQuery,
   TermPayoutItem,
   TermScheduleItem,
   TermScheduleSummary,
@@ -915,5 +918,47 @@ export async function syncDepositAccountMembers(
       message: typeof payload.message === "string" ? payload.message : "Account synced",
       members,
     };
+  });
+}
+
+/** Laravel: GET /api/TermDepositFundingAccounts */
+export async function listTermDepositFundingAccounts(
+  query: TermFundingAccountQuery,
+): Promise<TermFundingAccount[]> {
+  return withUnauthorizedClear(async () => {
+    const token = await requireAccessToken();
+    const instAmount = query.instAmount?.trim();
+    const payload = await api.get<LaravelResponse<unknown[]>>(
+      endpoints.depositAccount.fundingAccounts,
+      {
+        accessToken: token,
+        expectEnvelope: false,
+        searchParams: {
+          cust_type_cd: query.custTypeCd,
+          cust_id_primary: query.custIdPrimary,
+          branch_id: query.branchId,
+          ...(instAmount ? { inst_amount: instAmount } : {}),
+        },
+      },
+    );
+    assertSuccess(payload, "Failed to load savings funding accounts");
+    return asRows(payload.data).flatMap((row) => {
+      const parsed = termFundingAccountDtoSchema.safeParse(row);
+      if (!parsed.success) return [];
+      const item = parsed.data;
+      return [
+        {
+          accountId: item.account_id,
+          fullAccountNo: item.full_account_no?.trim() || "",
+          branchId: item.branch_id,
+          schemeName: item.scheme_name?.trim() || "",
+          availableBalance:
+            typeof item.available_balance === "number"
+              ? item.available_balance.toFixed(2)
+              : String(item.available_balance).trim(),
+          canFund: item.can_fund,
+        },
+      ];
+    });
   });
 }

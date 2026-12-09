@@ -11,17 +11,22 @@ import type { AuthUser } from "@/features/auth/types/auth";
 
 /**
  * Resolve MenuTree `role_id` for Laravel.
- * Prefer the requested query value only when it is one of the user's roles;
- * otherwise use the primary role from the login session.
+ * Prefer the requested query value when it is one of the user's roles.
+ * When omitted, pass `role_id` only for single-role users so multi-role
+ * users get combined menus via `USP_MENU_LIST_BY_USER`.
  */
 function resolveMenuRoleId(
   user: AuthUser,
   requestedRaw: string | null,
 ): number | undefined {
-  const roleIds = [
-    user.roleId,
-    ...(Array.isArray(user.roles) ? user.roles.map((role) => role.roleId) : []),
-  ].filter((id): id is number => typeof id === "number");
+  const roleIds = Array.from(
+    new Set(
+      [
+        user.roleId,
+        ...(Array.isArray(user.roles) ? user.roles.map((role) => role.roleId) : []),
+      ].filter((id): id is number => typeof id === "number"),
+    ),
+  );
 
   const assigned = new Set(roleIds);
 
@@ -32,6 +37,7 @@ function resolveMenuRoleId(
     }
   }
 
+  if (roleIds.length > 1) return undefined;
   return user.roleId ?? roleIds[0];
 }
 
@@ -43,7 +49,7 @@ export async function GET(request: Request) {
     const statusParam = searchParams.get("status");
     const roleId = resolveMenuRoleId(user, searchParams.get("role_id"));
 
-    const langParam = searchParams.get("lang");
+    const langParam = searchParams.get("lang") ?? searchParams.get("lang_code");
     const lang =
       langParam != null && langParam.trim() !== ""
         ? normalizeMenuLang(langParam)

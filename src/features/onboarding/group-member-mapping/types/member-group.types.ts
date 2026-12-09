@@ -16,6 +16,9 @@ export type GroupMembership = {
   mobileNo: string | null;
   memberStatusCd: number | null;
   memberStatusDesc: string | null;
+  kycCount: number;
+  kycVerifiedCount: number;
+  kycPendingCount: number;
   groupId: number;
   groupCode: number | string | null;
   groupRefCode: string | null;
@@ -24,6 +27,9 @@ export type GroupMembership = {
   groupTypeDesc: string | null;
   groupStatusCd: number | null;
   groupStatusDesc: string | null;
+  groupKycCount: number;
+  groupKycVerifiedCount: number;
+  groupKycPendingCount: number;
   branchId: number | null;
   branchCode: string | null;
   branchName: string | null;

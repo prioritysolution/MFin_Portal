@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Plus, Trash2, UserPlus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
@@ -56,9 +56,9 @@ export function DepositAccountNomineeStep({
   const t = useTranslations("deposits.savings");
   const tUi = useTranslations("ui");
   const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [confirmRemoveKey, setConfirmRemoveKey] = useState<string | null>(null);
   const room = Math.max(0, MAX_ACTIVE_NOMINEES - reservedCount - drafts.length);
   const remaining = remainingShare(drafts, reservedShare);
-  
 
   function update(key: string, partial: Partial<NomineeDraft>) {
     onChange(
@@ -69,11 +69,24 @@ export function DepositAccountNomineeStep({
   function addDraft() {
     if (room < 1 || remaining <= 0) return;
     const draft = emptyNominee(String(remaining));
-    onChange([...drafts, draft]); setEditingKey(draft.key);
+    onChange([...drafts, draft]);
+    setEditingKey(draft.key);
+  }
+
+  function removeDraft(draft: NomineeDraft) {
+    if (draft.nomineeId == null) {
+      onChange(drafts.filter((item) => item.key !== draft.key));
+      if (editingKey === draft.key) setEditingKey(null);
+      return;
+    }
+    setEditingKey(draft.key);
+    setConfirmRemoveKey(draft.key);
   }
 
   useEffect(() => {
-    const invalid = drafts.find((draft) => Object.keys(errors).some((key) => key.startsWith(`${draft.key}.`)));
+    const invalid = drafts.find((draft) =>
+      Object.keys(errors).some((key) => key.startsWith(`${draft.key}.`)),
+    );
     if (invalid) setEditingKey(invalid.key);
   }, [errors, drafts]);
 
@@ -82,68 +95,138 @@ export function DepositAccountNomineeStep({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2.5">
       {errors.nominees ? <Alert tone="error">{errors.nominees}</Alert> : null}
       {drafts.length === 0 ? (
-        <p className="flex items-start gap-2 text-sm text-muted">
-          <UserPlus className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden />
-          <span>{t("form.nominees.empty")}</span>
-        </p>
-      ) : null}
-      {drafts.length > 0 && <div className="overflow-x-auto rounded-xl border border-border"><table className="w-full min-w-[32rem] text-left text-sm"><thead className="bg-surface-muted text-xs text-muted"><tr><th className="p-3">{t("form.nominees.name")}</th><th className="p-3">{t("form.nominees.relation")}</th><th className="p-3">{t("form.nominees.share")}</th><th className="p-3">{t("form.entryActions")}</th></tr></thead><tbody>{drafts.map((draft) => <tr key={draft.key} className="border-t border-border"><td className="p-3">{draft.nomName || draft.member?.name || t("dash")}</td><td className="p-3">{relations.find((item) => String(item.optCode) === draft.relationCd)?.optDescription || t("dash")}</td><td className="p-3">{draft.sharePercent ? `${draft.sharePercent}%` : t("dash")}</td><td className="p-3"><Button size="sm" variant="secondary" onClick={() => setEditingKey(editingKey === draft.key ? null : draft.key)}>{t(editingKey === draft.key ? "form.hideEntry" : "form.editEntry")}</Button></td></tr>)}</tbody></table></div>}
-      {drafts.map((draft, index) => (
-        <div key={draft.key} hidden={editingKey !== draft.key}>
-        <NomineeBlock
-          index={index}
-          draft={draft}
-          relations={relations}
-          branchId={branchId}
-          holderIds={holderIds}
-          siblingIds={drafts
-            .filter((item) => item.key !== draft.key)
-            .map((item) => item.member?.id)
-            .filter((id): id is number => id != null)}
-          remaining={remainingShare(
-            drafts.filter((item) => item.key !== draft.key),
-            reservedShare,
-          )}
-          errors={errors}
-          searchPlaceholder={tUi("selectSearch")}
-          emptyMessage={tUi("selectEmpty")}
-          onChange={(partial) => update(draft.key, partial)}
-          onRemove={() => { onChange(drafts.filter((item) => item.key !== draft.key)); setEditingKey(null); }}
-          onDeactivate={(id) => { onDeactivate(id); setEditingKey(null); }}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-surface-muted/40 px-3.5 py-2">
+          <p className="flex items-center gap-2 text-sm text-muted">
+            <UserPlus className="h-4 w-4 shrink-0 text-brand" aria-hidden />
+            <span>{t("form.nominees.empty")}</span>
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            icon={Plus}
+            disabled={room < 1 || remaining <= 0}
+            onClick={addDraft}
+          >
+            {t("form.nominees.add")}
+          </Button>
         </div>
-      ))}
-      {drafts.length > 0 && remaining > 0 ? (
-        <Alert tone="warning">
-          {t("form.nominees.unallocated", { percent: String(remaining) })}
-        </Alert>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-700">
-          {t("form.nominees.total", {
-            percent: String(Math.max(0, 100 - remaining)),
-          })}
-        </p>
-        <Button
-          type="button"
-          variant="secondary"
-          icon={Plus}
-          disabled={room < 1 || remaining <= 0}
-          tooltip={
-            room < 1
-              ? t("form.nominees.limit")
-              : remaining <= 0
-                ? t("form.nominees.reduceShare")
-                : undefined
-          }
-          onClick={addDraft}
-        >
-          {drafts.length === 0 ? t("form.nominees.add") : t("form.nominees.another")}
-        </Button>
-      </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-muted">
+              {t("form.nominees.total", {
+                percent: String(Math.max(0, 100 - remaining)),
+              })}
+            </p>
+            {room >= 1 && remaining > 0 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                icon={Plus}
+                onClick={addDraft}
+              >
+                {t("form.nominees.another")}
+              </Button>
+            ) : null}
+          </div>
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="w-full min-w-[32rem] text-left text-sm">
+              <thead className="bg-surface-muted text-xs text-muted">
+                <tr>
+                  <th className="px-3 py-2">{t("form.nominees.name")}</th>
+                  <th className="px-3 py-2">{t("form.nominees.relation")}</th>
+                  <th className="px-3 py-2">{t("form.nominees.share")}</th>
+                  <th className="px-3 py-2 text-right">{t("form.entryActions")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {drafts.map((draft) => {
+                  const isOpen = editingKey === draft.key;
+                  const relationLabel =
+                    relations.find((item) => String(item.optCode) === draft.relationCd)
+                      ?.optDescription || t("dash");
+                  return (
+                    <Fragment key={draft.key}>
+                      <tr className={`border-t border-border ${isOpen ? "bg-brand-soft/35" : "bg-surface"}`}>
+                        <td className="px-3 py-2 font-medium text-slate-900">
+                          {draft.nomName || draft.member?.name || t("dash")}
+                        </td>
+                        <td className="px-3 py-2 text-slate-700">{relationLabel}</td>
+                        <td className="px-3 py-2 tabular-nums text-slate-700">
+                          {draft.sharePercent ? `${draft.sharePercent}%` : t("dash")}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={isOpen ? "primary" : "secondary"}
+                              aria-expanded={isOpen}
+                              onClick={() => setEditingKey(isOpen ? null : draft.key)}
+                            >
+                              {t(isOpen ? "form.hideEntry" : "form.editEntry")}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              icon={Trash2}
+                              tooltip={t("form.nominees.remove")}
+                              aria-label={t("form.nominees.remove")}
+                              onClick={() => removeDraft(draft)}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                      {isOpen ? (
+                        <tr className="border-t border-border bg-surface-muted/35">
+                          <td colSpan={4} className="p-3">
+                            <NomineeBlock
+                              draft={draft}
+                              relations={relations}
+                              branchId={branchId}
+                              holderIds={holderIds}
+                              siblingIds={drafts
+                                .filter((item) => item.key !== draft.key)
+                                .map((item) => item.member?.id)
+                                .filter((id): id is number => id != null)}
+                              remaining={remainingShare(
+                                drafts.filter((item) => item.key !== draft.key),
+                                reservedShare,
+                              )}
+                              errors={errors}
+                              searchPlaceholder={tUi("selectSearch")}
+                              emptyMessage={tUi("selectEmpty")}
+                              confirmRemove={confirmRemoveKey === draft.key}
+                              onCancelConfirm={() => setConfirmRemoveKey(null)}
+                              onChange={(partial) => update(draft.key, partial)}
+                              onDeactivate={(id) => {
+                                onDeactivate(id);
+                                setConfirmRemoveKey(null);
+                                setEditingKey(null);
+                              }}
+                            />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {remaining > 0 ? (
+            <Alert tone="warning">
+              {t("form.nominees.unallocated", { percent: String(remaining) })}
+            </Alert>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -220,7 +303,6 @@ export function RegisteredNomineeList({
 }
 
 function NomineeBlock({
-  index,
   draft,
   relations,
   branchId,
@@ -230,11 +312,11 @@ function NomineeBlock({
   errors,
   searchPlaceholder,
   emptyMessage,
+  confirmRemove,
+  onCancelConfirm,
   onChange,
-  onRemove,
   onDeactivate,
 }: {
-  index: number;
   draft: NomineeDraft;
   relations: ApplOption[];
   branchId?: number | null;
@@ -244,12 +326,12 @@ function NomineeBlock({
   errors: Record<string, string>;
   searchPlaceholder: string;
   emptyMessage: string;
+  confirmRemove: boolean;
+  onCancelConfirm: () => void;
   onChange: (partial: Partial<NomineeDraft>) => void;
-  onRemove: () => void;
   onDeactivate: (nomineeId: number) => void;
 }) {
   const t = useTranslations("deposits.savings");
-  const [confirmRemove, setConfirmRemove] = useState(false);
   const age = nomineeAge(draft);
   const minor = age != null && age < MINOR_AGE;
   const error = (field: string) => errors[`${draft.key}.${field}`];
@@ -265,11 +347,8 @@ function NomineeBlock({
   }
 
   return (
-    <fieldset className="flex flex-col gap-4 rounded-xl border border-border p-3">
-      <legend className="px-1 text-sm font-semibold text-slate-800">
-        {t("form.nominees.block", { number: index + 1 })}
-      </legend>
-      <div className="flex items-center justify-between gap-2">
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <CheckboxField
           label={t("form.nominees.linkMember")}
           checked={draft.linkMember}
@@ -282,149 +361,138 @@ function NomineeBlock({
         />
         <Button
           type="button"
+          size="sm"
           variant="ghost"
-          icon={Trash2}
-          tooltip={t("form.nominees.remove")}
-          onClick={() => {
-            if (draft.nomineeId == null) onRemove();
-            else setConfirmRemove(true);
-          }}
-        />
+          onClick={() => onChange({ useAgeOnly: !draft.useAgeOnly })}
+        >
+          {draft.useAgeOnly ? t("form.nominees.useBirthDate") : t("form.nominees.ageOnly")}
+        </Button>
       </div>
       {confirmRemove && draft.nomineeId != null ? (
-        <div className="flex flex-col gap-2">
-          <Alert tone="warning">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-sm">
+          <span className="text-amber-900">
             {t("form.nominees.deactivateConfirm", {
               name: draft.nomName || t("dash"),
               percent: draft.sharePercent || "0",
             })}
-          </Alert>
+          </span>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
+              size="sm"
               variant="danger"
               onClick={() => onDeactivate(draft.nomineeId as number)}
             >
               {t("form.nominees.deactivate")}
             </Button>
-            <Button type="button" variant="secondary" onClick={() => setConfirmRemove(false)}>
+            <Button type="button" size="sm" variant="secondary" onClick={onCancelConfirm}>
               {t("form.nominees.keep")}
             </Button>
           </div>
         </div>
       ) : null}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      {draft.linkMember ? (
-        <div className="sm:col-span-2">
-        <DepositAccountCustomerPicker
-          kind="member"
-          label={t("form.nominees.member")}
-          required
-          customer={draft.member}
-          excludeIds={[...holderIds, ...siblingIds]}
-          branchId={branchId}
-          error={error("member")}
-          onChange={selectMember}
-        />
-        </div>
-      ) : null}
-      <TextField
-        label={t("form.nominees.name")}
-        required={!draft.linkMember}
-        value={draft.nomName}
-        readOnly={draft.linkMember}
-        maxLength={120}
-        error={error("nomName")}
-        onChange={(nomName) => onChange({ nomName })}
-      />
-      <SelectField
-        label={t("form.nominees.relation")}
-        required
-        value={draft.relationCd}
-        error={error("relationCd")}
-        placeholder={t("form.nominees.relationPlaceholder")}
-        searchPlaceholder={searchPlaceholder}
-        emptyMessage={emptyMessage}
-        onChange={(relationCd) => onChange({ relationCd })}
-        options={relations.map((option) => ({
-          value: String(option.optCode),
-          label: option.optDescription,
-        }))}
-      />
-      <div className="flex flex-col gap-2">
-      {draft.useAgeOnly ? (
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {draft.linkMember ? (
+          <div className="sm:col-span-2 lg:col-span-3">
+            <DepositAccountCustomerPicker
+              kind="member"
+              label={t("form.nominees.member")}
+              required
+              customer={draft.member}
+              excludeIds={[...holderIds, ...siblingIds]}
+              branchId={branchId}
+              error={error("member")}
+              onChange={selectMember}
+            />
+          </div>
+        ) : null}
         <TextField
-          label={t("form.nominees.age")}
-          required
-          restrict="digits"
-          value={draft.age}
-          maxLength={3}
-          error={error("age")}
-          onChange={(ageValue) => onChange({ age: ageValue })}
+          label={t("form.nominees.name")}
+          required={!draft.linkMember}
+          value={draft.nomName}
+          readOnly={draft.linkMember}
+          maxLength={120}
+          error={error("nomName")}
+          onChange={(nomName) => onChange({ nomName })}
         />
-      ) : (
-        <DateField
-          label={t("form.nominees.birthDate")}
+        <SelectField
+          label={t("form.nominees.relation")}
           required
-          value={draft.birthDate}
-          max={todayYmd()}
-          error={error("birthDate")}
-          onChange={(birthDate) => onChange({ birthDate })}
+          value={draft.relationCd}
+          error={error("relationCd")}
+          placeholder={t("form.nominees.relationPlaceholder")}
+          searchPlaceholder={searchPlaceholder}
+          emptyMessage={emptyMessage}
+          onChange={(relationCd) => onChange({ relationCd })}
+          options={relations.map((option) => ({
+            value: String(option.optCode),
+            label: option.optDescription,
+          }))}
         />
-      )}
-      <Button
-        type="button"
-        variant="ghost"
-        className="self-start"
-        onClick={() => onChange({ useAgeOnly: !draft.useAgeOnly })}
-      >
-        {draft.useAgeOnly ? t("form.nominees.useBirthDate") : t("form.nominees.ageOnly")}
-      </Button>
-      </div>
-      <TextField
-        label={t("form.nominees.contact")}
-        restrict="digits"
-        value={draft.contactNo}
-        maxLength={10}
-        error={error("contactNo")}
-        onChange={(contactNo) => onChange({ contactNo })}
-      />
-      {minor ? (
-        <div className="flex flex-col gap-2 sm:col-span-2">
-          <Alert tone="warning">{t("form.nominees.minorNotice")}</Alert>
+        <TextField
+          label={t("form.nominees.share")}
+          required
+          restrict="decimal"
+          value={draft.sharePercent}
+          error={error("sharePercent")}
+          hint={t("form.nominees.remaining", { percent: String(Math.max(0, remaining)) })}
+          onChange={(sharePercent) => onChange({ sharePercent })}
+        />
+        {draft.useAgeOnly ? (
           <TextField
-            label={t("form.nominees.guardian")}
+            label={t("form.nominees.age")}
             required
-            value={draft.guardianName}
-            maxLength={100}
-            error={error("guardianName")}
-            onChange={(guardianName) => onChange({ guardianName })}
+            restrict="digits"
+            value={draft.age}
+            maxLength={3}
+            error={error("age")}
+            onChange={(ageValue) => onChange({ age: ageValue })}
           />
-        </div>
-      ) : null}
-      <div className="sm:col-span-2">
-      <FormField
-        label={t("form.nominees.address")}
-        error={error("address")}
-        meta={`${draft.address.length}/150`}
-      >
-        <Textarea
-          value={draft.address}
-          maxLength={150}
-          onChange={(event) => onChange({ address: event.target.value })}
+        ) : (
+          <DateField
+            label={t("form.nominees.birthDate")}
+            required
+            value={draft.birthDate}
+            max={todayYmd()}
+            error={error("birthDate")}
+            onChange={(birthDate) => onChange({ birthDate })}
+          />
+        )}
+        <TextField
+          label={t("form.nominees.contact")}
+          restrict="digits"
+          value={draft.contactNo}
+          maxLength={10}
+          error={error("contactNo")}
+          onChange={(contactNo) => onChange({ contactNo })}
         />
-      </FormField>
+        <FormField
+          label={t("form.nominees.address")}
+          error={error("address")}
+          meta={`${draft.address.length}/150`}
+        >
+          <Textarea
+            rows={1}
+            value={draft.address}
+            maxLength={150}
+            className="min-h-[42px]"
+            onChange={(event) => onChange({ address: event.target.value })}
+          />
+        </FormField>
+        {minor ? (
+          <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-3">
+            <Alert tone="warning">{t("form.nominees.minorNotice")}</Alert>
+            <TextField
+              label={t("form.nominees.guardian")}
+              required
+              value={draft.guardianName}
+              maxLength={100}
+              error={error("guardianName")}
+              onChange={(guardianName) => onChange({ guardianName })}
+            />
+          </div>
+        ) : null}
       </div>
-      <TextField
-        label={t("form.nominees.share")}
-        required
-        restrict="decimal"
-        value={draft.sharePercent}
-        error={error("sharePercent")}
-        hint={t("form.nominees.remaining", { percent: String(Math.max(0, remaining)) })}
-        onChange={(sharePercent) => onChange({ sharePercent })}
-      />
-      </div>
-    </fieldset>
+    </div>
   );
 }

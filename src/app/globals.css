@@ -470,6 +470,38 @@ html.dark .toast-card--info {
   animation: modal-panel-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes select-menu-enter-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes select-menu-enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.select-menu[data-placement="bottom"] {
+  transform-origin: top center;
+  animation: select-menu-enter-down 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.select-menu[data-placement="top"] {
+  transform-origin: bottom center;
+  animation: select-menu-enter-up 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .page-transition,
   .page-transition--loading,
@@ -478,6 +510,7 @@ html.dark .toast-card--info {
   .brand-loader-bar,
   .animate-table-progress,
   .modal-panel,
+  .select-menu,
   .toast-card,
   .toast-card--leaving,
   .toast-icon,
@@ -889,6 +922,14 @@ html.dark .toast-card--info {
 :where([aria-modal="true"], [aria-modal="true"] *):not(.no-scrollbar)::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 999px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }
 
 .no-scrollbar {

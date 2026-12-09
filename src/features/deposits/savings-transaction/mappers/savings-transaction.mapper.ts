@@ -41,6 +41,7 @@ export function mapSavingsTransactionDto(dto: Dto): SavingsTransaction {
     effectDate: text(dto.effect_date),
     transMode: text(dto.trans_mode).toUpperCase(),
     transModeDesc: text(dto.trans_mode_desc),
+    utrNo: text(dto.utr_no) || null,
     transTypeCd: dto.trans_type_cd ?? 0,
     transTypeDesc: text(dto.trans_type_desc),
     transAmount: dto.trans_amount ?? 0,
@@ -71,6 +72,7 @@ export function mapSavingsTransactionAddToDto(
     trans_amount: input.transAmount,
   };
   if (input.transMode) payload.trans_mode = input.transMode;
+  if (input.transMode === "OL" && input.utrNo) payload.utr_no = input.utrNo;
   if (input.transDate) payload.trans_date = isoDateToApi(input.transDate) ?? input.transDate;
   if (input.effectDate) payload.effect_date = isoDateToApi(input.effectDate) ?? input.effectDate;
   if (input.foId != null) payload.fo_id = input.foId;

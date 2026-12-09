@@ -49,6 +49,8 @@ type SelectProps = {
   id?: string;
 };
 
+const MAX_MENU_HEIGHT = 320;
+
 /**
  * Project-styled dropdown (listbox). Use instead of native <select>
  * for consistent UI across Master and app pages.
@@ -80,10 +82,15 @@ export function Select({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const shouldScrollActiveRef = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [placement, setPlacement] = useState<"bottom" | "top">("bottom");
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
 
   const enableSearch = searchable;
@@ -132,7 +139,10 @@ export function Select({
     if (!open) return;
     function place() {
       const next = placeMenu();
-      if (next) setMenuStyle(next);
+      if (next) {
+        setMenuStyle(next.style);
+        setPlacement(next.placement);
+      }
     }
     place();
     const frame = requestAnimationFrame(place);
@@ -145,36 +155,54 @@ export function Select({
     };
   }, [open, filtered.length, query]);
 
-  function placeMenu(): CSSProperties | null {
+  useEffect(() => {
+    if (!open || !shouldScrollActiveRef.current) return;
+    shouldScrollActiveRef.current = false;
+    const frame = requestAnimationFrame(() => {
+      optionRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, activeIndex]);
+
+  function placeMenu(): { style: CSSProperties; placement: "bottom" | "top" } | null {
     const trigger = triggerRef.current?.getBoundingClientRect();
     if (!trigger) return null;
     const gap = 6;
     const spaceBelow = window.innerHeight - trigger.bottom - gap - 8;
     const spaceAbove = trigger.top - gap - 8;
-    // Measure the full content, not the currently constrained height, so a
-    // previously shortened menu can still switch sides when space changes.
-    const desiredHeight = Math.min(280, menuRef.current ? menuRef.current.scrollHeight + 2 : 280);
+    // Measure natural header + list content so a height-constrained menu can still flip sides cleanly.
+    const measuredHeight = listRef.current
+      ? (searchBoxRef.current?.offsetHeight ?? 0) + listRef.current.scrollHeight + 2
+      : MAX_MENU_HEIGHT;
+    const desiredHeight = Math.min(MAX_MENU_HEIGHT, measuredHeight);
     const openBelow = spaceBelow >= desiredHeight || spaceBelow >= spaceAbove;
-    const maxHeight = Math.max(0, Math.min(280, openBelow ? spaceBelow : spaceAbove));
+    const maxHeight = Math.max(0, Math.min(MAX_MENU_HEIGHT, openBelow ? spaceBelow : spaceAbove));
     const menuHeight = Math.min(desiredHeight, maxHeight);
     const top = openBelow
       ? trigger.bottom + gap
       : Math.max(8, trigger.top - gap - menuHeight);
     return {
-      position: "fixed",
-      left: Math.max(8, Math.min(trigger.left, window.innerWidth - Math.min(Math.max(trigger.width, menuMinWidth ?? 0), window.innerWidth - 16) - 8)),
-      width: Math.min(Math.max(trigger.width, menuMinWidth ?? 0), window.innerWidth - 16),
-      top,
-      maxHeight,
-      zIndex: 240,
+      placement: openBelow ? "bottom" : "top",
+      style: {
+        position: "fixed",
+        left: Math.max(8, Math.min(trigger.left, window.innerWidth - Math.min(Math.max(trigger.width, menuMinWidth ?? 0), window.innerWidth - 16) - 8)),
+        width: Math.min(Math.max(trigger.width, menuMinWidth ?? 0), window.innerWidth - 16),
+        top,
+        maxHeight,
+        zIndex: 240,
+      },
     };
   }
 
   function openMenu() {
     if (disabled) return;
     const next = placeMenu();
-    if (next) setMenuStyle(next);
+    if (next) {
+      setMenuStyle(next.style);
+      setPlacement(next.placement);
+    }
     const selectedIdx = options.findIndex((option) => option.value === value);
+    shouldScrollActiveRef.current = selectedIdx > 0;
     setActiveIndex(selectedIdx >= 0 ? selectedIdx : 0);
     setQuery("");
     setOpen(true);
@@ -216,11 +244,13 @@ export function Select({
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (activeIndex >= filtered.length - 1) onReachEnd?.();
+      shouldScrollActiveRef.current = true;
       setActiveIndex((index) =>
         Math.min(index + 1, Math.max(filtered.length - 1, 0)),
       );
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
+      shouldScrollActiveRef.current = true;
       setActiveIndex((index) => Math.max(index - 1, 0));
     } else if (event.key === "Enter") {
       event.preventDefault();
@@ -228,9 +258,11 @@ export function Select({
       if (option && !option.disabled) choose(option.value);
     } else if (event.key === "Home") {
       event.preventDefault();
+      shouldScrollActiveRef.current = true;
       setActiveIndex(0);
     } else if (event.key === "End") {
       event.preventDefault();
+      shouldScrollActiveRef.current = true;
       setActiveIndex(Math.max(filtered.length - 1, 0));
       onReachEnd?.();
     }
@@ -293,13 +325,13 @@ export function Select({
           id={listId}
           role="listbox"
           tabIndex={-1}
+          data-placement={placement}
           onKeyDown={onListKeyDown}
-          onScroll={(event) => { const element = event.currentTarget; if (element.scrollHeight - element.scrollTop - element.clientHeight < 40) onReachEnd?.(); }}
           style={menuStyle}
-          className="overflow-y-auto rounded-[var(--radius-control)] border border-border bg-surface shadow-[var(--shadow-card)]"
+          className="select-menu flex flex-col overflow-hidden rounded-[var(--radius-control)] border border-border bg-surface shadow-[var(--shadow-card)]"
         >
           {enableSearch ? (
-            <div className="sticky top-0 z-10 border-b border-border bg-surface p-2">
+            <div ref={searchBoxRef} className="shrink-0 border-b border-border bg-surface p-2">
               <label className="relative block">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-soft" />
                 <input autoComplete="off"
@@ -333,9 +365,16 @@ export function Select({
             </div>
           ) : null}
 
-          <ul className="py-1">
+          <ul
+            ref={listRef}
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              if (element.scrollHeight - element.scrollTop - element.clientHeight < 40) onReachEnd?.();
+            }}
+            className="scrollbar-thin min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-1.5"
+          >
             {filtered.length === 0 ? (
-              <li className="px-3 py-2.5 text-xs text-muted">{resolvedEmptyMessage}</li>
+              <li className="px-2.5 py-2 text-xs text-muted">{resolvedEmptyMessage}</li>
             ) : (
               filtered.map((option, index) => {
                 const isSelected = option.value === value;
@@ -343,6 +382,9 @@ export function Select({
                 return (
                   <li key={option.id ?? `${option.value}-${index}`}>
                     <button
+                      ref={(node) => {
+                        optionRefs.current[index] = node;
+                      }}
                       type="button"
                       role="option"
                       aria-selected={isSelected}
@@ -351,7 +393,7 @@ export function Select({
                       onClick={() => {
                         if (!option.disabled) choose(option.value);
                       }}
-                      className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-40 ${
                         isSelected
                           ? "bg-brand-soft font-semibold text-brand-ink"
                           : isActive

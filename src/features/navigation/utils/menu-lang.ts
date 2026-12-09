@@ -13,14 +13,11 @@ export function toMenuLang(locale: string | null | undefined): string {
   return appLocale.toUpperCase();
 }
 
-/** Accept Laravel `lang` or app locale; return a safe uppercase code. */
+/** Accept Laravel `lang` or app locale; invalid explicit codes fall back to `EN`. */
 export function normalizeMenuLang(raw: string | null | undefined): string {
   if (raw == null || raw.trim() === "") {
     return toMenuLang(routing.defaultLocale);
   }
-  const trimmed = raw.trim();
-  if (/^[a-zA-Z]{2}$/.test(trimmed)) {
-    return trimmed.toUpperCase();
-  }
-  return toMenuLang(trimmed);
+  const normalized = raw.trim().toLowerCase();
+  return isAppLocale(normalized) ? normalized.toUpperCase() : "EN";
 }

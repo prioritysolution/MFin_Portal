@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/Button";
 import { FormField, SelectField, TextField } from "@/components/ui/Form";
 import { Textarea } from "@/components/ui/Textarea";
 import {
-  fetchGroupCollectionBatch,
   fetchGroupCollectionBatches,
   isSavingsTransactionClientError,
 } from "@/features/deposits/savings-transaction/services/savings-transaction-client";
@@ -30,7 +29,7 @@ import type {
 import { formatDateDMY } from "@/lib/date-format";
 import {
   isFinanceApprovalClientError,
-  submitFinanceApprovalAction,
+  submitDepositBatchAction,
 } from "../services/finance-approval-client";
 import { DepositBatchApprovalModal } from "./DepositBatchApprovalModal";
 
@@ -108,60 +107,56 @@ export function DepositBatchApprovalPanel({
   );
 
   useEffect(() => {
+    const trimmed = search.trim();
+    if (trimmed === appliedSearch) return;
     const timer = window.setTimeout(() => {
-      setAppliedSearch(search.trim());
+      setAppliedSearch(trimmed);
       setPage(1);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [appliedSearch, search]);
 
   useEffect(() => {
     onLoadingChange?.(loading);
   }, [loading, onLoadingChange]);
 
-  const load = useCallback(
-    async (signal?: AbortSignal) => {
-      const version = ++requestVersion.current;
-      setLoading(true);
-      setLoadError(null);
-      try {
-        const result = await fetchGroupCollectionBatches(
-          {
-            transactionType: transTypeCd
-              ? (Number(transTypeCd) as GroupCollectionType)
-              : undefined,
-            keyword: appliedSearch || undefined,
-            page: 1,
-            perPage: FETCH_PAGE_SIZE,
-          },
-          signal,
-        );
-        if (version !== requestVersion.current || signal?.aborted) return;
+  useEffect(() => {
+    let cancelled = false;
+    const version = ++requestVersion.current;
+    setLoading(true);
+    setLoadError(null);
+
+    void fetchGroupCollectionBatches({
+      transactionType: transTypeCd
+        ? (Number(transTypeCd) as GroupCollectionType)
+        : undefined,
+      keyword: appliedSearch || undefined,
+      page: 1,
+      perPage: FETCH_PAGE_SIZE,
+    })
+      .then((result) => {
+        if (cancelled || version !== requestVersion.current) return;
         const pendingOnly = result.items.filter((row) => row.pendingCount > 0);
         setBatches(pendingOnly);
-      } catch (error) {
-        if (version !== requestVersion.current || signal?.aborted) return;
+      })
+      .catch((error: unknown) => {
+        if (cancelled || version !== requestVersion.current) return;
         setBatches([]);
         setLoadError(
           isSavingsTransactionClientError(error) ? error.message : tb("loadError"),
         );
-      } finally {
-        if (version === requestVersion.current && !signal?.aborted) {
+      })
+      .finally(() => {
+        if (!cancelled && version === requestVersion.current) {
           setLoading(false);
         }
-      }
-    },
-    [appliedSearch, tb, transTypeCd],
-  );
+      });
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
     return () => {
-      controller.abort();
+      cancelled = true;
       requestVersion.current += 1;
     };
-  }, [load, refreshVersion]);
+  }, [appliedSearch, refreshVersion, tb, transTypeCd]);
 
   const visibleBatches = useMemo(() => {
     if (!isHead || !branchFilter) return batches;
@@ -209,67 +204,26 @@ export function DepositBatchApprovalPanel({
     setActionError(null);
 
     try {
-      const detail = await fetchGroupCollectionBatch(decision.batch.batchId);
-      const pendingItems = detail.items.filter((item) => item.status === 2);
-
-      if (pendingItems.length === 0) {
-        setDecision(null);
-        onRefresh();
-        return;
-      }
-
-      let completed = 0;
-      for (const item of pendingItems) {
-        try {
-          await submitFinanceApprovalAction(
-            {
-              itemType: "savings_transaction",
-              recordId: item.transactionId,
-              approve: decision.approve,
-              remarks: remarks.trim() || undefined,
-            },
-            "deposit",
-          );
-          completed += 1;
-        } catch (error) {
-          const message = isFinanceApprovalClientError(error)
-            ? error.message
-            : decision.approve
-              ? t("approveError")
-              : t("rejectError");
-          setActionError(
-            tb("batchPartialFailure", {
-              done: completed,
-              total: pendingItems.length,
-              recordId: item.transactionNo || item.transactionId,
-              message,
-            }),
-          );
-          onRefresh();
-          return;
-        }
-      }
-
-      const summaryKey = decision.approve
-        ? "batchApprovedSummary"
-        : "batchRejectedSummary";
-      const message = tb(summaryKey, {
-        done: completed,
-        total: pendingItems.length,
-        id: decision.batch.batchId,
+      const result = await submitDepositBatchAction({
+        batchId: decision.batch.batchId,
+        approve: decision.approve,
+        remarks: remarks.trim() || undefined,
       });
       setDecision(null);
       setReviewingBatch(null);
-      onSuccessToast(message);
+      onSuccessToast(result.message);
       onRefresh();
     } catch (error) {
       setActionError(
-        isSavingsTransactionClientError(error)
+        isFinanceApprovalClientError(error)
           ? error.message
           : decision.approve
             ? t("approveError")
             : t("rejectError"),
       );
+      if (isFinanceApprovalClientError(error) && error.status === 409) {
+        onRefresh();
+      }
     } finally {
       decisionPending.current = false;
       setSubmitting(false);
@@ -513,10 +467,6 @@ export function DepositBatchApprovalPanel({
           batchSummary={reviewingBatch}
           branchName={resolveBranchLabel(reviewingBatch.branchId)}
           onClose={() => setReviewingBatch(null)}
-          onChanged={(message) => {
-            onSuccessToast(message);
-            onRefresh();
-          }}
           onRequestBatchDecision={(approve) => openBatchDecision(reviewingBatch, approve)}
         />
       ) : null}
@@ -558,7 +508,7 @@ export function DepositBatchApprovalPanel({
           >
             <Textarea
               value={remarks}
-              maxLength={500}
+              maxLength={250}
               rows={4}
               disabled={submitting}
               placeholder={

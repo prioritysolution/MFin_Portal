@@ -50,6 +50,9 @@ export type Group = {
   foName: string | null;
   admFees: number | null;
   remarks: string | null;
+  kycCount: number;
+  kycVerifiedCount: number;
+  kycPendingCount: number;
   statusCd: GroupStatus;
   statusDesc: string;
   isActive: boolean;

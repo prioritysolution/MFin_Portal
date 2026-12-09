@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { Input } from "@/components/ui/Input";
-import { SelectField, DateField } from "@/components/ui/Form";
+import { SelectField, DateRangeField } from "@/components/ui/Form";
 import {
   HOLIDAY_YEAR_MAX,
   HOLIDAY_YEAR_MIN,
@@ -47,15 +47,6 @@ export function HolidayFilters({
   const activeYear = parseValidYear(values.year);
   const yearStart = activeYear != null ? `${activeYear}-01-01` : undefined;
   const yearEnd = activeYear != null ? `${activeYear}-12-31` : undefined;
-
-  const fromMax =
-    values.toDate && (!yearEnd || values.toDate <= yearEnd)
-      ? values.toDate
-      : yearEnd;
-  const toMin =
-    values.fromDate && (!yearStart || values.fromDate >= yearStart)
-      ? values.fromDate
-      : yearStart;
 
   function handleYearChange(nextYear: string) {
     const valid = parseValidYear(nextYear);
@@ -123,23 +114,14 @@ export function HolidayFilters({
         />
       </div>
 
-      <div className="min-w-[9rem] sm:max-w-[11rem]">
-        <DateField
-          label={t("filters.fromDate")}
-          value={values.fromDate}
+      <div className="min-w-[14rem] sm:max-w-[18rem]">
+        <DateRangeField
+          fromLabel={t("filters.fromDate")}
+          toLabel={t("filters.toDate")}
+          value={{ fromDate: values.fromDate, toDate: values.toDate }}
           min={yearStart}
-          max={fromMax}
-          onChange={(fromDate) => onChange({ ...values, fromDate })}
-        />
-      </div>
-
-      <div className="min-w-[9rem] sm:max-w-[11rem]">
-        <DateField
-          label={t("filters.toDate")}
-          value={values.toDate}
-          min={toMin}
           max={yearEnd}
-          onChange={(toDate) => onChange({ ...values, toDate })}
+          onChange={(range) => onChange({ ...values, ...range })}
         />
       </div>
     </FilterPanel>

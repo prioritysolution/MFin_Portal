@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UTR_PATTERN } from "../savings-transaction.constants";
 
 function asNumber(value: unknown): unknown {
   if (value == null || value === "") return null;
@@ -39,6 +40,7 @@ export const savingsTransactionDtoSchema = z
     trans_date: optionalText,
     effect_date: optionalText,
     trans_mode: optionalText,
+  utr_no: optionalText,
     trans_mode_desc: optionalText,
     trans_type_cd: optionalInt.nullish(),
     trans_type_desc: optionalText,
@@ -61,17 +63,45 @@ export const savingsTransactionDtoSchema = z
   })
   .passthrough();
 
-export const savingsTransactionAddSchema = z.object({
-  accountId: z.number().int().positive(),
-  transTypeCd: z.union([z.literal(1), z.literal(2)]),
-  transAmount: z.number().positive().refine((value) => Number.isSafeInteger(Math.round(value * 100)) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-7, "Amount must have at most two decimal places."),
-  transMode: z.enum(["CA", "CQ", "TR", "OL"]).nullable().optional(),
-  transDate: ymd.nullable().optional(),
-  effectDate: ymd.nullable().optional(),
-  foId: z.number().int().positive().nullable().optional(),
-  ledgerNarration: z.string().trim().max(75).nullable().optional(),
-  remarks: z.string().trim().max(250).nullable().optional(),
-});
+export const savingsTransactionAddSchema = z
+  .object({
+    accountId: z.number().int().positive(),
+    transTypeCd: z.union([z.literal(1), z.literal(2)]),
+    transAmount: z.number().positive().refine((value) => Number.isSafeInteger(Math.round(value * 100)) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-7, "Amount must have at most two decimal places."),
+    transMode: z.enum(["CA", "CQ", "TR", "OL"]).nullable().optional(),
+    utrNo: z.preprocess(
+      (value) => (typeof value === "string" ? value.trim().toUpperCase() || null : value),
+      z
+        .string()
+        .regex(UTR_PATTERN, "Enter a valid bank transfer reference (up to 25 characters).")
+        .nullable()
+        .optional(),
+    ),
+    transDate: ymd.nullable().optional(),
+    effectDate: ymd.nullable().optional(),
+    foId: z.number().int().positive().nullable().optional(),
+    ledgerNarration: z.string().trim().max(75).nullable().optional(),
+    remarks: z.string().trim().max(250).nullable().optional(),
+  })
+  .refine(
+    ({ transTypeCd, transMode }) =>
+      transTypeCd !== 1 ||
+      transMode == null ||
+      transMode === "CA" ||
+      transMode === "OL",
+    {
+      path: ["transMode"],
+      message: "Deposits only accept Cash (CA) or Bank Transfer (OL).",
+    },
+  )
+  .refine(
+    ({ transTypeCd, transMode, utrNo }) =>
+      transTypeCd !== 1 || transMode !== "OL" || Boolean(utrNo),
+    {
+      path: ["utrNo"],
+      message: "Bank transfer UTR reference is required.",
+    },
+  );
 
 export const savingsTransactionApproveSchema = z
   .object({

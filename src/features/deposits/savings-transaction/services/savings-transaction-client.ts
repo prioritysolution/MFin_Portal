@@ -1,5 +1,6 @@
 import { endpoints } from "@/lib/api/endpoints";
-import type { GroupCollectionBatch, GroupCollectionBatchList, GroupCollectionBatchListQuery, GroupCollectionInput, GroupCollectionMember } from "../types/savings-group-collection.types";
+import { dedupeRequest } from "@/lib/client/request-dedupe";
+import type { GroupCollectionBatch, GroupCollectionBatchDecisionInput, GroupCollectionBatchList, GroupCollectionBatchListQuery, GroupCollectionInput, GroupCollectionMember } from "../types/savings-group-collection.types";
 import type {
   SavingsAccountBalance,
   SavingsCustomerListResult,
@@ -57,8 +58,12 @@ async function groupCollectionRequest<T>(url: string, init?: RequestInit): Promi
 }
 
 export function fetchGroupCollectionMembers(groupId: number, signal?: AbortSignal) {
-  return groupCollectionRequest<GroupCollectionMember[]>(
-    `${endpoints.bff.savingsGroupCollection}?group_id=${groupId}`, { signal },
+  const url = `${endpoints.bff.savingsGroupCollection}?group_id=${groupId}`;
+  if (signal) return groupCollectionRequest<GroupCollectionMember[]>(url, { signal });
+  return dedupeRequest(
+    `deposits:savings-group-members:${groupId}`,
+    () => groupCollectionRequest<GroupCollectionMember[]>(url),
+    0,
   );
 }
 
@@ -81,8 +86,13 @@ export function fetchGroupCollectionBatches(query: GroupCollectionBatchListQuery
   })) {
     if (value != null && value !== "") params.set(key, String(value));
   }
-  return groupCollectionRequest<GroupCollectionBatchList>(
-    `${endpoints.bff.savingsGroupCollection}/batches?${params}`, { signal },
+  const qs = params.toString();
+  const url = `${endpoints.bff.savingsGroupCollection}/batches?${qs}`;
+  if (signal) return groupCollectionRequest<GroupCollectionBatchList>(url, { signal });
+  return dedupeRequest(
+    `deposits:savings-group-batches:${qs}`,
+    () => groupCollectionRequest<GroupCollectionBatchList>(url),
+    0,
   );
 }
 
@@ -93,6 +103,21 @@ export function postGroupCollectionBatch(input: GroupCollectionInput) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
+    },
+  );
+}
+
+export function approveGroupCollectionBatch(input: GroupCollectionBatchDecisionInput) {
+  return groupCollectionRequest<{ batch: GroupCollectionBatch; message: string }>(
+    endpoints.bff.savingsGroupCollectionBatchApprove,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        batch_id: input.batchId,
+        approve: input.approve,
+        ...(input.remarks ? { remarks: input.remarks } : {}),
+      }),
     },
   );
 }
@@ -136,12 +161,22 @@ export async function fetchSavingsTransactions(
   query: SavingsTransactionListQuery = {},
   signal?: AbortSignal,
 ): Promise<SavingsTransactionListResult> {
-  const response = await fetch(
-    `${endpoints.bff.savingsTransactions}${queryString(query)}`,
-    { method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin", signal },
-  );
-  const payload = await readEnvelope<SavingsTransactionListResult>(response);
-  return payload.data ?? { items: [], meta: null };
+  const qs = queryString(query);
+  const load = async () => {
+    const response = await fetch(
+      `${endpoints.bff.savingsTransactions}${qs}`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
+        signal,
+      },
+    );
+    const payload = await readEnvelope<SavingsTransactionListResult>(response);
+    return payload.data ?? { items: [], meta: null };
+  };
+  return signal ? load() : dedupeRequest(`deposits:savings-transactions:${qs}`, load, 0);
 }
 
 export async function addSavingsTransaction(

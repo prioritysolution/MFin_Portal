@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 import { api } from "@/lib/api/client";
 import { endpoints } from "@/lib/api/endpoints";
+import { financeApprovalEndpoints } from "@/lib/api/finance-approval-endpoints";
 import { ApiError } from "@/lib/api/errors";
 import { requireAuthSession } from "@/lib/auth/bff-scope";
 import { clearAuthSession } from "@/lib/auth/session";
@@ -14,6 +15,7 @@ import {
   mapGroupCollectionMembers,
 } from "../mappers/savings-group-collection.mapper";
 import {
+  groupCollectionBatchDecisionSchema,
   groupCollectionBatchDto,
   groupCollectionBatchListDto,
   groupCollectionBatchListQuerySchema,
@@ -47,13 +49,68 @@ export async function listGroupCollectionMembers(groupId: number) {
   return mapGroupCollectionMembers(parsed.data);
 }
 
-export async function getGroupCollectionBatch(batchId: number) {
-  const response = await withToken((accessToken) => api.get<unknown>(paths.groupBatch, {
+async function fetchBatchDetail(endpoint: string, batchId: number) {
+  const response = await withToken((accessToken) => api.get<unknown>(endpoint, {
     accessToken, searchParams: { batch_id: batchId },
   }));
   const parsed = groupCollectionBatchDto.safeParse(response);
   if (!parsed.success || parsed.data.batch_id !== batchId) return unexpected();
   return mapGroupCollectionBatch(parsed.data);
+}
+
+export async function getGroupCollectionBatch(batchId: number) {
+  return fetchBatchDetail(paths.groupBatch, batchId);
+}
+
+/** Laravel: GET /api/ApprovalDepositBatchDetails */
+export async function getDepositApprovalBatchDetails(batchId: number) {
+  return fetchBatchDetail(financeApprovalEndpoints.depositBatchDetails, batchId);
+}
+
+async function postBatchDecision(endpoint: string, body: unknown) {
+  const raw =
+    body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  const normalized = raw
+    ? {
+        batchId: raw.batchId ?? raw.batch_id,
+        approve: raw.approve,
+        remarks: raw.remarks,
+      }
+    : null;
+  const parsed = groupCollectionBatchDecisionSchema.safeParse(normalized);
+  if (!parsed.success) {
+    throw new ApiError({
+      status: 422,
+      code: "VALIDATION",
+      message: parsed.error.issues[0]?.message || "Invalid batch decision",
+      details: parsed.error.flatten(),
+    });
+  }
+  const { batchId, approve, remarks } = parsed.data;
+  const payload: Record<string, unknown> = { batch_id: batchId, approve };
+  if (remarks) payload.remarks = remarks;
+  const response = await withToken((accessToken) =>
+    api.post<unknown>(endpoint, payload, { accessToken, expectEnvelope: false }),
+  );
+  const saved = z
+    .object({
+      success: z.literal(true),
+      message: z.string(),
+      data: groupCollectionBatchDto,
+    })
+    .safeParse(response);
+  if (!saved.success) return unexpected();
+  return { batch: mapGroupCollectionBatch(saved.data.data), message: saved.data.message };
+}
+
+/** Laravel: POST /api/SavingsGroupCollectionBatchApprove */
+export async function approveGroupCollectionBatch(body: unknown) {
+  return postBatchDecision(paths.groupBatchApprove, body);
+}
+
+/** Laravel: POST /api/ApprovalDepositBatchAction */
+export async function approveDepositApprovalBatch(body: unknown) {
+  return postBatchDecision(financeApprovalEndpoints.depositBatchAction, body);
 }
 
 /** Laravel: GET /api/SavingsGroupCollectionBatchList */

@@ -3,6 +3,7 @@ import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { ApiError } from "@/lib/api/errors";
 import { groupCollectionIdSchema } from "@/features/deposits/savings-transaction/schemas/savings-group-collection.schema";
 import {
+  getDepositApprovalBatchDetails,
   getGroupCollectionBatch,
   listGroupCollectionMembers,
   submitGroupCollectionBatch,
@@ -16,8 +17,13 @@ export async function GET(request: Request) {
     if (!id.success || (isBatch && params.has("group_id"))) {
       throw new ApiError({ status: 422, code: "VALIDATION", message: "Supply a valid group or batch ID." });
     }
-    // Laravel applies Savings Collection menu permissions and tenant branch scope.
-    const data = isBatch ? await getGroupCollectionBatch(id.data) : await listGroupCollectionMembers(id.data);
+    const approvalScope = params.get("scope") === "approval" || params.get("for") === "approval";
+    // Laravel applies Savings Collection or Deposit Approval menu permissions and branch scope.
+    const data = isBatch
+      ? approvalScope
+        ? await getDepositApprovalBatchDetails(id.data)
+        : await getGroupCollectionBatch(id.data)
+      : await listGroupCollectionMembers(id.data);
     return NextResponse.json({ success: true, data });
   } catch (error) {
     return toBffErrorResponse(error);

@@ -89,7 +89,7 @@ export function QuickSearch({
     void fetchMenuClient({
       userId: user.userId,
       orgId: user.orgId,
-      roleId: user.roleId,
+      roleId: user.roles.length > 1 ? undefined : user.roleId,
       lang: menuLang,
     }).then((result) => {
       if (cancelled || !result.ok) return;
@@ -99,7 +99,7 @@ export function QuickSearch({
     return () => {
       cancelled = true;
     };
-  }, [user.userId, user.orgId, user.roleId, menuLang]);
+  }, [user.userId, user.orgId, user.roleId, user.roles.length, menuLang]);
 
   const clearAndClose = useCallback(() => {
     setQuery("");

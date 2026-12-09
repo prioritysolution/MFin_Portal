@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apiDateToIso } from "@/lib/date-format";
+import { UTR_PATTERN } from "../savings-transaction.constants";
 
 const id = z.number().int().positive();
 const apiId = z.coerce.number().int().positive();
@@ -43,6 +44,7 @@ export const groupCollectionBatchSummaryDto = z.object({
   posted_count: count,
   pending_count: count,
   rejected_count: count,
+  utr_no: z.string().nullish(),
 });
 
 export const groupCollectionBatchListDto = z.object({
@@ -62,6 +64,17 @@ export const groupCollectionInputSchema = z.object({
   requestId: z.uuid(),
   transactionType: groupCollectionTypeSchema,
   mode: z.enum(["CA", "CQ", "TR", "OL"]).optional(),
+  utrNo: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim().toUpperCase() || null : value),
+    z
+      .string()
+      .regex(
+        UTR_PATTERN,
+        "Enter a valid bank transfer reference (up to 25 characters).",
+      )
+      .nullable()
+      .optional(),
+  ),
   transDate: z.iso.date().optional(),
   effectDate: z.iso.date().optional(),
   foId: id.optional(),
@@ -72,7 +85,13 @@ export const groupCollectionInputSchema = z.object({
     accountId: id,
     amount: z.string().regex(/^\d{1,8}(?:\.\d{1,2})?$/).refine((value) => Number(value) > 0),
   })).min(1).max(200),
-}).superRefine(({ items, transDate, effectDate }, ctx) => {
+}).superRefine(({ transactionType, mode, utrNo, items, transDate, effectDate }, ctx) => {
+  if (transactionType === 1 && mode && mode !== "CA" && mode !== "OL") {
+    ctx.addIssue({ code: "custom", path: ["mode"], message: "Group deposits only accept Cash (CA) or Bank Transfer (OL)." });
+  }
+  if (transactionType === 1 && mode === "OL" && !utrNo) {
+    ctx.addIssue({ code: "custom", path: ["utrNo"], message: "Bank transfer UTR reference is required." });
+  }
   if (new Set(items.map((item) => item.memberId)).size !== items.length ||
       new Set(items.map((item) => item.accountId)).size !== items.length) {
     ctx.addIssue({ code: "custom", path: ["items"], message: "Each member and account may be used once per batch." });
@@ -93,23 +112,50 @@ export const groupCollectionMembersDto = z.object({
       account_id: apiId,
       account_no: z.union([z.string(), z.number()]),
       deposit_type_cd: apiId.nullish(),
+      prod_type_cd: apiId.nullish(),
+      scheme_name: z.string().nullish(),
       available_balance: decimal,
     })),
   })),
 });
 
+const boolish = z
+  .union([z.boolean(), z.literal(0), z.literal(1)])
+  .transform((value) => value === true || value === 1);
+
 export const groupCollectionBatchDto = z.object({
   batch_id: apiId,
   group_id: apiId,
   trans_type_cd: groupCollectionTypeSchema,
+  approval_scope: z.string().nullish(),
+  pending_count: count.optional(),
+  utr_no: z.string().nullish(),
   items: z.array(z.object({
     member_id: apiId,
     account_id: apiId,
     trans_id: apiId,
     trans_no: z.string(),
+    member_name: z.string().nullish(),
+    account_no: z.union([z.string(), z.number()]).nullish(),
     status_cd: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    can_approve: boolish.optional(),
     amount: decimal,
     balance_after: decimal.nullable(),
     voucher_id: apiId.nullish(),
+    utr_no: z.string().nullish(),
   })),
+});
+
+export const groupCollectionBatchDecisionSchema = z.object({
+  batchId: id,
+  approve: z.boolean(),
+  remarks: z.string().trim().max(250).optional(),
+}).superRefine((value, ctx) => {
+  if (!value.approve && !value.remarks) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["remarks"],
+      message: "Rejection reason is required.",
+    });
+  }
 });

@@ -33,6 +33,15 @@ export default async function Page({ searchParams }: PageProps) {
     : params.createdTone;
   const created = createdRaw?.trim() ?? "";
   const opening = Array.isArray(params.opening) ? params.opening[0] : params.opening;
+  const openingVoucher = Array.isArray(params.openingVoucher)
+    ? params.openingVoucher[0]
+    : params.openingVoucher;
+  const openingUtr = Array.isArray(params.openingUtr)
+    ? params.openingUtr[0]
+    : params.openingUtr;
+  const openingSbTxn = Array.isArray(params.openingSbTxn)
+    ? params.openingSbTxn[0]
+    : params.openingSbTxn;
   const voucherNote = Array.isArray(params.voucherNote) ? params.voucherNote[0] : params.voucherNote;
   const updatedRaw = Array.isArray(params.updated) ? params.updated[0] : params.updated;
   const updated = updatedRaw?.trim() ?? "";
@@ -53,7 +62,18 @@ export default async function Page({ searchParams }: PageProps) {
               message:
                 createdToneRaw === "error"
                   ? created
-                  : [t("toast.created", { accountNo: created }), opening === "pending" ? t("view.openingPending") : "", voucherNote ? t("view.voucherNote", { note: voucherNote }) : ""].filter(Boolean).join(" "),
+                  : [
+                      t("toast.created", { accountNo: created }),
+                      opening === "pending" ? t("view.openingPending") : "",
+                      openingVoucher
+                        ? t("view.openingVoucher", { voucher: openingVoucher })
+                        : "",
+                      openingUtr ? t("view.openingUtr", { utr: openingUtr }) : "",
+                      openingSbTxn ? t("view.openingSbTxn", { txn: openingSbTxn }) : "",
+                      voucherNote ? t("view.voucherNote", { note: voucherNote }) : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" "),
               tone: createdToneRaw === "error" ? "error" : "success",
             }
           : updated

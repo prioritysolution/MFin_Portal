@@ -104,6 +104,23 @@ export function DepositAccountEditPage({
     setFormError(null);
     try {
       let saved = savedResult;
+      const addingGroupSingleFirst =
+        !saved &&
+        input.opModeCd === 1 &&
+        account.opModeCd !== 1 &&
+        account.custTypeCd === 1 &&
+        signatories.add.length > 0 &&
+        input.singleSignatoryId == null;
+      const resolvedSignatories = await resolveSignatoryFiles(
+        account.accountId,
+        signatories,
+      );
+      if (addingGroupSingleFirst) {
+        await addDepositSignatories({
+          accountId: account.accountId,
+          signatories: resolvedSignatories.add,
+        });
+      }
       if (!saved) {
         saved =
           Object.keys(input).length === 1
@@ -123,14 +140,13 @@ export function DepositAccountEditPage({
           nominees: nominees.add,
         });
       }
-      const resolvedSignatories = await resolveSignatoryFiles(saved.account.accountId, signatories);
       for (const item of resolvedSignatories.deactivate) {
         await changeDepositSignatoryStatus(item);
       }
       for (const item of resolvedSignatories.edit) {
         await editDepositSignatory(item);
       }
-      if (resolvedSignatories.add.length > 0) {
+      if (!addingGroupSingleFirst && resolvedSignatories.add.length > 0) {
         await addDepositSignatories({
           accountId: saved.account.accountId,
           signatories: resolvedSignatories.add,
@@ -138,9 +154,23 @@ export function DepositAccountEditPage({
       }
       router.push(accountDetailHref(saved, "updated"));
     } catch (err) {
-      const message = isDepositAccountClientError(err)
+      let message = isDepositAccountClientError(err)
         ? err.message
         : tErrors("generic");
+      if (isDepositAccountClientError(err) && err.status === 422 && err.details && typeof err.details === "object") {
+        const details = err.details as { fieldErrors?: Record<string, unknown> };
+        for (const key of ["single_signatory_id", "td.utr_no", "sb.utr_no", "sb.opening_deposit"]) {
+          const val = details.fieldErrors?.[key];
+          if (Array.isArray(val) && typeof val[0] === "string") {
+            message = val[0];
+            break;
+          }
+          if (typeof val === "string") {
+            message = val;
+            break;
+          }
+        }
+      }
       if (mapApiMessageToField(message) === "toast") {
         setActionError(message);
         setSavedResult(null);

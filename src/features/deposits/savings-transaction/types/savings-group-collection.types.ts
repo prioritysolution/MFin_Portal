@@ -28,6 +28,7 @@ export type GroupCollectionBatchSummary = {
   postedCount: number;
   pendingCount: number;
   rejectedCount: number;
+  utrNo?: string | null;
 };
 
 export type GroupCollectionBatchList = {
@@ -40,21 +41,40 @@ export type GroupCollectionMember = {
   memberId: number;
   memberNo: string;
   name: string;
-  accounts: { accountId: number; accountNo: string; availableBalance: number }[];
+  accounts: {
+    accountId: number;
+    accountNo: string;
+    schemeName: string | null;
+    prodTypeCd: number | null;
+    availableBalance: number;
+  }[];
 };
 
 export type GroupCollectionBatch = {
   batchId: number;
   groupId: number;
   transactionType: GroupCollectionType;
+  approvalScope: string | null;
+  pendingCount: number;
+  utrNo?: string | null;
   items: {
     memberId: number;
     accountId: number;
     transactionId: number;
     transactionNo: string;
+    memberName: string | null;
+    accountNo: string | null;
     status: 1 | 2 | 3;
+    canApprove: boolean;
     amount: number;
     balanceAfter: number | null;
     voucherId: number | null;
+    utrNo?: string | null;
   }[];
+};
+
+export type GroupCollectionBatchDecisionInput = {
+  batchId: number;
+  approve: boolean;
+  remarks?: string;
 };

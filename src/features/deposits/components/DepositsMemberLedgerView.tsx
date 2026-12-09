@@ -10,7 +10,7 @@ import { SectionTabs } from "@/components/shared/SectionTabs";
 import { Alert } from "@/components/ui/Alert";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { CheckboxField, DateField, SelectField } from "@/components/ui/Form";
+import { CheckboxField, DateRangeField, SelectField } from "@/components/ui/Form";
 import { parseYmd } from "@/features/deposits/savings/deposit-account.rules";
 import {
   SAVINGS_DEPOSIT_TYPE,
@@ -387,22 +387,14 @@ export function DepositsMemberLedgerView() {
         </section>
 
         <div className="flex min-w-0 flex-col gap-3">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <DateField
-              label={t("filters.from")}
-              value={fromDate}
-              max={toDate || undefined}
-              onChange={(value) => {
-                setFromDate(value);
-                setPage(1);
-              }}
-            />
-            <DateField
-              label={t("filters.to")}
-              value={toDate}
-              min={fromDate || undefined}
-              onChange={(value) => {
-                setToDate(value);
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <DateRangeField
+              fromLabel={t("filters.from")}
+              toLabel={t("filters.to")}
+              value={{ fromDate, toDate }}
+              onChange={(range) => {
+                setFromDate(range.fromDate);
+                setToDate(range.toDate);
                 setPage(1);
               }}
             />

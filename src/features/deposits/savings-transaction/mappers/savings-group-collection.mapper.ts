@@ -1,6 +1,9 @@
 import type { z } from "zod";
 import { isoDateToApi } from "@/lib/date-format";
-import { SAVINGS_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
+import {
+  PROD_TYPE_INDIVIDUAL,
+  SAVINGS_DEPOSIT_TYPE,
+} from "@/features/deposits/savings/deposit-account.constants";
 import type { groupCollectionBatchDto, groupCollectionBatchSummaryDto, groupCollectionMembersDto } from "../schemas/savings-group-collection.schema";
 import type { GroupCollectionBatch, GroupCollectionBatchSummary, GroupCollectionInput, GroupCollectionMember } from "../types/savings-group-collection.types";
 
@@ -10,32 +13,48 @@ export function mapGroupCollectionMembers(dto: z.infer<typeof groupCollectionMem
     memberId: member.member_id,
     memberNo: String(member.member_no),
     name: member.member_name,
-    // The members endpoint returns eligible SB accounts. Respect an explicit type if provided.
+    // The members endpoint returns eligible individual passbook SB accounts.
     accounts: member.accounts
-      .filter((account) => account.deposit_type_cd == null || account.deposit_type_cd === SAVINGS_DEPOSIT_TYPE)
+      .filter(
+        (account) =>
+          (account.deposit_type_cd == null ||
+            account.deposit_type_cd === SAVINGS_DEPOSIT_TYPE) &&
+          (account.prod_type_cd == null ||
+            account.prod_type_cd === PROD_TYPE_INDIVIDUAL),
+      )
       .map((account) => ({
         accountId: account.account_id,
         accountNo: String(account.account_no),
+        schemeName: account.scheme_name?.trim() || null,
+        prodTypeCd: account.prod_type_cd ?? null,
         availableBalance: account.available_balance,
       })),
   }));
 }
 
 export function mapGroupCollectionBatch(dto: z.infer<typeof groupCollectionBatchDto>): GroupCollectionBatch {
+  const items = dto.items.map((item) => ({
+    memberId: item.member_id,
+    accountId: item.account_id,
+    transactionId: item.trans_id,
+    transactionNo: item.trans_no,
+    memberName: item.member_name?.trim() || null,
+    accountNo: item.account_no != null ? String(item.account_no) : null,
+    status: item.status_cd,
+    canApprove: item.can_approve === true,
+    amount: item.amount,
+    balanceAfter: item.balance_after,
+    voucherId: item.voucher_id ?? null,
+    utrNo: item.utr_no?.trim() || null,
+  }));
   return {
     batchId: dto.batch_id,
     groupId: dto.group_id,
     transactionType: dto.trans_type_cd,
-    items: dto.items.map((item) => ({
-      memberId: item.member_id,
-      accountId: item.account_id,
-      transactionId: item.trans_id,
-      transactionNo: item.trans_no,
-      status: item.status_cd,
-      amount: item.amount,
-      balanceAfter: item.balance_after,
-      voucherId: item.voucher_id ?? null,
-    })),
+    approvalScope: dto.approval_scope?.trim() || null,
+    pendingCount: dto.pending_count ?? items.filter((item) => item.status === 2).length,
+    utrNo: dto.utr_no?.trim() || null,
+    items,
   };
 }
 
@@ -54,6 +73,7 @@ export function mapGroupCollectionBatchSummary(dto: z.infer<typeof groupCollecti
     postedCount: dto.posted_count,
     pendingCount: dto.pending_count,
     rejectedCount: dto.rejected_count,
+    utrNo: dto.utr_no?.trim() || null,
   };
 }
 
@@ -62,6 +82,7 @@ export function mapGroupCollectionInput(input: GroupCollectionInput) {
     group_id: input.groupId,
     request_id: input.requestId,
     trans_mode: input.mode,
+    ...(input.mode === "OL" && input.utrNo ? { utr_no: input.utrNo } : {}),
     trans_date: input.transDate ? (isoDateToApi(input.transDate) ?? input.transDate) : undefined,
     effect_date: input.effectDate ? (isoDateToApi(input.effectDate) ?? input.effectDate) : undefined,
     fo_id: input.foId,

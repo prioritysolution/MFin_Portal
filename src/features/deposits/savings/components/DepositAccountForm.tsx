@@ -17,7 +17,9 @@ import {
   TextField,
 } from "@/components/ui/Form";
 import { Select } from "@/components/ui/Select";
+import { Link } from "@/i18n/navigation";
 import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
+import { useDepositCustomerKycCheck } from "../hooks/useDepositCustomerKycCheck";
 import { fetchApplOptions, fetchApplOptionsBatch, type ApplOption } from "@/features/master/appl-options";
 import { DepositAccountCustomerPicker } from "./DepositAccountCustomerPicker";
 import {
@@ -44,16 +46,23 @@ import {
   OP_MODE_SIGNATORY,
   OP_MODE_SINGLE,
   OPT_SPECIAL,
+  PAYMENT_MODE_BANK_TRANSFER,
   PAYMENT_MODE_CASH,
+  PAYMENT_MODE_SB_ACCOUNT,
   SAVINGS_DEPOSIT_TYPE,
+  SB_PAYMENT_MODES,
+  TD_PAYMENT_MODES,
+  TD_PROD_DAILY,
   SPECIAL_NORMAL,
   SPECIAL_SENIOR,
   STATUS_ACTIVE,
   STATUS_KYC_PENDING,
   TERM_DEPOSIT_TYPE,
+  UTR_PATTERN,
 } from "../deposit-account.constants";
 import {
   emptyTermDraft,
+  fullTermInstallments,
   needsSbCredit,
   takesInstallments,
   termIssues,
@@ -93,11 +102,13 @@ import {
   fetchDepositNominees,
   fetchDepositProducts,
   fetchDepositSignatories,
+  fetchTermFundingAccounts,
   isDepositAccountClientError,
 } from "../services/deposit-account-client";
 import type { TermQuote, TermQuoteRequest } from "../term-quote";
 import {
   draftFromSignatory,
+  emptySignatory,
   signatoryErrorTarget,
   signatoryIssues,
   signatoryLimit,
@@ -114,7 +125,9 @@ import type {
   DepositNomineeSave,
   DepositProductScheme,
   DepositProductType,
+  DepositSignatory,
   DepositSignatorySave,
+  TermFundingAccount,
 } from "../types/deposit-account.types";
 
 type DepositAccountFormProps = {
@@ -140,6 +153,8 @@ function FormSection({
   layout,
   id,
   title,
+  required = false,
+  trailing,
   collapsible = false,
   defaultExpanded = true,
   children,
@@ -147,41 +162,50 @@ function FormSection({
   layout: "dialog" | "page";
   id: string;
   title: string;
+  required?: boolean;
+  trailing?: ReactNode;
   collapsible?: boolean;
   defaultExpanded?: boolean;
   children: ReactNode;
 }) {
   const t = useTranslations("deposits.savings.form");
   const [expanded, setExpanded] = useState(defaultExpanded);
-  if (layout === "dialog") return children;
+  if (layout === "dialog") {
+    return (
+      <>
+        {trailing ? <div className="mb-3">{trailing}</div> : null}
+        {children}
+      </>
+    );
+  }
   const toggleLabel = expanded
     ? t("collapseSection", { section: title })
     : t("expandSection", { section: title });
+  const headerTrailing = collapsible ? (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      icon={expanded ? ChevronUp : ChevronDown}
+      aria-expanded={expanded}
+      aria-controls={id}
+      aria-label={toggleLabel}
+      onClick={() => setExpanded((value) => !value)}
+    >
+      {expanded ? t("collapse") : t("expand")}
+    </Button>
+  ) : trailing;
   return (
     <Card
       title={title}
+      required={required}
       className={collapsible && !expanded ? "[&>div:first-child]:!mb-0" : undefined}
-      trailing={
-        collapsible ? (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            icon={expanded ? ChevronUp : ChevronDown}
-            aria-expanded={expanded}
-            aria-controls={id}
-            aria-label={toggleLabel}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {expanded ? t("collapse") : t("expand")}
-          </Button>
-        ) : undefined
-      }
+      trailing={headerTrailing}
     >
       <div
         id={id}
         hidden={collapsible && !expanded}
-        className={collapsible && !expanded ? "hidden" : "flex flex-col gap-4"}
+        className={collapsible && !expanded ? "hidden" : "flex flex-col gap-3"}
       >
         {children}
       </div>
@@ -299,10 +323,23 @@ function SavingsDetails({
             placeholder={t("form.sb.paymentMode")}
             searchPlaceholder={tUi("selectSearch")}
             emptyMessage={tUi("selectEmpty")}
-            onChange={(sbPaymentModeCd) => onChange({ sbPaymentModeCd })}
+            onChange={(sbPaymentModeCd) =>
+              onChange({
+                sbPaymentModeCd,
+                sbUtrNo:
+                  Number(sbPaymentModeCd) === PAYMENT_MODE_BANK_TRANSFER
+                    ? form.sbUtrNo
+                    : "",
+              })
+            }
             options={
               paymentModes.length > 0
                 ? [...paymentModes]
+                    .filter(
+                      (option) =>
+                        option.isActive &&
+                        SB_PAYMENT_MODES.some((code) => code === option.optCode),
+                    )
                     .sort((left, right) => left.optCode - right.optCode)
                     .map((option) => ({
                       value: String(option.optCode),
@@ -311,6 +348,21 @@ function SavingsDetails({
                 : [{ value: String(PAYMENT_MODE_CASH), label: t("form.sb.cash") }]
             }
           />
+          {hasOpening && Number(form.sbPaymentModeCd) === PAYMENT_MODE_BANK_TRANSFER ? (
+            <div className="sm:col-span-2">
+              <TextField
+                label={t("form.sb.utr")}
+                required
+                value={form.sbUtrNo}
+                maxLength={25}
+                disabled={locked}
+                error={errors.sbUtrNo}
+                placeholder={t("form.sb.utrPlaceholder")}
+                hint={t("form.sb.utrHint")}
+                onChange={(sbUtrNo) => onChange({ sbUtrNo: sbUtrNo.toUpperCase() })}
+              />
+            </div>
+          ) : null}
           <TextAreaField
             className="sm:col-span-2"
             label={t("form.sb.remarks")}
@@ -340,6 +392,7 @@ type FormState = {
   customer: DepositCustomer | null;
   schemeId: string;
   opModeCd: string;
+  singleSignatoryId: string;
   joint1: DepositCustomer | null;
   joint2: DepositCustomer | null;
   holderName: string;
@@ -362,6 +415,7 @@ type FormState = {
   sbRoiTouched: boolean;
   sbOpening: string;
   sbPaymentModeCd: string;
+  sbUtrNo: string;
   sbRemarks: string;
   term: TermDraft;
 };
@@ -416,6 +470,7 @@ function emptyState(defaultDate: string): FormState {
     customer: null,
     schemeId: "",
     opModeCd: "1",
+    singleSignatoryId: "",
     joint1: null,
     joint2: null,
     holderName: "",
@@ -438,6 +493,7 @@ function emptyState(defaultDate: string): FormState {
     sbRoiTouched: false,
     sbOpening: "",
     sbPaymentModeCd: String(PAYMENT_MODE_CASH),
+    sbUtrNo: "",
     sbRemarks: "",
     term: emptyTermDraft(),
   };
@@ -486,6 +542,7 @@ function stateFromAccount(account: DepositAccount, defaultDate: string): FormSta
 const TERM_FIELD_FOR_SB: Record<string, string> = {
   sbStartDate: "tdStartDate",
   sbRefAcNo: "tdRefAcNo",
+  sbUtrNo: "tdUtrNo",
 };
 
 function stepForField(field: string): Step {
@@ -590,6 +647,7 @@ function DepositAccountFormBody({
   const nomineesRef = useRef(nominees);
   nomineesRef.current = nominees;
   const [signatories, setSignatories] = useState<SignatoryDraft[]>([]);
+  const [savedSignatories, setSavedSignatories] = useState<DepositSignatory[]>([]);
   const signatoriesRef = useRef(signatories);
   signatoriesRef.current = signatories;
   const [signatoryDeactivateIds, setSignatoryDeactivateIds] = useState<number[]>([]);
@@ -624,6 +682,9 @@ function DepositAccountFormBody({
     { value: string; label: string }[]
   >([]);
   const [sbAccountsLoading, setSbAccountsLoading] = useState(false);
+  const [fundingAccounts, setFundingAccounts] = useState<TermFundingAccount[]>([]);
+  const [fundingLoading, setFundingLoading] = useState(false);
+  const [fundingError, setFundingError] = useState("");
   const [officers, setOfficers] = useState<
     { value: string; label: string }[]
   >([]);
@@ -708,7 +769,12 @@ function DepositAccountFormBody({
       scheme_id: Number(form.schemeId), prod_type_cd: prodTypeCd, slab_id: selectedTermSlab.id,
       start_date: termStart, tenure: tenureNumber, term_cd: Number(termUnit),
       inst_amount: form.term.instAmount.trim(),
-      inst_no: takesInstallments(prodTypeCd) && form.term.instNo.trim() ? Number(form.term.instNo) : null,
+      inst_no:
+        prodTypeCd === TD_PROD_DAILY
+          ? null
+          : takesInstallments(prodTypeCd) && form.term.instNo.trim()
+            ? Number(form.term.instNo)
+            : null,
       matu_ins_cd: form.term.matuInsCd ? Number(form.term.matuInsCd) : null,
       tds_deduct: form.term.tdsDeduct,
     };
@@ -724,7 +790,19 @@ function DepositAccountFormBody({
     setQuoteError("");
     const timer = window.setTimeout(() => {
       void calculateTermDeposit(JSON.parse(quoteKey) as TermQuoteRequest, controller.signal)
-        .then((quote) => { if (!controller.signal.aborted) { setQuoteResult({ key: quoteKey, quote }); setQuoteStatus("ready"); } })
+        .then((quote) => {
+          if (controller.signal.aborted) return;
+          setQuoteResult({ key: quoteKey, quote });
+          setQuoteStatus("ready");
+          if (prodTypeCd === TD_PROD_DAILY && quote.inst_no > 0) {
+            const nextInst = String(quote.inst_no);
+            setForm((current) =>
+              current.term.instNo === nextInst
+                ? current
+                : { ...current, term: { ...current.term, instNo: nextInst } },
+            );
+          }
+        })
         .catch((error: unknown) => { if (!controller.signal.aborted) { setQuoteError(isDepositAccountClientError(error) && error.status >= 500 ? t("form.term.quoteServerError") : isDepositAccountClientError(error) ? error.message : tErrors("generic")); setQuoteStatus("error"); } });
     }, 350);
     return () => { window.clearTimeout(timer); controller.abort(); };
@@ -770,6 +848,20 @@ function DepositAccountFormBody({
   }
   const selectedScheme =
     schemes.find((scheme) => String(scheme.schemeId) === form.schemeId) ?? null;
+  const kycCheck = useDepositCustomerKycCheck({
+    enabled: mode === "create",
+    customer: form.customer,
+    custTypeCd: form.custTypeCd,
+  });
+  const kycBlocked =
+    mode === "create" && Boolean(form.customer) && kycCheck.status === "blocked";
+  const kycGateBlocking =
+    mode === "create" &&
+    Boolean(form.customer) &&
+    (kycCheck.status === "loading" || kycCheck.status === "blocked");
+  const missingKycText = kycCheck.missingCodes
+    .map((code) => t(`form.kycDocLabels.${code}`))
+    .join(", ");
   const age =
     form.customer?.dateOfBirth != null
       ? ageOn(form.customer.dateOfBirth, form.applDate || businessDate)
@@ -978,6 +1070,80 @@ function DepositAccountFormBody({
     };
   }, [customerId, form.custTypeCd, sbCreditWanted, t]);
 
+  const sbFundingWanted =
+    isTerm &&
+    mode === "create" &&
+    Number(form.term.paymentModeCd) === PAYMENT_MODE_SB_ACCOUNT &&
+    customerId != null &&
+    effectiveBranchId != null;
+  const fundingInstAmount =
+    /^\d{1,8}(?:\.\d{1,2})?$/.test(form.term.instAmount.trim()) &&
+    Number(form.term.instAmount.trim()) > 0
+      ? form.term.instAmount.trim()
+      : null;
+
+  useEffect(() => {
+    if (!sbFundingWanted || customerId == null || effectiveBranchId == null) {
+      setFundingAccounts([]);
+      setFundingLoading(false);
+      setFundingError("");
+      return;
+    }
+    const controller = new AbortController();
+    setFundingLoading(true);
+    setFundingError("");
+    const timer = window.setTimeout(() => {
+      void fetchTermFundingAccounts(
+        {
+          custTypeCd: form.custTypeCd,
+          custIdPrimary: customerId,
+          branchId: effectiveBranchId,
+          instAmount: fundingInstAmount,
+        },
+        controller.signal,
+      )
+        .then((items) => {
+          if (controller.signal.aborted) return;
+          setFundingAccounts(items);
+          setFundingLoading(false);
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          setFundingAccounts([]);
+          setFundingError(
+            isDepositAccountClientError(error) ? error.message : tErrors("generic"),
+          );
+          setFundingLoading(false);
+        });
+    }, fundingInstAmount ? 250 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    sbFundingWanted,
+    customerId,
+    form.custTypeCd,
+    effectiveBranchId,
+    fundingInstAmount,
+    tErrors,
+  ]);
+
+  useEffect(() => {
+    if (!form.term.sbDebitAcId) return;
+    const chosen = fundingAccounts.find(
+      (item) => String(item.accountId) === form.term.sbDebitAcId,
+    );
+    if (chosen?.canFund === true) {
+      setFieldErrors((current) => {
+        if (!current.tdSbDebitAcId) return current;
+        const next = { ...current };
+        delete next.tdSbDebitAcId;
+        return next;
+      });
+    }
+  }, [fundingAccounts, form.term.sbDebitAcId]);
+
   useEffect(() => {
     if (effectiveBranchId == null) {
       setOfficers([]);
@@ -1122,7 +1288,9 @@ function DepositAccountFormBody({
     fetchDepositSignatories(account.accountId)
       .then((items) => {
         if (cancelled) return;
-        setSignatories(items.filter((item) => item.isActive).map(draftFromSignatory));
+        const active = items.filter((item) => item.isActive);
+        setSavedSignatories(active);
+        setSignatories(active.map(draftFromSignatory));
         setSignatoryDeactivateIds([]);
       })
       .catch(() => {
@@ -1189,7 +1357,45 @@ function DepositAccountFormBody({
       }
       if (changed.includes("sbOpening")) {
         const value = Number(nextForm.sbOpening);
-        check("sbOpening", Boolean(nextForm.sbOpening.trim()) && (!Number.isFinite(value) || value < 0), t("form.errors.sbOpening"));
+        const minBal = selectedScheme?.minBalance;
+        const openingUnchanged =
+          mode === "edit" &&
+          account?.openingDeposit != null &&
+          value === account.openingDeposit;
+        if (Boolean(nextForm.sbOpening.trim()) && (!Number.isFinite(value) || value < 0)) {
+          next.sbOpening = t("form.errors.sbOpening");
+        } else if (
+          minBal != null &&
+          minBal > 0 &&
+          !openingUnchanged &&
+          (nextForm.sbOpening.trim() ? value : 0) < minBal
+        ) {
+          next.sbOpening = t("form.errors.sbOpeningMin", {
+            amount: format.number(minBal, {
+              style: "currency",
+              currency: "INR",
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            }),
+          });
+        } else {
+          delete next.sbOpening;
+        }
+        if (!(value > 0)) delete next.sbUtrNo;
+      }
+      if (
+        changed.includes("sbPaymentModeCd") &&
+        Number(nextForm.sbPaymentModeCd) !== PAYMENT_MODE_BANK_TRANSFER
+      ) {
+        delete next.sbUtrNo;
+      }
+      if (changed.includes("sbUtrNo")) {
+        check(
+          "sbUtrNo",
+          Boolean(nextForm.sbUtrNo.trim()) &&
+            !UTR_PATTERN.test(nextForm.sbUtrNo.trim()),
+          t("form.errors.sbUtr"),
+        );
       }
       if (changed.includes("sbAccountNo")) {
         const value = Number(nextForm.sbAccountNo);
@@ -1209,6 +1415,13 @@ function DepositAccountFormBody({
   }
 
   function patchTerm(partial: Partial<TermDraft>) {
+    const syncTermInstNo =
+      !("instNo" in partial) &&
+      ("periodYy" in partial ||
+        "periodMm" in partial ||
+        "periodDd" in partial ||
+        "startDate" in partial ||
+        "startTouched" in partial);
     const nextApplDate =
       "startDate" in partial &&
       partial.startDate &&
@@ -1217,12 +1430,18 @@ function DepositAccountFormBody({
       (!form.customer?.anchorDate || partial.startDate >= form.customer.anchorDate)
         ? partial.startDate
         : form.applDate;
+    const withInstNo = (base: TermDraft, appl: string): TermDraft => {
+      const merged = { ...base, ...partial };
+      if (!syncTermInstNo) return merged;
+      const computed = fullTermInstallments(merged, prodTypeCd, termStartDate(merged, appl));
+      return { ...merged, instNo: computed != null ? String(computed) : "" };
+    };
     setForm((current) => ({
       ...current,
       ...(nextApplDate !== current.applDate ? { applDate: nextApplDate } : {}),
-      term: { ...current.term, ...partial },
+      term: withInstNo(current.term, nextApplDate),
     }));
-    const updated = { ...form.term, ...partial };
+    const updated = withInstNo(form.term, nextApplDate);
     const issues = termIssues(updated, nextApplDate, prodTypeCd, tdMinStartDate);
     const affected = new Set<string>();
     if ("startDate" in partial || "startTouched" in partial) affected.add("tdStartDate");
@@ -1238,11 +1457,31 @@ function DepositAccountFormBody({
       affected.add("tdMatuInsCd");
     }
     if ("paymentModeCd" in partial || "collectDeposit" in partial) {
+      const allowedTermModes = mode === "create" ? TD_PAYMENT_MODES : SB_PAYMENT_MODES;
       setFieldErrors((current) => {
-        if (updated.collectDeposit && !paymentModes.some((option) => option.isActive && [1, 2, 3].includes(option.optCode) && String(option.optCode) === updated.paymentModeCd)) return current;
-        const next = { ...current }; delete next.tdPaymentMode; return next;
+        const next = { ...current };
+        if (
+          !updated.collectDeposit ||
+          paymentModes.some(
+            (option) =>
+              option.isActive &&
+              allowedTermModes.some((code) => code === option.optCode) &&
+              String(option.optCode) === updated.paymentModeCd,
+          )
+        ) {
+          delete next.tdPaymentMode;
+        }
+        if (Number(updated.paymentModeCd) !== PAYMENT_MODE_BANK_TRANSFER) {
+          delete next.tdUtrNo;
+        }
+        if (Number(updated.paymentModeCd) !== PAYMENT_MODE_SB_ACCOUNT) {
+          delete next.tdSbDebitAcId;
+        }
+        return next;
       });
     }
+    if ("utrNo" in partial) affected.add("tdUtrNo");
+    if ("sbDebitAcId" in partial) affected.add("tdSbDebitAcId");
     setFieldErrors((current) => {
       const next = { ...current };
       for (const field of affected) {
@@ -1297,16 +1536,34 @@ function DepositAccountFormBody({
         !form.statusTouched && (customer?.kycPendingCount ?? 0) > 0
           ? String(STATUS_KYC_PENDING)
           : form.statusCd,
+      ...(form.term.sbDebitAcId
+        ? { term: { ...form.term, sbDebitAcId: "" } }
+        : {}),
     });
-    setFieldErrors((current) => ({ ...current, custIdPrimary: "", branchId: "" }));
+    setFieldErrors((current) => ({ ...current, custIdPrimary: "", branchId: "", tdSbDebitAcId: "" }));
   }
 
   function selectProduct(product: DepositProductType) {
     const nextCustType = isTerm ? null : custTypeForProduct(product.prodTypeCd);
+    const computedInst = isTerm
+      ? fullTermInstallments(
+          form.term,
+          product.prodTypeCd,
+          termStartDate(form.term, form.applDate),
+        )
+      : null;
     patch({
       prodTypeCd: String(product.prodTypeCd),
       schemeId: "",
       sbRoi: form.sbRoiTouched ? form.sbRoi : "",
+      ...(isTerm
+        ? {
+            term: {
+              ...form.term,
+              instNo: computedInst != null ? String(computedInst) : "",
+            },
+          }
+        : {}),
     });
     setFieldErrors((current) => ({ ...current, prodTypeCd: "", schemeId: "" }));
     if (nextCustType != null && nextCustType !== form.custTypeCd) {
@@ -1333,6 +1590,9 @@ function DepositAccountFormBody({
       joint1: null,
       joint2: null,
       nomRegd: false,
+      ...(form.term.sbDebitAcId
+        ? { term: { ...form.term, sbDebitAcId: "" } }
+        : {}),
     };
     if (custTypeCd === CUST_TYPE_GROUP) {
       setNominees([]);
@@ -1348,14 +1608,95 @@ function DepositAccountFormBody({
     patch(next);
   }
 
+  const switchingToSingle =
+    mode === "edit" &&
+    account != null &&
+    account.opModeCd !== OP_MODE_SINGLE &&
+    Number(form.opModeCd) === OP_MODE_SINGLE;
+  const groupMultiSignatorySwitch =
+    switchingToSingle &&
+    form.custTypeCd === CUST_TYPE_GROUP &&
+    savedSignatories.length > 1;
+  const singleSignatoryOptions = savedSignatories.map((item) => ({
+    value: String(item.signatoryId),
+    label: [item.custName, item.custRefCode, item.signatoryRole]
+      .filter(Boolean)
+      .join(" · "),
+  }));
+
   function selectMode(opModeCd: string) {
     const visibility = jointVisibility(form.custTypeCd, Number(opModeCd));
+    const enteringSingle =
+      mode === "edit" &&
+      account != null &&
+      account.opModeCd !== OP_MODE_SINGLE &&
+      Number(opModeCd) === OP_MODE_SINGLE;
+    let nextSingleSignatoryId = "";
+    if (enteringSingle) {
+      if (form.custTypeCd === CUST_TYPE_INDIVIDUAL && form.customer) {
+        const primaryExisting = savedSignatories.find(
+          (item) => item.custId === form.customer?.id,
+        );
+        setSignatories([
+          primaryExisting
+            ? draftFromSignatory(primaryExisting)
+            : emptySignatory(form.customer.id),
+        ]);
+        setSignatoryDeactivateIds([]);
+      } else if (form.custTypeCd === CUST_TYPE_GROUP) {
+        setSignatoryDeactivateIds([]);
+        if (savedSignatories.length === 1) {
+          nextSingleSignatoryId = String(savedSignatories[0].signatoryId);
+          setSignatories([draftFromSignatory(savedSignatories[0])]);
+        } else if (savedSignatories.length > 1) {
+          const retained = savedSignatories.find(
+            (item) => String(item.signatoryId) === form.singleSignatoryId,
+          );
+          if (retained) {
+            nextSingleSignatoryId = String(retained.signatoryId);
+            setSignatories([draftFromSignatory(retained)]);
+          } else {
+            setSignatories([]);
+          }
+        }
+      }
+    } else if (
+      mode === "edit" &&
+      account != null &&
+      account.opModeCd !== OP_MODE_SINGLE &&
+      Number(form.opModeCd) === OP_MODE_SINGLE
+    ) {
+      setSignatories(savedSignatories.map(draftFromSignatory));
+      setSignatoryDeactivateIds([]);
+    }
     patch({
       opModeCd,
+      singleSignatoryId: nextSingleSignatoryId,
       joint1: visibility.joint1 ? form.joint1 : null,
       joint2: visibility.joint2 ? form.joint2 : null,
     });
-    setFieldErrors((current) => ({ ...current, opModeCd: "" }));
+    setFieldErrors((current) => ({
+      ...current,
+      opModeCd: "",
+      singleSignatoryId: "",
+      signatories: "",
+    }));
+  }
+
+  function selectSingleSignatory(singleSignatoryId: string) {
+    patch({ singleSignatoryId });
+    const chosen = savedSignatories.find(
+      (item) => String(item.signatoryId) === singleSignatoryId,
+    );
+    if (chosen) {
+      setSignatories([draftFromSignatory(chosen)]);
+    }
+    setSignatoryDeactivateIds([]);
+    setFieldErrors((current) => ({
+      ...current,
+      singleSignatoryId: "",
+      signatories: "",
+    }));
   }
 
   function validateStep(step: Step): boolean {
@@ -1369,6 +1710,11 @@ function DepositAccountFormBody({
       if (!locked && requiredCustType != null && form.custTypeCd !== requiredCustType) {
         next.custIdPrimary = t("form.errors.customerType");
       }
+      if (kycGateBlocking) {
+        next.custIdPrimary = kycBlocked
+          ? t("form.kycNeededTitle")
+          : t("form.kycChecking");
+      }
     }
     if (step === 4 && isTerm) {
       const issues = termIssues(form.term, form.applDate, prodTypeCd, tdMinStartDate);
@@ -1377,7 +1723,33 @@ function DepositAccountFormBody({
       }
       if (!validTermSlab) next.tdSlab = t("form.term.slabRequired");
       else if (mode === "create" && !activeQuote) next.tdQuote = t("form.term.quoteRequired");
-      if (!paymentModes.some((option) => option.isActive && [1, 2, 3].includes(option.optCode) && String(option.optCode) === form.term.paymentModeCd)) next.tdPaymentMode = t("form.term.collectModeRequired");
+      const allowedTermModes = mode === "create" ? TD_PAYMENT_MODES : SB_PAYMENT_MODES;
+      if (
+        !paymentModes.some(
+          (option) =>
+            option.isActive &&
+            allowedTermModes.some((code) => code === option.optCode) &&
+            String(option.optCode) === form.term.paymentModeCd,
+        )
+      ) {
+        next.tdPaymentMode = t("form.term.collectModeRequired");
+      } else if (
+        mode === "create" &&
+        Number(form.term.paymentModeCd) === PAYMENT_MODE_SB_ACCOUNT
+      ) {
+        if (fundingLoading) {
+          next.tdSbDebitAcId = tUi("loading");
+        } else if (!form.term.sbDebitAcId) {
+          next.tdSbDebitAcId = t("form.term.errors.sbDebit");
+        } else {
+          const chosenFunding = fundingAccounts.find(
+            (item) => String(item.accountId) === form.term.sbDebitAcId,
+          );
+          if (!chosenFunding || chosenFunding.canFund !== true) {
+            next.tdSbDebitAcId = t("form.term.errors.sbDebitInsufficient");
+          }
+        }
+      }
     }
     if (step === 4 && !isTerm) {
       const start = form.sbStartTouched ? form.sbStartDate : form.applDate;
@@ -1396,9 +1768,37 @@ function DepositAccountFormBody({
         const roi = Number(form.sbRoi);
         if (!Number.isFinite(roi) || roi < 0 || roi > 100) next.sbRoi = t("form.errors.sbRoi");
       }
-      if (form.sbOpening.trim()) {
-        const opening = Number(form.sbOpening);
-        if (!Number.isFinite(opening) || opening < 0) next.sbOpening = t("form.errors.sbOpening");
+      const opening = form.sbOpening.trim() ? Number(form.sbOpening) : 0;
+      const minBal = selectedScheme?.minBalance;
+      const openingUnchanged =
+        mode === "edit" &&
+        account?.openingDeposit != null &&
+        opening === account.openingDeposit;
+      if (form.sbOpening.trim() && (!Number.isFinite(opening) || opening < 0)) {
+        next.sbOpening = t("form.errors.sbOpening");
+      } else if (
+        !sbLocked &&
+        minBal != null &&
+        minBal > 0 &&
+        !openingUnchanged &&
+        opening < minBal
+      ) {
+        next.sbOpening = t("form.errors.sbOpeningMin", {
+          amount: format.number(minBal, {
+            style: "currency",
+            currency: "INR",
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          }),
+        });
+      }
+      if (
+        !sbLocked &&
+        opening > 0 &&
+        Number(form.sbPaymentModeCd) === PAYMENT_MODE_BANK_TRANSFER &&
+        !UTR_PATTERN.test(form.sbUtrNo.trim())
+      ) {
+        next.sbUtrNo = t("form.errors.sbUtr");
       }
       if (form.sbRemarks.trim().length > 250) next.sbRemarks = t("form.errors.sbRemarks");
     }
@@ -1410,6 +1810,9 @@ function DepositAccountFormBody({
     }
     if (step === 3) {
       if (!form.opModeCd) next.opModeCd = t("form.errors.opMode");
+      if (groupMultiSignatorySwitch && !form.singleSignatoryId) {
+        next.singleSignatoryId = t("form.errors.singleSignatory");
+      }
       if (joints.joint1 && !form.joint1) next.custIdJoint1 = t("form.errors.joint1");
       if (joints.joint2Required && !form.joint2) {
         next.custIdJoint2 = t("form.errors.joint2");
@@ -1423,8 +1826,8 @@ function DepositAccountFormBody({
       if (form.applNo.trim().length > 25) next.applNo = t("form.errors.applNo");
     }
     if (step === 7) {
-      if (Number(form.opModeCd) === OP_MODE_SINGLE && signatories.length === 0) {
-        next.signatories = t("form.errors.signatoryMember");
+      if (signatories.length === 0) {
+        next.signatories = t("form.errors.signatoryRequired");
       }
       const holderIds = [form.customer?.id, form.joint1?.id, form.joint2?.id].filter(
         (id): id is number => id != null,
@@ -1527,8 +1930,8 @@ function DepositAccountFormBody({
     );
     const issues = signatoryIssues(nextDrafts, holderIds, signatoryMode === "holders", maxSignatories);
     const nextErrors: Record<string, string> = {};
-    if (Number(form.opModeCd) === OP_MODE_SINGLE && nextDrafts.length === 0) {
-      nextErrors.signatories = t("form.errors.signatoryMember");
+    if (nextDrafts.length === 0) {
+      nextErrors.signatories = t("form.errors.signatoryRequired");
     }
     for (const issue of issues) {
       const key = issue.field === "limit" ? "signatories" : `${issue.key}.${issue.field}`;
@@ -1578,6 +1981,12 @@ function DepositAccountFormBody({
         openingDeposit != null && openingDeposit > 0
           ? Number(form.sbPaymentModeCd) || PAYMENT_MODE_CASH
           : null,
+      utrNo:
+        openingDeposit != null &&
+        openingDeposit > 0 &&
+        Number(form.sbPaymentModeCd) === PAYMENT_MODE_BANK_TRANSFER
+          ? form.sbUtrNo.trim().toUpperCase() || null
+          : null,
       remarks:
         openingDeposit != null && openingDeposit > 0 ? form.sbRemarks.trim() || null : null,
     };
@@ -1588,6 +1997,12 @@ function DepositAccountFormBody({
       custTypeCd: form.custTypeCd,
       custIdPrimary: form.customer.id,
       opModeCd: Number(form.opModeCd),
+      singleSignatoryId:
+        switchingToSingle &&
+        form.custTypeCd === CUST_TYPE_GROUP &&
+        form.singleSignatoryId
+          ? Number(form.singleSignatoryId)
+          : null,
       applNo: form.applNo,
       specialCatgCd: form.specialCatgCd ? Number(form.specialCatgCd) : null,
       custIdJoint1: form.joint1?.id ?? null,
@@ -1612,7 +2027,17 @@ function DepositAccountFormBody({
       form.custTypeCd === CUST_TYPE_INDIVIDUAL && listedNominees.length === 0
         ? toNomineeSave(nominees, deactivateIds)
         : { add: [], edit: [], deactivate: [] };
-    const signatoryPayload = toSignatorySave(signatories, signatoryDeactivateIds);
+    const rawSignatoryPayload = toSignatorySave(signatories, signatoryDeactivateIds);
+    const signatoryPayload = switchingToSingle
+      ? {
+          add:
+            form.custTypeCd === CUST_TYPE_GROUP && savedSignatories.length === 0
+              ? rawSignatoryPayload.add
+              : [],
+          edit: rawSignatoryPayload.edit,
+          deactivate: [],
+        }
+      : rawSignatoryPayload;
     if (mode === "edit" && account) {
       onSubmit(toEditInput(account, snapshot), nomineePayload, signatoryPayload);
     } else {
@@ -1673,7 +2098,10 @@ function DepositAccountFormBody({
         ? [
             {
               label: t("form.term.instNo"),
-              value: form.term.instNo.trim() || t("form.term.instNoPlaceholder"),
+              value:
+                form.term.instNo.trim() ||
+                (activeQuote ? String(activeQuote.inst_no) : "") ||
+                t("dash"),
             },
           ]
         : []),
@@ -1697,6 +2125,46 @@ function DepositAccountFormBody({
         label: t("form.term.tdsDeduct"),
         value: form.term.tdsDeduct ? tCommon("yes") : tCommon("no"),
       },
+      {
+        label: t("form.term.collectPaymentMode"),
+        value:
+          paymentModes.find((option) => String(option.optCode) === form.term.paymentModeCd)
+            ?.optDescription || t("dash"),
+      },
+      ...(Number(form.term.paymentModeCd) === PAYMENT_MODE_BANK_TRANSFER &&
+      form.term.utrNo.trim()
+        ? [
+            {
+              label: t("form.term.utr"),
+              value: form.term.utrNo.trim().toUpperCase(),
+            },
+          ]
+        : []),
+      ...(Number(form.term.paymentModeCd) === PAYMENT_MODE_SB_ACCOUNT
+        ? [
+            {
+              label: t("form.term.sbDebit"),
+              value: (() => {
+                const chosen = fundingAccounts.find(
+                  (item) => String(item.accountId) === form.term.sbDebitAcId,
+                );
+                if (!chosen) return t("dash");
+                const bal = format.number(Number(chosen.availableBalance), {
+                  style: "currency",
+                  currency: "INR",
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                });
+                return t("form.term.sbDebitOption", {
+                  account: [chosen.fullAccountNo, chosen.schemeName]
+                    .filter(Boolean)
+                    .join(" · "),
+                  balance: bal,
+                });
+              })(),
+            },
+          ]
+        : []),
     ],
   };
   const openingAmount = Number(form.sbOpening);
@@ -1750,6 +2218,17 @@ function DepositAccountFormBody({
             opModes.find((option) => String(option.optCode) === form.opModeCd)
               ?.optDescription || t("dash"),
         },
+        ...(groupMultiSignatorySwitch && form.singleSignatoryId
+          ? [
+              {
+                label: t("form.singleSignatory"),
+                value:
+                  singleSignatoryOptions.find(
+                    (option) => option.value === form.singleSignatoryId,
+                  )?.label || t("dash"),
+              },
+            ]
+          : []),
         { label: t("form.holderName"), value: shownHolder || t("dash") },
         {
           label: t("form.specialCategory"),
@@ -1797,6 +2276,17 @@ function DepositAccountFormBody({
                 })
               : t("form.summary.none"),
         },
+        ...(Number.isFinite(openingAmount) &&
+        openingAmount > 0 &&
+        Number(form.sbPaymentModeCd) === PAYMENT_MODE_BANK_TRANSFER &&
+        form.sbUtrNo.trim()
+          ? [
+              {
+                label: t("form.sb.utr"),
+                value: form.sbUtrNo.trim().toUpperCase(),
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -1874,7 +2364,8 @@ function DepositAccountFormBody({
     },
   ];
 
-  const show = (step: Step) => layout === "page" || form.step === step;
+  const show = (step: Step) =>
+    layout === "page" ? (!kycGateBlocking || step <= 2) : form.step === step;
 
   return (
     <form autoComplete="off"
@@ -1990,6 +2481,26 @@ function DepositAccountFormBody({
               </div>
             </dl>
           ) : null}
+          {mode === "create" && form.customer && kycCheck.status === "loading" ? (
+            <Alert tone="info">{t("form.kycChecking")}</Alert>
+          ) : null}
+          {kycBlocked ? (
+            <Alert tone="error" title={t("form.kycNeededTitle")}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{t("form.kycNeeded", { documents: missingKycText })}</span>
+                <Link
+                  href={
+                    form.custTypeCd === CUST_TYPE_GROUP
+                      ? "/onboarding/group-management"
+                      : "/customer-kyc"
+                  }
+                  className="font-semibold underline underline-offset-2 hover:opacity-80"
+                >
+                  {t("form.kycCompleteLink")}
+                </Link>
+              </div>
+            </Alert>
+          ) : null}
         </div>
         </FormSection>
       ) : null}
@@ -2076,6 +2587,26 @@ function DepositAccountFormBody({
               </div>
             </dl>
           ) : null}
+          {mode === "create" && form.customer && kycCheck.status === "loading" ? (
+            <Alert tone="info">{t("form.kycChecking")}</Alert>
+          ) : null}
+          {kycBlocked ? (
+            <Alert tone="error" title={t("form.kycNeededTitle")}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{t("form.kycNeeded", { documents: missingKycText })}</span>
+                <Link
+                  href={
+                    form.custTypeCd === CUST_TYPE_GROUP
+                      ? "/onboarding/group-management"
+                      : "/customer-kyc"
+                  }
+                  className="font-semibold underline underline-offset-2 hover:opacity-80"
+                >
+                  {t("form.kycCompleteLink")}
+                </Link>
+              </div>
+            </Alert>
+          ) : null}
         </div>
         </FormSection>
       ) : null}
@@ -2132,6 +2663,21 @@ function DepositAccountFormBody({
             })}
           />
           </div>
+          {groupMultiSignatorySwitch ? (
+            <SelectField
+              label={t("form.singleSignatory")}
+              required
+              searchable={false}
+              value={form.singleSignatoryId}
+              error={fieldErrors.singleSignatoryId}
+              hint={t("form.singleSignatoryHint")}
+              placeholder={t("form.singleSignatoryPlaceholder")}
+              searchPlaceholder={tUi("selectSearch")}
+              emptyMessage={tUi("selectEmpty")}
+              onChange={selectSingleSignatory}
+              options={singleSignatoryOptions}
+            />
+          ) : null}
           {joints.joint1 ? (
             <DepositAccountCustomerPicker
               kind="member"
@@ -2215,6 +2761,10 @@ function DepositAccountFormBody({
               onTenureChange={changeTermTenure}
               maturityOptions={maturityOptions}
               paymentModes={paymentModes}
+              fundingAccounts={fundingAccounts}
+              fundingLoading={fundingLoading}
+              fundingError={fundingError}
+              allowSbDebit={mode === "create"}
               sbAccountOptions={sbAccountOptions}
               sbAccountsLoading={sbAccountsLoading}
               errors={fieldErrors}
@@ -2264,8 +2814,11 @@ function DepositAccountFormBody({
               patch({
                 branchId,
                 foId: "",
+                ...(form.term.sbDebitAcId
+                  ? { term: { ...form.term, sbDebitAcId: "" } }
+                  : {}),
               });
-              setFieldErrors((current) => ({ ...current, branchId: "" }));
+              setFieldErrors((current) => ({ ...current, branchId: "", tdSbDebitAcId: "" }));
             }}
             options={branchOptions}
           />
@@ -2332,24 +2885,26 @@ function DepositAccountFormBody({
           layout={layout}
           id="deposit-account-section-6"
           title={t("form.stepNominees")}
+          trailing={
+            form.custTypeCd === CUST_TYPE_INDIVIDUAL ? (
+              <CheckboxField
+                label={t("form.nominee")}
+                checked={form.nomRegd}
+                onChange={(nomRegd) => {
+                  patch({ nomRegd });
+                  if (nomRegd) {
+                    setNomineesLoading(Boolean(form.customer?.id));
+                    setNomineesListError(null);
+                    return;
+                  }
+                  setListedNominees([]);
+                  setNomineesListError(null);
+                  setNomineesLoading(false);
+                }}
+              />
+            ) : undefined
+          }
         >
-        {form.custTypeCd === CUST_TYPE_INDIVIDUAL ? (
-          <CheckboxField
-            label={t("form.nominee")}
-            checked={form.nomRegd}
-            onChange={(nomRegd) => {
-              patch({ nomRegd });
-              if (nomRegd) {
-                setNomineesLoading(Boolean(form.customer?.id));
-                setNomineesListError(null);
-                return;
-              }
-              setListedNominees([]);
-              setNomineesListError(null);
-              setNomineesLoading(false);
-            }}
-          />
-        ) : null}
         {form.custTypeCd === CUST_TYPE_INDIVIDUAL &&
         form.nomRegd &&
         (nomineesLoading || nomineesListError || listedNominees.length > 0) ? (
@@ -2387,6 +2942,7 @@ function DepositAccountFormBody({
           layout={layout}
           id="deposit-account-section-7"
           title={t("form.stepSignatories")}
+          required
         >
           <DepositAccountSignatoryStep
             drafts={signatories}
@@ -2442,11 +2998,22 @@ function DepositAccountFormBody({
           </Button>
         ) : null}
         {layout === "dialog" && form.step < LAST_STEP ? (
-          <Button type="button" icon={ArrowRight} onClick={goNext}>
+          <Button
+            type="button"
+            icon={ArrowRight}
+            disabled={form.step === 2 && kycGateBlocking}
+            onClick={goNext}
+          >
             {t("form.next")}
           </Button>
         ) : (
-          <Button type="button" icon={Save} loading={saving} onClick={saveAccount}>
+          <Button
+            type="button"
+            icon={Save}
+            loading={saving}
+            disabled={saving || kycGateBlocking}
+            onClick={saveAccount}
+          >
             {saving ? t("form.saving") : t("form.submit")}
           </Button>
         )}

@@ -264,6 +264,17 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
     [approvalPage, t],
   );
 
+  const paymentModeLabel = useCallback(
+    (mode: number | null | undefined) => {
+      if (mode == null) return null;
+      if (mode === 1 || mode === 2 || mode === 3 || mode === 4) {
+        return t(`paymentModes.${mode}`);
+      }
+      return t("paymentModeOther", { code: mode });
+    },
+    [t],
+  );
+
   const typeOptions = useMemo(
     () => [
       { value: "", label: t("allTypes") },
@@ -284,6 +295,31 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
             <div className="min-w-44">
               <p className="font-semibold text-slate-900">{row.referenceNo || `#${row.recordId}`}</p>
               <p className="mt-0.5 text-xs text-muted">{row.title || t("title")}</p>
+              {row.openingTransactionRef ? (
+                <p className="mt-0.5 text-xs text-slate-700">
+                  {t("openingTxnLabel", { ref: row.openingTransactionRef })}
+                </p>
+              ) : null}
+              {row.paymentModeCode != null ? (
+                <p className="mt-0.5 text-xs text-muted">
+                  {t("paymentModeLabel", { mode: paymentModeLabel(row.paymentModeCode) ?? "" })}
+                </p>
+              ) : null}
+              {row.transfer ? (
+                <p className="mt-1 text-xs font-medium text-slate-700">
+                  {t("transferRoute", {
+                    sourceAccount: row.transfer.source.accountNo || `#${row.transfer.source.accountId}`,
+                    sourceTxn: row.transfer.source.transactionNo || `#${row.transfer.source.transactionId}`,
+                    destAccount: row.transfer.destination.accountNo || `#${row.transfer.destination.accountId}`,
+                    destTxn: row.transfer.destination.transactionNo || `#${row.transfer.destination.transactionId}`,
+                  })}
+                </p>
+              ) : null}
+              {row.utrNo ? (
+                <p className="mt-0.5 font-mono text-[11px] text-slate-600">
+                  {t("utrLabel", { utr: row.utrNo })}
+                </p>
+              ) : null}
             </div>
           ),
         },
@@ -347,7 +383,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
       ];
       return isVoucher ? queueColumns.filter((column) => column.id !== "type") : queueColumns;
     },
-    [isVoucher, money, t, typeLabel],
+    [isVoucher, money, paymentModeLabel, t, typeLabel],
   );
 
   const visibleAmount = rows.reduce((sum, row) => sum + moneyValue(row.amount), 0);
@@ -603,6 +639,35 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
         disableBackdropClick={submitting}
       >
         <div className="space-y-4">
+          {decision?.item.openingTransactionRef || decision?.item.paymentModeCode != null ? (
+            <div className="space-y-1 rounded-xl border border-border bg-surface-muted/60 px-3 py-2 text-xs text-slate-700">
+              {decision.item.openingTransactionRef ? (
+                <p>{t("openingTxnLabel", { ref: decision.item.openingTransactionRef })}</p>
+              ) : null}
+              {decision.item.paymentModeCode != null ? (
+                <p>{t("paymentModeLabel", { mode: paymentModeLabel(decision.item.paymentModeCode) ?? "" })}</p>
+              ) : null}
+            </div>
+          ) : null}
+          {decision?.item.transfer ? (
+            <div className="rounded-xl border border-border bg-surface-muted/60 px-3 py-2.5 text-xs text-slate-700">
+              <p>
+                <span className="font-semibold text-slate-900">{t("transferSource")}:</span>{" "}
+                {decision.item.transfer.source.accountNo || `#${decision.item.transfer.source.accountId}`}{" "}
+                ({decision.item.transfer.source.transactionNo || `#${decision.item.transfer.source.transactionId}`})
+              </p>
+              <p className="mt-1">
+                <span className="font-semibold text-slate-900">{t("transferDestination")}:</span>{" "}
+                {decision.item.transfer.destination.accountNo || `#${decision.item.transfer.destination.accountId}`}{" "}
+                ({decision.item.transfer.destination.transactionNo || `#${decision.item.transfer.destination.transactionId}`})
+              </p>
+            </div>
+          ) : null}
+          {decision?.item.utrNo ? (
+            <p className="font-mono text-xs text-slate-700">
+              {t("utrLabel", { utr: decision.item.utrNo })}
+            </p>
+          ) : null}
           {actionError ? <Alert tone="error">{actionError}</Alert> : null}
           <FormField
             label={decision?.approve ? t("remarks") : t("rejectionReason")}

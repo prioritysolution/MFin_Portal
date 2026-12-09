@@ -16,6 +16,8 @@ export const financeApprovalEndpoints = {
   membershipAction: "/api/ApprovalMembershipAction",
   depositList: "/api/ApprovalDepositList",
   depositAction: "/api/ApprovalDepositAction",
+  depositBatchDetails: "/api/ApprovalDepositBatchDetails",
+  depositBatchAction: "/api/ApprovalDepositBatchAction",
   list: "/api/FinanceApprovalList",
   action: "/api/FinanceApprovalAction",
 } as const;

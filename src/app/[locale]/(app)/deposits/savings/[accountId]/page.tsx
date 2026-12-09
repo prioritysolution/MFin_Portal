@@ -41,6 +41,8 @@ export default async function Page({ params, searchParams }: PageProps) {
         created: readParam(query, "created"),
         updated: readParam(query, "updated"),
         openingPending: readParam(query, "opening") === "pending",
+        openingVoucher: readParam(query, "openingVoucher"),
+        openingUtr: readParam(query, "openingUtr"),
         voucherNote: readParam(query, "voucherNote"),
       }}
     />

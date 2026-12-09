@@ -139,6 +139,11 @@ export function mapDepositOpeningTransactionDto(
     voucherId: dto.voucher_id ?? null,
     voucherNo: text(dto.voucher_no),
     voucherNote: dto.voucher_note?.trim() || null,
+    paymentModeCd: dto.payment_mode_cd ?? null,
+    utrNo: dto.utr_no?.trim() || null,
+    sbDebitAcId: dto.sbdebit_ac_id ?? null,
+    sbWithdrawalTransId: dto.sb_withdrawal_trans_id ?? null,
+    sbWithdrawalTransNo: dto.sb_withdrawal_trans_no?.trim() || null,
   };
 }
 
@@ -181,7 +186,12 @@ export function mapDepositAccountCreateToDto(
   if (input.foId != null) payload.fo_id = input.foId;
   if (input.branchId != null) payload.branch_id = input.branchId;
   if (input.signatories?.length) {
-    payload.signatories = input.signatories.map(({ custId }) => ({ cust_id: custId }));
+    payload.signatories = input.signatories.map((item) => {
+      const row: Record<string, unknown> = { cust_id: item.custId };
+      if (item.signFileNm) row.sign_file_nm = item.signFileNm;
+      if (item.photoFileNm) row.photo_file_nm = item.photoFileNm;
+      return row;
+    });
   }
   if (input.nominees?.length) {
     payload.nominees = mapDepositNomineeAddToDto({ accountId: 0, nominees: input.nominees }).nominees;
@@ -206,6 +216,9 @@ export function mapDepositAccountEditToDto(
     payload.cust_id_primary = input.custIdPrimary;
   }
   if (input.opModeCd !== undefined) payload.op_mode_cd = input.opModeCd;
+  if (input.singleSignatoryId != null) {
+    payload.single_signatory_id = input.singleSignatoryId;
+  }
   if (input.applNo !== undefined) payload.appl_no = input.applNo;
   if (input.specialCatgCd !== undefined) {
     payload.special_catg_cd = input.specialCatgCd;
@@ -236,6 +249,7 @@ function mapSbToDto(input: NonNullable<DepositAccountCreateInput["sb"]>) {
   if (input.roi != null) row.roi = input.roi;
   if (input.openingDeposit != null) row.opening_deposit = input.openingDeposit;
   if (input.paymentModeCd != null) row.payment_mode_cd = input.paymentModeCd;
+  if (input.paymentModeCd === 3 && input.utrNo) row.utr_no = input.utrNo;
   if (input.remarks) row.remarks = input.remarks;
   return row;
 }
@@ -258,6 +272,10 @@ function mapTdToDto(input: NonNullable<DepositAccountCreateInput["td"]>) {
   if (input.collectDeposit) {
     row.collect_deposit = true;
     if (input.paymentModeCd != null) row.payment_mode_cd = input.paymentModeCd;
+    if (input.paymentModeCd === 3 && input.utrNo) row.utr_no = input.utrNo;
+    if (input.paymentModeCd === 4 && input.sbDebitAcId != null) {
+      row.sbdebit_ac_id = input.sbDebitAcId;
+    }
     if (input.remarks) row.remarks = input.remarks;
   }
   return row;
@@ -432,6 +450,10 @@ export function mapCustomerRow(
       "birth_date",
       "Dob",
     ]),
+    kycCount: readNumber(row, ["kyc_count", "kycCount", "Kyc_Count"]) ?? undefined,
+    kycVerifiedCount:
+      readNumber(row, ["kyc_verified_count", "kycVerifiedCount", "Kyc_Verified_Count"]) ??
+      undefined,
     kycPendingCount: readNumber(row, ["kyc_pending_count"]) ?? 0,
   };
 }

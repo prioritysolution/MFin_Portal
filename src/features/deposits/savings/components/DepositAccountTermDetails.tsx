@@ -13,10 +13,17 @@ import type { DepositSchemeSlab } from "@/features/master/deposit-interest/types
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 import { formatDateDMY } from "@/lib/date-format";
-import { TD_PROD_RECURRING } from "../deposit-account.constants";
+import {
+  PAYMENT_MODE_BANK_TRANSFER,
+  PAYMENT_MODE_SB_ACCOUNT,
+  SB_PAYMENT_MODES,
+  TD_PAYMENT_MODES,
+} from "../deposit-account.constants";
+import type { TermFundingAccount } from "../types/deposit-account.types";
 import type { TermQuote } from "../term-quote";
 import { todayYmd } from "../deposit-account.rules";
 import {
+  fullTermInstallments,
   needsSbCredit,
   sbCreditRequired,
   takesInstallments,
@@ -49,6 +56,10 @@ type DepositAccountTermDetailsProps = {
   onTenureChange: (value: string, unit: string) => void;
   maturityOptions: ApplOption[];
   paymentModes: ApplOption[];
+  fundingAccounts: TermFundingAccount[];
+  fundingLoading: boolean;
+  fundingError: string;
+  allowSbDebit?: boolean;
   sbAccountOptions: Option[];
   sbAccountsLoading: boolean;
   errors: Record<string, string>;
@@ -65,6 +76,10 @@ export function DepositAccountTermDetails({
   quote, quoteStatus, quoteError, onRetryQuote,
   maturityOptions,
   paymentModes,
+  fundingAccounts,
+  fundingLoading,
+  fundingError,
+  allowSbDebit = true,
   sbAccountOptions,
   sbAccountsLoading,
   errors,
@@ -75,16 +90,35 @@ export function DepositAccountTermDetails({
   const tCommon = useTranslations("common");
   const format = useFormatter();
   const installments = takesInstallments(prodTypeCd);
-  const recurring = prodTypeCd === TD_PROD_RECURRING;
-  const recurringMax =
-    (Number(draft.periodYy) || 0) * 12 + (Number(draft.periodMm) || 0);
-  const instNoHint = recurring
-    ? recurringMax > 0
-      ? t("instNoMax", { max: recurringMax })
-      : undefined
-    : t("instNoDailyHint");
+  const start = termStartDate(draft, applDate);
+  const syncedInst =
+    draft.instNo.trim() ||
+    (quote && installments ? String(quote.inst_no) : "") ||
+    (() => {
+      const count = fullTermInstallments(draft, prodTypeCd, start);
+      return count != null ? String(count) : "";
+    })();
   const showSbCredit = needsSbCredit(draft.matuInsCd);
+  const showSbDebit = allowSbDebit && Number(draft.paymentModeCd) === PAYMENT_MODE_SB_ACCOUNT;
+  const showUtr = Number(draft.paymentModeCd) === PAYMENT_MODE_BANK_TRANSFER;
+  const allowedPaymentModes = allowSbDebit ? TD_PAYMENT_MODES : SB_PAYMENT_MODES;
   const money = (amount: string) => format.number(Number(amount), { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fundingOptions = fundingAccounts.map((item) => {
+    const balance = money(item.availableBalance);
+    const label = [item.fullAccountNo, item.schemeName].filter(Boolean).join(" · ");
+    return {
+      value: String(item.accountId),
+      label: item.canFund === false
+        ? t("sbDebitOptionInsufficient", { account: label, balance })
+        : t("sbDebitOption", { account: label, balance }),
+      disabled: item.canFund === false,
+    };
+  });
+  const allFundingInsufficient =
+    !fundingLoading &&
+    !fundingError &&
+    fundingAccounts.length > 0 &&
+    fundingAccounts.every((item) => item.canFund === false);
   const unitOptions = Array.from(new Map(slabs.map((slab) => [slab.termCd, {
     value: String(slab.termCd), label: slab.termDesc || String(slab.termCd),
   }])).values());
@@ -131,14 +165,11 @@ export function DepositAccountTermDetails({
         {installments ? (
           <TextField
             label={t("instNo")}
-            restrict="digits"
-            inputMode="numeric"
-            maxLength={5}
-            value={draft.instNo}
+            readOnly
+            value={syncedInst}
             error={errors.tdInstNo}
-            placeholder={t("instNoPlaceholder")}
-            hint={instNoHint}
-            onChange={(instNo) => onChange({ instNo })}
+            placeholder="—"
+            hint={t("instNoSyncedHint")}
           />
         ) : null}
         <SelectField
@@ -199,8 +230,77 @@ export function DepositAccountTermDetails({
         <h3 className="text-sm font-semibold text-slate-900">{t("collectNow")}</h3>
           <p className="text-xs text-muted">{t("collectNowHint")}</p>
           <div className="grid gap-4 sm:grid-cols-2">
-            <SelectField label={t("collectPaymentMode")} required value={draft.paymentModeCd} onChange={(paymentModeCd) => onChange({ paymentModeCd })} options={paymentModes.filter((option) => option.isActive && [1, 2, 3].includes(option.optCode)).map((option) => ({ value: String(option.optCode), label: option.optDescription }))} error={errors.tdPaymentMode} />
+            <SelectField
+              label={t("collectPaymentMode")}
+              required
+              searchable={false}
+              value={draft.paymentModeCd}
+              onChange={(paymentModeCd) =>
+                onChange({
+                  paymentModeCd,
+                  utrNo:
+                    Number(paymentModeCd) === PAYMENT_MODE_BANK_TRANSFER
+                      ? draft.utrNo
+                      : "",
+                  sbDebitAcId:
+                    Number(paymentModeCd) === PAYMENT_MODE_SB_ACCOUNT
+                      ? draft.sbDebitAcId
+                      : "",
+                })
+              }
+              options={[...paymentModes]
+                .filter(
+                  (option) =>
+                    option.isActive &&
+                    allowedPaymentModes.some((code) => code === option.optCode),
+                )
+                .sort((left, right) => left.optCode - right.optCode)
+                .map((option) => ({
+                  value: String(option.optCode),
+                  label: option.optDescription,
+                }))}
+              error={errors.tdPaymentMode}
+            />
             <TextField label={t("collectAmount")} readOnly value={draft.instAmount} />
+            {showUtr ? (
+              <div className="sm:col-span-2">
+                <TextField
+                  label={t("utr")}
+                  required
+                  value={draft.utrNo}
+                  maxLength={25}
+                  placeholder={t("utrPlaceholder")}
+                  hint={t("utrHint")}
+                  error={errors.tdUtrNo}
+                  onChange={(utrNo) => onChange({ utrNo: utrNo.toUpperCase() })}
+                />
+              </div>
+            ) : null}
+            {showSbDebit ? (
+              <div className="sm:col-span-2">
+                <SelectField
+                  label={t("sbDebit")}
+                  required
+                  value={draft.sbDebitAcId}
+                  error={errors.tdSbDebitAcId || fundingError || undefined}
+                  disabled={fundingLoading || fundingAccounts.length === 0}
+                  placeholder={
+                    fundingLoading ? tUi("loading") : t("sbDebitPlaceholder")
+                  }
+                  searchPlaceholder={tUi("selectSearch")}
+                  emptyMessage={tUi("selectEmpty")}
+                  hint={
+                    !fundingLoading && !fundingError && fundingAccounts.length === 0
+                      ? t("sbDebitEmpty")
+                      : allFundingInsufficient
+                        ? t("sbDebitInsufficient")
+                        : undefined
+                  }
+                  onChange={(sbDebitAcId) => onChange({ sbDebitAcId })}
+                  options={fundingOptions}
+                />
+              </div>
+            ) : null}
           </div>
           <TextAreaField label={t("collectRemarks")} value={draft.remarks} onChange={(remarks) => onChange({ remarks })} maxLength={250} />
       </div>

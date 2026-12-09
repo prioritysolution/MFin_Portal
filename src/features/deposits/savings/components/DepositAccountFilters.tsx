@@ -5,7 +5,7 @@ import { Search, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { Button } from "@/components/ui/Button";
-import { DateField, SelectField } from "@/components/ui/Form";
+import { DateRangeField, SelectField } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { fetchApplOptions, fetchApplOptionsBatch, type ApplOption } from "@/features/master/appl-options";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
@@ -264,16 +264,12 @@ export function DepositAccountFilters({
           ]}
         />
 
-        <DateField
-          label={t("filters.fromDate")}
-          value={values.fromDate}
-          onChange={(fromDate) => onChange({ ...values, fromDate })}
-        />
-        <DateField
-          label={t("filters.toDate")}
-          value={values.toDate}
-          min={values.fromDate || undefined}
-          onChange={(toDate) => onChange({ ...values, toDate })}
+        <DateRangeField
+          fromLabel={t("filters.fromDate")}
+          toLabel={t("filters.toDate")}
+          value={{ fromDate: values.fromDate, toDate: values.toDate }}
+          onChange={(range) => onChange({ ...values, ...range })}
+          className="sm:!min-w-60"
         />
       </FilterPanel>
     </div>

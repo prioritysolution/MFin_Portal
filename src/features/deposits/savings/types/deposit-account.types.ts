@@ -185,6 +185,7 @@ export type DepositAccountSbInput = {
   roi?: number | null;
   openingDeposit?: number | null;
   paymentModeCd?: number | null;
+  utrNo?: string | null;
   remarks?: string | null;
 };
 
@@ -201,6 +202,8 @@ export type DepositAccountTdInput = {
   tdsDeduct?: boolean;
   collectDeposit?: boolean;
   paymentModeCd?: number | null;
+  utrNo?: string | null;
+  sbDebitAcId?: number | null;
   remarks?: string | null;
   slabId?: number;
   quoteToken?: string;
@@ -216,6 +219,11 @@ export type DepositOpeningTransaction = {
   voucherId: number | null;
   voucherNo: string;
   voucherNote: string | null;
+  paymentModeCd?: number | null;
+  utrNo?: string | null;
+  sbDebitAcId?: number | null;
+  sbWithdrawalTransId?: number | null;
+  sbWithdrawalTransNo?: string | null;
 };
 
 export type DepositAccountSaveResult = {
@@ -301,7 +309,11 @@ export type DepositAccountCreateInput = {
   foId?: number | null;
   branchId?: number | null;
   statusCd?: number;
-  signatories?: { custId: number }[];
+  signatories?: {
+    custId: number;
+    signFileNm?: string | null;
+    photoFileNm?: string | null;
+  }[];
   nominees?: DepositNomineeAddItem[];
   sb?: DepositAccountSbInput;
   td?: DepositAccountTdInput;
@@ -315,6 +327,7 @@ export type DepositAccountEditInput = {
   custTypeCd?: number;
   custIdPrimary?: number;
   opModeCd?: number;
+  singleSignatoryId?: number | null;
   applNo?: string | null;
   specialCatgCd?: number | null;
   custIdJoint1?: number | null;
@@ -352,6 +365,8 @@ export type DepositCustomer = {
   foName: string;
   anchorDate: string | null;
   dateOfBirth: string | null;
+  kycCount?: number;
+  kycVerifiedCount?: number;
   kycPendingCount: number;
 };
 
@@ -579,4 +594,20 @@ export type DepositAccountViewData = DepositAccount & {
   rdSchedule: TermScheduleItem[];
   scheduleSummary: TermScheduleSummary | null;
   misPayouts: TermPayoutItem[];
+};
+
+export type TermFundingAccount = {
+  accountId: number;
+  fullAccountNo: string;
+  branchId: number;
+  schemeName: string;
+  availableBalance: string;
+  canFund: boolean | null;
+};
+
+export type TermFundingAccountQuery = {
+  custTypeCd: number;
+  custIdPrimary: number;
+  branchId: number;
+  instAmount?: string | null;
 };

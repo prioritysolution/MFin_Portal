@@ -276,28 +276,11 @@ export function RoleMenuPermissionsModal({
   }
 
   function setAssigned(menu: RoleMenuItem, assigned: boolean) {
-    setDraft((prev) => {
-      let next = prev.map((row) =>
+    setDraft((prev) =>
+      prev.map((row) =>
         row.menuSl === menu.menuSl ? applyDefaults(row, assigned) : row,
-      );
-
-      if (assigned && !isParentRow(menu)) {
-        next = next.map((row) => {
-          if (row.menuId !== menu.menuId || !isParentRow(row)) return row;
-          if (row.assigned) return row;
-          return applyDefaults(row, true);
-        });
-      }
-
-      if (!assigned && isParentRow(menu)) {
-        next = next.map((row) => {
-          if (row.menuId !== menu.menuId || isParentRow(row)) return row;
-          return applyDefaults(row, false);
-        });
-      }
-
-      return next;
-    });
+      ),
+    );
   }
 
   function setGroupAssigned(group: MenuGroup, assigned: boolean) {
@@ -320,6 +303,21 @@ export function RoleMenuPermissionsModal({
     updateMenu(menu.menuSl, (row) => {
       if (value && !row.assigned) {
         return { ...applyDefaults(row, true), [key]: true };
+      }
+      if (key === "allowRead" && !value) {
+        return {
+          ...row,
+          allowCreate: false,
+          allowRead: false,
+          allowEdit: false,
+          allowDel: false,
+          allowApprove: false,
+          allowReverse: false,
+          allowPrint: false,
+        };
+      }
+      if (key !== "allowRead" && value && !row.allowRead) {
+        return { ...row, [key]: true, allowRead: true };
       }
       return { ...row, [key]: value };
     });
@@ -434,6 +432,7 @@ export function RoleMenuPermissionsModal({
       <div className="space-y-4">
         <PageToast message={saveError} tone="error" />
         {errorMessage ? <Alert tone="error">{errorMessage}</Alert> : null}
+        {matrix?.role.isAdmin ? <Alert tone="info">{t("adminNotice")}</Alert> : null}
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <label className="relative block min-w-0 flex-1 sm:max-w-md">
@@ -622,9 +621,21 @@ export function RoleMenuPermissionsModal({
                                     aria-hidden
                                   />
                                   <div className="min-w-0">
-                                    <p className="font-medium text-slate-800">
-                                      {menuLabel(menu)}
-                                    </p>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <p className="font-medium text-slate-800">
+                                        {menuLabel(menu)}
+                                      </p>
+                                      {menu.assigned && menu.grantStatus === 0 ? (
+                                        <Badge tone="warning" caps={false}>
+                                          {t("inactiveGrant")}
+                                        </Badge>
+                                      ) : null}
+                                      {menu.assigned && !menu.allowRead ? (
+                                        <Badge tone="warning" caps={false}>
+                                          {t("readRequiredHint")}
+                                        </Badge>
+                                      ) : null}
+                                    </div>
                                     {menu.route ? (
                                       <p className="font-mono text-[11px] text-slate-500">
                                         {menu.route}

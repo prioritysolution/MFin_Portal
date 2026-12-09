@@ -4,6 +4,7 @@ type CardProps = {
   children: ReactNode;
   className?: string;
   title?: string;
+  required?: boolean;
   description?: string;
   trailing?: ReactNode;
 };
@@ -13,6 +14,7 @@ export function Card({
   children,
   className = "",
   title,
+  required = false,
   description,
   trailing,
 }: CardProps) {
@@ -24,7 +26,10 @@ export function Card({
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             {title ? (
-              <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+              <h2 className="text-base font-semibold text-slate-900">
+                {title}
+                {required ? <span className="text-rose-500" aria-hidden="true"> *</span> : null}
+              </h2>
             ) : null}
             {description ? (
               <p className="mt-1 text-sm text-muted">{description}</p>

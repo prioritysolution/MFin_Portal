@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/Textarea";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { DateRangePicker, type DateRange } from "@/components/ui/DateRangePicker";
 import { TimePicker } from "@/components/ui/TimePicker";
 
 /** @deprecated Use `controlClass` from `@/components/ui/Input`. */
@@ -416,6 +417,66 @@ export function DateField({
         min={min}
         max={max}
         aria-label={label}
+        aria-invalid={error ? true : undefined}
+      />
+    </FormField>
+  );
+}
+
+type DateRangeFieldProps = {
+  label?: string;
+  fromLabel?: string;
+  toLabel?: string;
+  value: DateRange;
+  onChange: (value: DateRange) => void;
+  placeholder?: string;
+  required?: boolean;
+  error?: string;
+  hint?: string;
+  disabled?: boolean;
+  min?: string;
+  max?: string;
+  clearable?: boolean;
+  className?: string;
+};
+
+export function DateRangeField({
+  label,
+  fromLabel,
+  toLabel,
+  value,
+  onChange,
+  placeholder,
+  required,
+  error,
+  hint,
+  disabled,
+  min,
+  max,
+  clearable,
+  className,
+}: DateRangeFieldProps) {
+  const t = useTranslations("ui");
+  const resolvedLabel = label ?? t("dateRange");
+  return (
+    <FormField
+      label={resolvedLabel}
+      required={required}
+      error={error}
+      hint={hint}
+      className={className}
+    >
+      <DateRangePicker
+        label={resolvedLabel}
+        fromLabel={fromLabel}
+        toLabel={toLabel}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        disabled={disabled}
+        min={min}
+        max={max}
+        clearable={clearable}
         aria-invalid={error ? true : undefined}
       />
     </FormField>

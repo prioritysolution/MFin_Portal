@@ -16,6 +16,18 @@ export function isVoucherApprovalPage(value: string): value is VoucherApprovalPa
   return VOUCHER_APPROVAL_PAGES.some((page) => page === value);
 }
 
+export type FinanceApprovalTransferLeg = {
+  accountId: number;
+  accountNo: string;
+  transactionId: number;
+  transactionNo: string;
+};
+
+export type FinanceApprovalTransfer = {
+  source: FinanceApprovalTransferLeg;
+  destination: FinanceApprovalTransferLeg;
+};
+
 export type FinanceApprovalItem = {
   itemType: string;
   recordId: number;
@@ -31,6 +43,10 @@ export type FinanceApprovalItem = {
   requestedByName: string;
   requestedAt: string;
   canApprove: boolean;
+  paymentModeCode?: number | null;
+  utrNo?: string | null;
+  openingTransactionRef?: string | null;
+  transfer?: FinanceApprovalTransfer | null;
 };
 
 export type FinanceApprovalMeta = {

@@ -13,7 +13,7 @@ import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import type { Group } from "@/features/onboarding/group-management/types/group.types";
 import { SavingsCollectionGroupSelect } from "./SavingsCollectionGroupSelect";
-import { TRANS_MODES } from "../savings-transaction.constants";
+import { TRANS_MODES, UTR_PATTERN, type DepositTransMode } from "../savings-transaction.constants";
 import {
   fetchGroupCollectionMembers,
   isSavingsTransactionClientError,
@@ -25,6 +25,10 @@ type Entry = { accountId?: number; amount?: string };
 type Draft = Omit<GroupCollectionInput, "requestId">;
 const MAX_ROWS = 200;
 
+function accountDisplay(account: GroupCollectionMember["accounts"][number]): string {
+  return [account.accountNo, account.schemeName].filter(Boolean).join(" · ");
+}
+
 function fieldErrors(details: unknown) {
   if (details && typeof details === "object" && "fieldErrors" in details &&
       details.fieldErrors && typeof details.fieldErrors === "object") {
@@ -35,6 +39,7 @@ function fieldErrors(details: unknown) {
 
 export function SavingsGroupCollectionPanel({
   transactionType,
+  depositModeOptions,
   group,
   members,
   onMembersChange,
@@ -45,6 +50,7 @@ export function SavingsGroupCollectionPanel({
   onSaved,
 }: {
   transactionType: GroupCollectionType;
+  depositModeOptions?: { value: DepositTransMode; label: string }[];
   group: Group | null;
   onGroupChange: (group: Group | null) => void;
   members: GroupCollectionMember[];
@@ -77,6 +83,8 @@ export function SavingsGroupCollectionPanel({
   const [entries, setEntries] = useState<Record<number, Entry>>({});
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [mode, setMode] = useState<Draft["mode"]>("CA");
+  const [utrNo, setUtrNo] = useState("");
+  const [utrError, setUtrError] = useState("");
   const [transDate, setTransDate] = useState(today);
   const [effectDate, setEffectDate] = useState(today);
   const prevBusinessDateRef = useRef(today);
@@ -100,6 +108,21 @@ export function SavingsGroupCollectionPanel({
   const requestIds = useRef(new Map<string, string>());
   const [error, setError] = useState("");
   const entryLocked = busy || unconfirmed != null;
+  const groupModeOptions = withdrawal
+    ? TRANS_MODES.map((value) => ({ value, label: t(`modes.${value}`) }))
+    : (depositModeOptions ?? [
+        { value: "CA" as const, label: t("modes.CA") },
+        { value: "OL" as const, label: t("modes.OL") },
+      ]);
+  const selectedModeValid = groupModeOptions.some((option) => option.value === mode);
+
+  useEffect(() => {
+    if (withdrawal) return;
+    if (!groupModeOptions.some((option) => option.value === mode)) {
+      const next = groupModeOptions[0]?.value;
+      if (next !== mode) setMode(next);
+    }
+  }, [groupModeOptions, mode, withdrawal]);
   const hasAmounts = Object.values(entries).some((entry) => Boolean(entry.amount?.trim()));
   const needsConfirmation = hasAmounts || entryLocked;
 
@@ -148,20 +171,22 @@ export function SavingsGroupCollectionPanel({
 
   useEffect(() => {
     if (!groupId) return;
-    const controller = new AbortController();
+    let cancelled = false;
     setLoadingMembers(true);
     setMemberError("");
-    fetchGroupCollectionMembers(groupId, controller.signal)
+    fetchGroupCollectionMembers(groupId)
       .then((result) => {
-        if (!controller.signal.aborted) onMembersChange(result);
+        if (!cancelled) onMembersChange(result);
       })
       .catch((err: unknown) => {
-        if (!controller.signal.aborted) setMemberError(isSavingsTransactionClientError(err) ? err.message : t("bulk.membersFailed"));
+        if (!cancelled) setMemberError(isSavingsTransactionClientError(err) ? err.message : t("bulk.membersFailed"));
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoadingMembers(false);
+        if (!cancelled) setLoadingMembers(false);
       });
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [groupId, memberReload, onMembersChange, t]);
 
   useEffect(() => {
@@ -219,8 +244,16 @@ export function SavingsGroupCollectionPanel({
     event.preventDefault();
     if (!groupId || entryLocked || loadingMembers || memberError) return;
     setError("");
+    setUtrError("");
     if (entered.length < 1 || entered.length > MAX_ROWS) {
       setError(t("bulk.rowLimit", { max: MAX_ROWS }));
+      return;
+    }
+    const normalizedUtr = utrNo.trim().toUpperCase();
+    if (!withdrawal && mode === "OL" && !UTR_PATTERN.test(normalizedUtr)) {
+      const message = t("form.utrRequired");
+      setUtrError(message);
+      setError(message);
       return;
     }
     if (transDate > today || effectDate > (transDate || today)) {
@@ -250,6 +283,7 @@ export function SavingsGroupCollectionPanel({
     }
     setReview({
       groupId, transactionType, mode,
+      utrNo: !withdrawal && mode === "OL" ? normalizedUtr : undefined,
       transDate: transDate || undefined,
       effectDate: effectDate || undefined,
       foId: foId ? Number(foId) : undefined,
@@ -275,6 +309,8 @@ export function SavingsGroupCollectionPanel({
       setUnconfirmed(null);
       setEntries({});
       setRowErrors({});
+      setUtrNo("");
+      setUtrError("");
       setTransDate(today);
       setEffectDate(today);
       setExpanded(false);
@@ -307,12 +343,16 @@ export function SavingsGroupCollectionPanel({
     { id: "member", header: t("table.member"), cell: (member) => (
       <div><p className="font-medium">{member.name}</p><p className="text-xs text-muted">{member.memberNo}</p></div>
     ) },
-    { id: "account", header: t("form.accountNo"), cell: (member) => {
-      if (member.accounts.length <= 1) return member.accounts[0]?.accountNo ?? t("bulk.noAccount");
+    { id: "account", header: t("bulk.passbookAccount"), cell: (member) => {
+      if (member.accounts.length === 0) return t("bulk.noAccount");
+      if (member.accounts.length === 1) return accountDisplay(member.accounts[0]!);
       return (
         <SelectField label={t("bulk.accountFor", { member: member.name })} hideLabel
           value={String(entries[member.memberId]?.accountId ?? "")}
-          options={member.accounts.map((account) => ({ value: String(account.accountId), label: account.accountNo }))}
+          options={member.accounts.map((account) => ({
+            value: String(account.accountId),
+            label: accountDisplay(account),
+          }))}
           placeholder={t("bulk.selectAccount")} disabled={entryLocked || loadingMembers}
           onChange={(value) => updateEntry(member.memberId, { accountId: value ? Number(value) : undefined })} />
       );
@@ -324,15 +364,18 @@ export function SavingsGroupCollectionPanel({
     { id: "amount", header: t("form.amount"), className: "min-w-44", cell: (member) => (
       <TextField label={t("bulk.amountFor", { member: member.name })} className="[&>span:first-child]:sr-only"
         placeholder="0.00" value={entries[member.memberId]?.amount ?? ""} error={rowErrors[member.memberId]}
-        inputMode="decimal" disabled={!member.accounts.length || entryLocked || loadingMembers}
+        inputMode="decimal" disabled={!accountFor(member) || entryLocked || loadingMembers}
         onChange={(value) => updateEntry(member.memberId, { amount: value })} />
     ) },
   ];
 
   const keyword = memberSearch.trim().toLocaleLowerCase();
   const filteredMembers = members.filter((member) =>
-    [member.name, member.memberNo, ...member.accounts.map((account) => account.accountNo)]
-      .some((value) => value.toLocaleLowerCase().includes(keyword)),
+    [
+      member.name,
+      member.memberNo,
+      ...member.accounts.flatMap((account) => [account.accountNo, account.schemeName ?? ""]),
+    ].some((value) => value.toLocaleLowerCase().includes(keyword)),
   );
   const activePage = Math.min(memberPage, Math.max(1, Math.ceil(filteredMembers.length / memberPageSize)));
   const groupSelector = (
@@ -377,9 +420,33 @@ export function SavingsGroupCollectionPanel({
             minHeight={!group || filteredMembers.length === 0 ? "0px" : undefined}
             maxVisibleRows={!group || filteredMembers.length === 0 ? undefined : 8} />
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <SelectField label={t("form.mode")} value={mode ?? ""} clearable={false} disabled={!group || entryLocked}
-              options={TRANS_MODES.map((value) => ({ value, label: t(`modes.${value}`) }))}
-              onChange={(value) => setMode(TRANS_MODES.find((code) => code === value))} />
+            <SelectField label={t("form.mode")} value={selectedModeValid && mode ? mode : ""} clearable={false} disabled={!group || entryLocked}
+              options={groupModeOptions}
+              onChange={(value) => {
+                const nextMode = TRANS_MODES.find((code) => code === value);
+                setMode(nextMode);
+                if (nextMode !== "OL") {
+                  setUtrNo("");
+                  setUtrError("");
+                }
+              }} />
+            {!withdrawal && mode === "OL" ? (
+              <TextField
+                label={t("form.utr")}
+                value={utrNo}
+                required
+                maxLength={25}
+                disabled={!group || entryLocked}
+                placeholder={t("form.utrPlaceholder")}
+                hint={t("form.utrHint")}
+                error={utrError || undefined}
+                onChange={(value) => {
+                  setUtrNo(value.toUpperCase().slice(0, 25));
+                  if (utrError) setUtrError("");
+                  if (error) setError("");
+                }}
+              />
+            ) : null}
             <DateField label={t("form.transDate")} value={transDate} max={today} disabled={!group || entryLocked}
               onChange={(value) => {
                 setEffectDate((current) =>
@@ -406,7 +473,7 @@ export function SavingsGroupCollectionPanel({
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
             <p className="text-sm font-medium" aria-live="polite">{t("bulk.total", { count: entered.length, amount: money(total) })}</p>
-            <Button type="submit" icon={Send} loading={busy} disabled={!group || entryLocked || loadingMembers || Boolean(memberError) || entered.length === 0}>
+            <Button type="submit" icon={Send} loading={busy} disabled={!group || entryLocked || loadingMembers || Boolean(memberError) || entered.length === 0 || !selectedModeValid}>
               {submitLabel}
             </Button>
           </div>
@@ -414,7 +481,16 @@ export function SavingsGroupCollectionPanel({
       </CollapsibleCard>
       <ConfirmDialog open={review !== null} onClose={() => setReview(null)} onConfirm={() => review ? save(review) : undefined}
         title={submitLabel} confirmLabel={submitLabel}
-        description={review ? t("bulk.confirm", { group: group?.groupName ?? "", count: review.items.length, amount: money(total) }) : undefined} />
+        description={
+          review
+            ? [
+                t("bulk.confirm", { group: group?.groupName ?? "", count: review.items.length, amount: money(total) }),
+                review.utrNo ? `UTR: ${review.utrNo}` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : undefined
+        } />
     </div>
   );
 }

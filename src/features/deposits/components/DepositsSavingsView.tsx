@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
@@ -65,6 +65,8 @@ export function DepositsSavingsView({
   const t = useTranslations("deposits.savings");
   const tTerm = useTranslations("deposits.term");
   const tErrors = useTranslations("errors");
+  const genericErrorRef = useRef(tErrors("generic"));
+  genericErrorRef.current = tErrors("generic");
   const router = useRouter();
   const isTerm = variant === "term";
   const startingFilters: SavingsAccountFilters = {
@@ -152,7 +154,6 @@ export function DepositsSavingsView({
 
   useEffect(() => {
     let cancelled = false;
-    const controller = new AbortController();
     async function load() {
       setLoading(true);
       setError(false);
@@ -176,7 +177,7 @@ export function DepositsSavingsView({
           toDate: appliedFilters.toDate || undefined,
           memberId: optionalNumber(appliedFilters.memberId),
           groupId: optionalNumber(appliedFilters.groupId),
-        }, controller.signal);
+        });
         if (cancelled) return;
         setItems(result.items);
         setMeta(result.meta);
@@ -184,7 +185,7 @@ export function DepositsSavingsView({
         if (cancelled) return;
         setError(true);
         setErrorMessage(
-          isDepositAccountClientError(err) ? err.message : tErrors("generic"),
+          isDepositAccountClientError(err) ? err.message : genericErrorRef.current,
         );
       } finally {
         if (!cancelled) setLoading(false);
@@ -193,9 +194,8 @@ export function DepositsSavingsView({
     void load();
     return () => {
       cancelled = true;
-      controller.abort();
     };
-  }, [appliedFilters, depositTypeCd, page, pageSize, reloadKey, scopedBranchId, tErrors]);
+  }, [appliedFilters, depositTypeCd, page, pageSize, reloadKey, scopedBranchId]);
 
   useEffect(() => {
     if (viewingId == null) {
@@ -208,8 +208,7 @@ export function DepositsSavingsView({
       return;
     }
     let cancelled = false;
-    const controller = new AbortController();
-    fetchDepositAccounts({ accountId: viewingId, perPage: 1, depositTypeCd }, controller.signal)
+    fetchDepositAccounts({ accountId: viewingId, perPage: 1, depositTypeCd })
       .then((result) => {
         if (!cancelled) setViewing(result.items[0] ?? null);
       })
@@ -218,7 +217,6 @@ export function DepositsSavingsView({
       });
     return () => {
       cancelled = true;
-      controller.abort();
     };
   }, [depositTypeCd, items, viewingId]);
 

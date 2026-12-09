@@ -25,6 +25,8 @@ import { fetchDepositAccounts } from "@/features/deposits/savings/services/depos
 import type { DepositAccount } from "@/features/deposits/savings/types/deposit-account.types";
 import type { Group } from "@/features/onboarding/group-management/types/group.types";
 import {
+  buildDepositModeOptions,
+  OPT_PAYMENT_MODE,
   OPT_TRANS_TYPE,
   STATUS_PENDING,
   STATUS_POSTED,
@@ -32,6 +34,8 @@ import {
   TRANS_DEPOSIT,
   TRANS_MODES,
   TRANS_WITHDRAWAL,
+  UTR_PATTERN,
+  type DepositTransMode,
   type TransMode,
 } from "../savings-transaction.constants";
 import { useSavingsTransactionLabels } from "./useSavingsTransactionLabels";
@@ -198,6 +202,12 @@ export function SavingsTransactionView({
   const [depositTypeOptions, setDepositTypeOptions] = useState<
     { value: string; label: string }[]
   >([]);
+  const [depositModeOptions, setDepositModeOptions] = useState<
+    { value: DepositTransMode; label: string }[]
+  >(() => [
+    { value: "CA", label: t("modes.CA") },
+    { value: "OL", label: t("modes.OL") },
+  ]);
 
   const [accounts, setAccounts] = useState<SavingsCustomerAccount[]>([]);
   const [balance, setBalance] = useState<SavingsAccountBalance | null>(null);
@@ -216,6 +226,8 @@ export function SavingsTransactionView({
   const transTypeCd = String(transactionType);
   const [amount, setAmount] = useState("");
   const [mode, setMode] = useState<TransMode>("CA");
+  const [utrNo, setUtrNo] = useState("");
+  const [utrError, setUtrError] = useState("");
   const [transDate, setTransDate] = useState(today);
   const [effectDate, setEffectDate] = useState(today);
   const prevBusinessDateRef = useRef(today);
@@ -272,41 +284,43 @@ export function SavingsTransactionView({
 
   useEffect(() => {
     if (!showHistory) return;
-    const controller = new AbortController();
+    let cancelled = false;
     setLoading(true);
     setLoadError(null);
     const load = async () => {
       if (!showBatch || batches.id == null) {
-        return fetchSavingsTransactions({ ...listQuery, page, perPage: pageSize }, controller.signal);
+        return fetchSavingsTransactions({ ...listQuery, page, perPage: pageSize });
       }
       const matches: SavingsTransaction[] = [];
       let current = 1;
       let lastPage = 1;
       do {
-        const result = await fetchSavingsTransactions({ ...listQuery, page: current, perPage: 200 }, controller.signal);
+        const result = await fetchSavingsTransactions({ ...listQuery, page: current, perPage: 200 });
         if (!result.meta) throw new Error(t("bulk.batchFailed"));
         matches.push(...result.items.filter((row) => row.batchId === batches.id));
         lastPage = result.meta.lastPage;
         current += 1;
-      } while (current <= lastPage && !controller.signal.aborted);
+      } while (current <= lastPage && !cancelled);
       return { items: matches.slice((page - 1) * pageSize, page * pageSize), meta: { total: matches.length } };
     };
     void load()
       .then((result) => {
-        if (controller.signal.aborted) return;
+        if (cancelled) return;
         setRows(result.items);
         setTotal(result.meta?.total ?? result.items.length);
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+        if (cancelled) return;
         setRows([]);
         setTotal(0);
         setLoadError(isSavingsTransactionClientError(error) || error instanceof Error ? error.message : t("table.empty"));
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!cancelled) setLoading(false);
       });
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [showHistory, showBatch, batches.id, listQuery, page, pageSize, historyRevision, t]);
 
   function refreshHistory() {
@@ -390,10 +404,33 @@ export function SavingsTransactionView({
   useEffect(() => {
     let cancelled = false;
     async function loadOptions() {
-      const [types, depositTypes] = await fetchApplOptionsBatch([OPT_TRANS_TYPE, OPT_DEPOSIT_TYPE])
-        .then((groups) => [groups[OPT_TRANS_TYPE] ?? [], groups[OPT_DEPOSIT_TYPE] ?? []])
-        .catch(() => Promise.all([fetchApplOptions(OPT_TRANS_TYPE).catch(() => []), fetchApplOptions(OPT_DEPOSIT_TYPE).catch(() => [])]));
+      let paymentModesLoaded = true;
+      const [types, depositTypes, paymentModes] = await fetchApplOptionsBatch([
+        OPT_TRANS_TYPE,
+        OPT_DEPOSIT_TYPE,
+        OPT_PAYMENT_MODE,
+      ])
+        .then((groups) => [
+          groups[OPT_TRANS_TYPE] ?? [],
+          groups[OPT_DEPOSIT_TYPE] ?? [],
+          groups[OPT_PAYMENT_MODE] ?? [],
+        ])
+        .catch(() =>
+          Promise.all([
+            fetchApplOptions(OPT_TRANS_TYPE).catch(() => []),
+            fetchApplOptions(OPT_DEPOSIT_TYPE).catch(() => []),
+            fetchApplOptions(OPT_PAYMENT_MODE).catch(() => {
+              paymentModesLoaded = false;
+              return [];
+            }),
+          ]),
+        );
       if (cancelled) return;
+      if (paymentModesLoaded) {
+        setDepositModeOptions(
+          buildDepositModeOptions(paymentModes, (code) => t(`modes.${code}`)),
+        );
+      }
       const mappedTypes = types
         .filter(
           (option) =>
@@ -612,6 +649,14 @@ export function SavingsTransactionView({
     if (moneyAmount(amount) == null) return t("form.amountInvalid");
     if (transDate && transDate > today) return t("form.futureDate");
     if (effectDate && effectDate > today) return t("form.futureDate");
+    if (transTypeCd === String(TRANS_DEPOSIT) && mode === "OL") {
+      if (!UTR_PATTERN.test(utrNo.trim().toUpperCase())) {
+        const message = t("form.utrRequired");
+        setUtrError(message);
+        return message;
+      }
+    }
+    setUtrError("");
     const effectiveTrans = transDate || today;
     if (startDate && effectiveTrans < startDate) return t("form.effectRange");
     if (effectDate && effectDate > effectiveTrans) return t("form.effectRange");
@@ -656,6 +701,10 @@ export function SavingsTransactionView({
         transTypeCd: transactionType,
         transAmount: parsed,
         transMode: mode,
+        utrNo:
+          transTypeCd === String(TRANS_DEPOSIT) && mode === "OL"
+            ? utrNo.trim().toUpperCase() || null
+            : null,
         transDate: transDate || null,
         effectDate: effectDate || null,
         foId: foId ? Number(foId) : null,
@@ -668,6 +717,8 @@ export function SavingsTransactionView({
         text: [result.message || (pending ? t("form.sentForApproval") : ""), result.item.voucherNo, result.item.voucherNote].filter(Boolean).join(" · "),
       });
       setAmount("");
+      setUtrNo("");
+      setUtrError("");
       setNarration("");
       setRemarks("");
       setTransDate(today);
@@ -725,7 +776,16 @@ export function SavingsTransactionView({
       {
         id: "mode",
         header: t("table.mode"),
-        cell: labels.mode,
+        cell: (row) => (
+          <div className="min-w-0">
+            <div>{labels.mode(row)}</div>
+            {row.utrNo ? (
+              <div className="truncate font-mono text-[11px] text-slate-500">
+                {row.utrNo}
+              </div>
+            ) : null}
+          </div>
+        ),
       },
       {
         id: "amount",
@@ -766,6 +826,15 @@ export function SavingsTransactionView({
     value: code,
     label: t(`modes.${code}`),
   }));
+  const activeEntryModeOptions =
+    transTypeCd === String(TRANS_DEPOSIT) ? depositModeOptions : modeOptions;
+  useEffect(() => {
+    if (transTypeCd !== String(TRANS_DEPOSIT)) return;
+    if (!depositModeOptions.some((option) => option.value === mode)) {
+      const next = depositModeOptions[0]?.value;
+      if (next) setMode(next);
+    }
+  }, [depositModeOptions, mode, transTypeCd]);
   const statusOptions = (["1", "2", "3"] as const).map((code) => ({
     value: code,
     label: t(`statuses.${code}`),
@@ -1011,10 +1080,34 @@ export function SavingsTransactionView({
           ) : null}
           <SelectField
             label={t("form.mode")}
-            value={mode}
-            options={modeOptions}
-            onChange={(value) => setMode(value as TransMode)}
+            value={activeEntryModeOptions.some((option) => option.value === mode) ? mode : ""}
+            clearable={false}
+            options={activeEntryModeOptions}
+            onChange={(value) => {
+              const nextMode = value as TransMode;
+              setMode(nextMode);
+              if (nextMode !== "OL") {
+                setUtrNo("");
+                setUtrError("");
+              }
+            }}
           />
+          {!withdrawal && mode === "OL" ? (
+            <TextField
+              label={t("form.utr")}
+              value={utrNo}
+              required
+              maxLength={25}
+              placeholder={t("form.utrPlaceholder")}
+              hint={t("form.utrHint")}
+              error={utrError || undefined}
+              onChange={(value) => {
+                setUtrNo(value.toUpperCase().slice(0, 25));
+                if (utrError) setUtrError("");
+                if (formError) setFormError(null);
+              }}
+            />
+          ) : null}
           <SelectField
             label={t("form.officer")}
             value={foId}
@@ -1057,7 +1150,7 @@ export function SavingsTransactionView({
           <Alert tone="warning" className="mt-4">{t(withdrawal ? "form.withdrawalBlocked" : "form.depositBlocked")}</Alert>
         ) : null}
         <div className="mt-4 flex justify-end">
-          <Button type="submit" icon={Send} loading={saving} disabled={saving || transactionBlocked || !selected || !balance || balance.accountId !== selected.accountId || selected.depositTypeCd !== SAVINGS_DEPOSIT_TYPE}>
+          <Button type="submit" icon={Send} loading={saving} disabled={saving || transactionBlocked || !selected || !balance || balance.accountId !== selected.accountId || selected.depositTypeCd !== SAVINGS_DEPOSIT_TYPE || !activeEntryModeOptions.some((option) => option.value === mode)}>
             {saving ? t("form.saving") : t(withdrawal ? "pages.postWithdrawal" : "pages.postDeposit")}
           </Button>
         </div>
@@ -1098,6 +1191,7 @@ export function SavingsTransactionView({
 
       <div role="tabpanel" aria-label={t("tabs.group")} hidden={!groupView}>
           <SavingsGroupCollectionPanel key={entryGroup?.groupId ?? "none"} transactionType={transactionType}
+            depositModeOptions={depositModeOptions}
             group={entryGroup} members={groupMembers} expanded={groupEntryExpanded} onExpandedChange={setGroupEntryExpanded} onGroupChange={(group) => {
               if (groupEntryLocked || group?.groupId === entryGroup?.groupId) return;
               setEntryGroup(group);

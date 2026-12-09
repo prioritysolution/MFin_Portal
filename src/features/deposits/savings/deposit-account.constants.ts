@@ -19,6 +19,18 @@ export const SPECIAL_NORMAL = 1;
 export const SPECIAL_SENIOR = 2;
 export const SPECIAL_OTHERS = 6;
 export const PAYMENT_MODE_CASH = 1;
+export const PAYMENT_MODE_BANK_TRANSFER = 3;
+export const PAYMENT_MODE_SB_ACCOUNT = 4;
+export const SB_PAYMENT_MODES = [
+  PAYMENT_MODE_CASH,
+  PAYMENT_MODE_BANK_TRANSFER,
+] as const;
+export const TD_PAYMENT_MODES = [
+  PAYMENT_MODE_CASH,
+  PAYMENT_MODE_BANK_TRANSFER,
+  PAYMENT_MODE_SB_ACCOUNT,
+] as const;
+export const UTR_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/-]{0,24}$/;
 export const TD_PROD_DAILY = 1;
 export const TD_PROD_RECURRING = 2;
 export const MATU_INS_RENEW_PAY_INTEREST = 1;

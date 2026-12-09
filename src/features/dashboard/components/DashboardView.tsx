@@ -24,7 +24,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { DashboardSkeleton } from "@/components/shared/skeletons/DashboardSkeleton";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { DateField, SelectField, TextField } from "@/components/ui/Form";
+import { DateRangeField, SelectField, TextField } from "@/components/ui/Form";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
 import { todayYmd } from "@/features/deposits/savings/deposit-account.rules";
 import { toneClasses } from "@/lib/nav";
@@ -263,22 +263,18 @@ export function DashboardView({ canPickBranch }: DashboardViewProps) {
           </span>
           <h2 className="text-sm font-semibold text-foreground">{t("filters.title")}</h2>
         </div>
-        <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${canPickBranch ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
-          <DateField
-            label={t("filters.from")}
-            value={filters.fromDate}
-            max={filters.toDate || today}
-            required
-            onChange={(value) => setFilters((current) => ({ ...current, fromDate: value }))}
-          />
-          <DateField
-            label={t("filters.to")}
-            value={filters.toDate}
-            min={filters.fromDate}
+        <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${canPickBranch ? "xl:grid-cols-3" : "xl:grid-cols-2"}`}>
+          <DateRangeField
+            fromLabel={t("filters.from")}
+            toLabel={t("filters.to")}
+            value={{ fromDate: filters.fromDate, toDate: filters.toDate }}
             max={today}
+            clearable={false}
             required
             error={dateError}
-            onChange={(value) => setFilters((current) => ({ ...current, toDate: value }))}
+            onChange={(range) =>
+              setFilters((current) => ({ ...current, ...range }))
+            }
           />
           {canPickBranch ? (
             <SelectField
