@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { FormField } from "@/components/ui/Form";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
+import { isAbortError } from "@/hooks";
 import { fetchGroups } from "@/features/onboarding/group-management/services/group-client";
 import type { Group } from "@/features/onboarding/group-management/types/group.types";
 
@@ -33,35 +34,46 @@ export function SavingsCollectionGroupSelect({ value, onChange, disabled }: {
   }, []);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     pending.current = true;
-    setLoading(true);
-    setFailed(false);
-    if (page === 1) {
-      setRows([]);
-      setHasMore(false);
-    }
+    queueMicrotask(() => {
+      if (controller.signal.aborted) return;
+      setLoading(true);
+      setFailed(false);
+      if (page === 1) {
+        setRows([]);
+        setHasMore(false);
+      }
+    });
 
     const timer = window.setTimeout(() => {
-      void fetchGroups({ keyword, statusCd: 1, page, perPage: PAGE_SIZE }).then((result) => {
-        if (!active) return;
-        setRows((current) => {
-          const groups = new Map((page === 1 ? [] : current).map((group) => [group.groupId, group]));
-          for (const group of result.items) groups.set(group.groupId, group);
-          return [...groups.values()];
+      void fetchGroups(
+        { keyword, statusCd: 1, page, perPage: PAGE_SIZE },
+        controller.signal,
+      )
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          setRows((current) => {
+            const groups = new Map(
+              (page === 1 ? [] : current).map((group) => [group.groupId, group]),
+            );
+            for (const group of result.items) groups.set(group.groupId, group);
+            return [...groups.values()];
+          });
+          setHasMore(result.items.length > 0 && result.meta.hasMore);
+        })
+        .catch((error: unknown) => {
+          if (!controller.signal.aborted && !isAbortError(error)) setFailed(true);
+        })
+        .finally(() => {
+          if (controller.signal.aborted) return;
+          pending.current = false;
+          setLoading(false);
         });
-        setHasMore(result.items.length > 0 && result.meta.hasMore);
-      }).catch(() => {
-        if (active) setFailed(true);
-      }).finally(() => {
-        if (!active) return;
-        pending.current = false;
-        setLoading(false);
-      });
     }, page === 1 ? 250 : 0);
 
     return () => {
-      active = false;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [keyword, page, retry]);

@@ -110,11 +110,11 @@ export function AppShell({ children, user }: AppShellProps) {
             </div>
           </div>
           <div className="sm:hidden">
-            <Footer />
+            <Footer organizationName={currentUser.legalName || currentUser.orgDisplayName} />
           </div>
         </main>
         <div className="hidden sm:block">
-          <Footer />
+          <Footer organizationName={currentUser.legalName || currentUser.orgDisplayName} />
         </div>
       </div>
       <Toaster />

@@ -212,6 +212,11 @@ export function DepositAccountViewModal({
 
           {active.depositTypeCd === TERM_DEPOSIT_TYPE && active.td ? (
             <Section title={tTerm("details")}>
+              <div className="mb-3 grid gap-3 rounded-lg border border-brand/20 bg-brand-soft p-3 sm:grid-cols-3">
+                <Fact label={t("view.balance")} value={money(active.td.currentBalance)} />
+                <Fact label={tTerm("columns.maturity")} value={date(active.td.maturityDate ?? active.td.confirmedTerms?.maturity_date)} />
+                <Fact label={tTerm("maturityAmount")} value={money(active.td.maturityAmount ?? (active.td.confirmedTerms?.maturity_amount != null ? Number(active.td.confirmedTerms.maturity_amount) : null))} />
+              </div>
               <FactGrid>
                 <Fact
                   label={tTerm("period")}
@@ -244,9 +249,6 @@ export function DepositAccountViewModal({
                         : money(active.td.instAmount)
                   }
                 />
-                <Fact label={t("view.balance")} value={money(active.td.currentBalance)} />
-                <Fact label={tTerm("columns.maturity")} value={date(active.td.confirmedTerms?.maturity_date ?? active.td.maturityDate)} />
-                <Fact label={tTerm("maturityAmount")} value={money(active.td.confirmedTerms?.maturity_amount != null ? Number(active.td.confirmedTerms.maturity_amount) : active.td.maturityAmount)} />
                 <Fact label={tTerm("interest")} value={money(active.td.confirmedTerms?.total_interest != null ? Number(active.td.confirmedTerms.total_interest) : active.td.interestPayable)} />
                 <Fact
                   label={tTerm("instruction")}

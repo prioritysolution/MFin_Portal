@@ -3,7 +3,12 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
-import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import {
+  bffGet,
+  bffMutate,
+  MASTER_CACHE_PREFIX,
+  MASTER_CACHE_TTL,
+} from "@/lib/client";
 import type {
   DepositSchemeCharge,
   DepositSchemeChargeAssignResult,
@@ -14,7 +19,6 @@ import type {
   DepositSchemeListResult,
   DepositSchemeSetup,
   DepositSchemeSetupSaveInput,
-  PaginationMeta,
 } from "../types/deposit-schemes.types";
 
 export type DepositSchemesClientError = {
@@ -23,42 +27,6 @@ export type DepositSchemesClientError = {
   code?: string;
   details?: unknown;
 };
-
-type Envelope<T> = {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  meta?: PaginationMeta | null;
-  errors?: unknown;
-};
-
-async function parseEnvelope<T>(response: Response): Promise<T> {
-  let payload: Envelope<T> = {};
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: DepositSchemesClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 422
-            ? "VALIDATION"
-            : response.status === 404
-              ? "NOT_FOUND"
-              : "UNEXPECTED",
-    };
-    throw error;
-  }
-
-  return payload.data as T;
-}
 
 export function isDepositSchemesClientError(
   value: unknown,
@@ -88,24 +56,19 @@ function listQueryKey(query: DepositSchemeListQuery): string {
 
 export async function fetchDepositSchemeSetups(
   query: DepositSchemeListQuery = {},
+  signal?: AbortSignal,
 ): Promise<DepositSchemeListResult> {
   const qs = listQueryKey(query);
-  return structuredClone(await dedupeRequest(
-    `master:deposit-schemes:${qs}`,
-    async () => {
-      const response = await fetch(
-        `${endpoints.bff.depositSchemes}${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        },
-      );
-      return parseEnvelope<DepositSchemeListResult>(response);
+  return bffGet<DepositSchemeListResult>(
+    `${endpoints.bff.depositSchemes}${qs === "default" ? "" : `?${qs}`}`,
+    {
+      signal,
+      dedupeKey: `master:deposit-schemes:${qs}`,
+      ttlMs: MASTER_CACHE_TTL.depositSchemes,
+      scope: "master",
+      clone: true,
     },
-    5_000,
-  ));
+  );
 }
 
 export async function getAllDepositSchemeSetups(): Promise<
@@ -128,43 +91,43 @@ export async function saveDepositSchemeSetup(
   input: DepositSchemeSetupSaveInput,
 ): Promise<DepositSchemeSetup> {
   const isUpdate = Boolean(input.schemeId);
-  const response = await fetch(endpoints.bff.depositSchemes, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({
+  return bffMutate<DepositSchemeSetup>(
+    endpoints.bff.depositSchemes,
+    {
       action: isUpdate ? "update" : "create",
       ...input,
-    }),
-  });
-  const result = await parseEnvelope<DepositSchemeSetup>(response);
-  clearDedupe();
-  return result;
+    },
+    {
+      invalidateKeys: [
+        MASTER_CACHE_PREFIX.depositSchemes,
+        MASTER_CACHE_PREFIX.depositProducts,
+        MASTER_CACHE_PREFIX.depositProductSchemes,
+        "master:deposit-scheme-charges:*",
+      ],
+    },
+  );
 }
 
 export async function toggleDepositSchemeStatus(
   schemeId: number,
   isActive: boolean,
 ): Promise<DepositSchemeSetup> {
-  const response = await fetch(endpoints.bff.depositSchemes, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({
+  return bffMutate<DepositSchemeSetup>(
+    endpoints.bff.depositSchemes,
+    {
       action: "status",
       schemeId,
       isActive,
-    }),
-  });
-  const result = await parseEnvelope<DepositSchemeSetup>(response);
-  clearDedupe();
-  return result;
+    },
+    {
+      invalidateKeys: [
+        MASTER_CACHE_PREFIX.depositSchemes,
+        MASTER_CACHE_PREFIX.depositProducts,
+        MASTER_CACHE_PREFIX.depositProductSchemes,
+        "master:deposit-scheme-charges:*",
+      ],
+    },
+  );
 }
 
 function chargesQueryKey(query: DepositSchemeChargeListQuery): string {
@@ -181,66 +144,46 @@ function chargesQueryKey(query: DepositSchemeChargeListQuery): string {
 
 export async function fetchDepositSchemeCharges(
   query: DepositSchemeChargeListQuery = {},
+  signal?: AbortSignal,
 ): Promise<DepositSchemeChargeListResult> {
   const qs = chargesQueryKey(query);
-  return dedupeRequest(
-    `master:deposit-scheme-charges:${qs}`,
-    async () => {
-      const response = await fetch(
-        `${endpoints.bff.depositSchemeCharges}${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        },
-      );
-      return parseEnvelope<DepositSchemeChargeListResult>(response);
+  return bffGet<DepositSchemeChargeListResult>(
+    `${endpoints.bff.depositSchemeCharges}${qs === "default" ? "" : `?${qs}`}`,
+    {
+      signal,
+      dedupeKey: `master:deposit-scheme-charges:${qs}`,
+      ttlMs: 0,
+      scope: "master",
     },
-    0,
   );
 }
 
 export async function saveDepositSchemeCharge(
   input: DepositSchemeChargeSaveInput,
 ): Promise<DepositSchemeChargeAssignResult> {
-  const response = await fetch(endpoints.bff.depositSchemeCharges, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({
+  return bffMutate<DepositSchemeChargeAssignResult>(
+    endpoints.bff.depositSchemeCharges,
+    {
       action: input.mode === "edit" ? "update" : "create",
       schemeId: input.schemeId,
       chargesIds: input.chargesIds,
-    }),
-  });
-  const data = await parseEnvelope<DepositSchemeChargeAssignResult>(response);
-  clearDedupe();
-  return data;
+    },
+    { invalidateKeys: ["master:deposit-scheme-charges:*"] },
+  );
 }
 
 export async function toggleDepositSchemeChargeStatus(
   id: number,
   isActive: boolean,
 ): Promise<DepositSchemeCharge> {
-  const response = await fetch(endpoints.bff.depositSchemeCharges, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({
+  return bffMutate<DepositSchemeCharge>(
+    endpoints.bff.depositSchemeCharges,
+    {
       action: "status",
       id,
       isActive,
-    }),
-  });
-  const data = await parseEnvelope<DepositSchemeCharge>(response);
-  clearDedupe();
-  return data;
+    },
+    { invalidateKeys: ["master:deposit-scheme-charges:*"] },
+  );
 }
 

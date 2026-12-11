@@ -236,6 +236,7 @@ function validationError(error: { flatten: () => unknown }): ApiError {
 /** Laravel: GET /api/DepositAccountList */
 export async function listDepositAccounts(
   query: DepositAccountListQuery = {},
+  signal?: AbortSignal,
 ): Promise<DepositAccountListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -244,6 +245,7 @@ export async function listDepositAccounts(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           page: query.page ?? 1,
           per_page: clampPerPage(query.perPage),
@@ -263,6 +265,8 @@ export async function listDepositAccounts(
           from_date: query.fromDate,
           to_date: query.toDate,
           keyword: query.search,
+          exact_account_no: query.exactAccountNo,
+          match_mode: query.exactAccountNo ? "exact" : undefined,
         },
       },
     );
@@ -662,7 +666,8 @@ export async function listGroupMembers(
 /** Laravel: GET /api/MemberList or GET /api/GroupList */
 export async function listDepositCustomers(
   query: DepositCustomerQuery,
-): Promise<DepositCustomer[]> {
+  signal?: AbortSignal,
+): Promise<{ items: DepositCustomer[]; meta: import("@/types/api").PaginationMeta | null }> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const path =
@@ -670,11 +675,14 @@ export async function listDepositCustomers(
     const payload = await api.get<LaravelResponse<unknown[]>>(path, {
       accessToken: token,
       expectEnvelope: false,
+      signal,
       searchParams: {
         page: query.page ?? 1,
         per_page: clampPerPage(query.perPage),
         status_cd: 1,
         keyword: query.keyword,
+        exact_code: query.exactCode,
+        match_mode: query.exactCode ? "exact" : undefined,
         member_id: query.kind === "member" ? query.customerId : undefined,
         group_id: query.kind === "group" ? query.customerId : undefined,
         branch_id: query.branchId,
@@ -683,11 +691,12 @@ export async function listDepositCustomers(
 
     assertSuccess(payload, "Failed to load customers");
     const rows = Array.isArray(payload.data) ? payload.data : [];
-    return rows.flatMap((row) => {
+    const items = rows.flatMap((row) => {
       if (typeof row !== "object" || row === null) return [];
       const item = mapCustomerRow(row as Record<string, unknown>, query.kind);
       return item ? [item] : [];
     });
+    return { items, meta: payload.meta ?? null };
   });
 }
 
@@ -924,6 +933,7 @@ export async function syncDepositAccountMembers(
 /** Laravel: GET /api/TermDepositFundingAccounts */
 export async function listTermDepositFundingAccounts(
   query: TermFundingAccountQuery,
+  signal?: AbortSignal,
 ): Promise<TermFundingAccount[]> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -932,6 +942,7 @@ export async function listTermDepositFundingAccounts(
       endpoints.depositAccount.fundingAccounts,
       {
         accessToken: token,
+        signal,
         expectEnvelope: false,
         searchParams: {
           cust_type_cd: query.custTypeCd,

@@ -6,6 +6,8 @@ import {
 } from "@/features/onboarding/group-management/services/group.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
+import { hasApiCapability } from "@/lib/api/server-capabilities";
+import { ApiError } from "@/lib/api/errors";
 import type { GroupListQuery, GroupSaveInput, GroupStatus } from "@/features/onboarding/group-management/types/group.types";
 
 function optionalNumber(value: string | null): number | undefined {
@@ -19,22 +21,26 @@ export async function GET(request: Request) {
     const user = await requireSessionUser();
     const params = new URL(request.url).searchParams;
     const requestedBranch = optionalNumber(params.get("branch_id"));
+    const exactCode = params.get("exact_code")?.trim() || undefined;
+    if (exactCode && exactCode.length > 150) throw new ApiError({ message: "Exact code is too long", status: 422, code: "VALIDATION" });
+    const exactLookupSupported = Boolean(exactCode && hasApiCapability(user, "exact_group_lookup"));
     const query: GroupListQuery = {
       page: optionalNumber(params.get("page")),
       perPage: optionalNumber(params.get("per_page")),
       groupId: optionalNumber(params.get("group_id")),
-      keyword: params.get("keyword")?.trim() || undefined,
+      keyword: exactCode ? (exactLookupSupported ? undefined : exactCode) : params.get("keyword")?.trim() || undefined,
+      exactCode: exactLookupSupported ? exactCode : undefined,
       branchId: resolveBranchFilter(user, requestedBranch),
       centerId: optionalNumber(params.get("center_id")),
       foId: optionalNumber(params.get("fo_id")),
       groupTypeCd: optionalNumber(params.get("group_type_cd")),
       statusCd: optionalNumber(params.get("status_cd")) as GroupStatus | undefined,
     };
-    const result = await listGroups(query);
+    const result = await listGroups(query, request.signal);
     return NextResponse.json({
       success: true,
       message: "Groups retrieved successfully",
-      data: result,
+      data: { ...result, ...(exactCode ? { exactLookupSupported } : {}) },
       meta: result.meta,
     });
   } catch (error) {

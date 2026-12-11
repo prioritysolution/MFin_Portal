@@ -60,6 +60,7 @@ type DepositAccountTermDetailsProps = {
   fundingLoading: boolean;
   fundingError: string;
   allowSbDebit?: boolean;
+  externalProjection?: boolean;
   sbAccountOptions: Option[];
   sbAccountsLoading: boolean;
   errors: Record<string, string>;
@@ -80,6 +81,7 @@ export function DepositAccountTermDetails({
   fundingLoading,
   fundingError,
   allowSbDebit = true,
+  externalProjection = false,
   sbAccountOptions,
   sbAccountsLoading,
   errors,
@@ -111,7 +113,7 @@ export function DepositAccountTermDetails({
       label: item.canFund === false
         ? t("sbDebitOptionInsufficient", { account: label, balance })
         : t("sbDebitOption", { account: label, balance }),
-      disabled: item.canFund === false,
+      disabled: item.canFund !== true,
     };
   });
   const allFundingInsufficient =
@@ -130,7 +132,7 @@ export function DepositAccountTermDetails({
           label={t("startDate")}
           required
           value={termStartDate(draft, applDate)}
-          min={minStartDate || undefined}
+          min={[minStartDate, applDate].filter(Boolean).sort().at(-1) || undefined}
           max={todayYmd()}
           error={errors.tdStartDate}
           onChange={(startDate) => onChange({ startDate, startTouched: true })}
@@ -144,16 +146,19 @@ export function DepositAccountTermDetails({
           searchable={false}
           placeholder={t("slabPlaceholder")}
           onChange={(id) => { const slab = slabs.find((item) => String(item.id) === id); if (slab) onSlabSelect(slab); }}
-          options={slabs.map((slab) => ({ value: String(slab.id), label: `${slab.minDuration}–${slab.maxDuration} ${slab.termDesc} · ${format.number(slab.roi, { maximumFractionDigits: 2 })}%` }))}
+          options={slabs.map((slab) => ({ value: String(slab.id), label: `${slab.minDuration}–${slab.maxDuration} ${slab.termDesc} · ${format.number(slab.roi, { maximumFractionDigits: 2 })}% · ${formatDateDMY(slab.effectFrm)}` }))}
         />
       </div>
       {schemeId && slabStatus === "loading" ? <p className="text-sm text-muted" role="status">{t("slabLoading")}</p> : null}
       {schemeId && slabStatus === "error" ? <div className="flex items-center gap-2 text-sm text-rose-600" role="alert">{t("slabLoadError")} <Button size="sm" variant="secondary" onClick={onRetrySlabs}>{tCommon("retry")}</Button></div> : null}
       {schemeId && slabStatus === "ready" && slabs.length === 0 ? <p className="text-sm text-amber-700" role="status">{t("slabEmpty")}</p> : null}
+      {externalProjection && selectedSlab && <p className="rounded-lg bg-violet-50 p-2 text-xs text-violet-800 dark:bg-violet-950/40 dark:text-violet-200">{t("projectionIndicative")}: {format.number(selectedSlab.roi, { maximumFractionDigits: 2 })}% · {selectedSlab.minDuration}–{selectedSlab.maxDuration} {selectedSlab.termDesc}</p>}
+      {externalProjection && errors.tdQuote && !quote ? <p className="text-xs text-danger" role="alert">{errors.tdQuote}</p> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField label={t("period")} required value={tenure} restrict="digits" inputMode="numeric" maxLength={3} disabled={!selectedSlab} error={errors.tdPeriod || (tenure && !validSlab ? t("slabRange") : undefined)} onChange={(value) => onTenureChange(value, tenureUnit)} inputClassName="pe-36" trailing={<Select aria-label={t("tenureUnit")} value={tenureUnit} onChange={(unit) => onTenureChange(tenure, unit)} options={unitOptions} placeholder={t("tenureUnit")} disabled={!selectedSlab} searchable={false} clearable={false} size="sm" className="w-28 border-s border-border ps-1 [&_button[aria-haspopup=listbox]]:border-0 [&_button[aria-haspopup=listbox]]:shadow-none" />} />
         <TextField
           label={installments ? t("installmentAmount") : t("depositAmount")}
+          inputClassName={externalProjection ? "bg-blue-50 font-semibold tabular-nums text-blue-800 dark:bg-blue-950/40 dark:text-blue-200" : undefined}
           required
           restrict="decimal"
           inputMode="decimal"
@@ -187,6 +192,7 @@ export function DepositAccountTermDetails({
             })
           }
           options={[...maturityOptions]
+            .filter((option) => !installments || option.optCode === 3 || option.optCode === 4 || String(option.optCode) === draft.matuInsCd)
             .sort((left, right) => left.optCode - right.optCode)
             .map((option) => ({
               value: String(option.optCode),
@@ -221,11 +227,11 @@ export function DepositAccountTermDetails({
         />
       </div>
 
-      <CheckboxField
+      <div className={externalProjection ? "rounded-lg border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900 dark:bg-amber-950/30" : undefined}><CheckboxField
         label={t("tdsDeduct")}
         checked={draft.tdsDeduct}
         onChange={(tdsDeduct) => onChange({ tdsDeduct })}
-      />
+      /></div>
       <div className="space-y-3 rounded-xl border border-border p-4">
         <h3 className="text-sm font-semibold text-slate-900">{t("collectNow")}</h3>
           <p className="text-xs text-muted">{t("collectNowHint")}</p>
@@ -304,7 +310,7 @@ export function DepositAccountTermDetails({
           </div>
           <TextAreaField label={t("collectRemarks")} value={draft.remarks} onChange={(remarks) => onChange({ remarks })} maxLength={250} />
       </div>
-      <section className="space-y-3 rounded-xl border border-border bg-surface-muted p-4" aria-label={t("calculationTitle")}>
+      {!externalProjection && <section className="space-y-3 rounded-xl border border-border bg-surface-muted p-4" aria-label={t("calculationTitle")}>
         <h3 className="text-sm font-semibold text-slate-900">{t("calculationTitle")}</h3>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <TextField label={t("roi")} readOnly value={quote ? quote.interest_rate : ""} placeholder={t("roiPlaceholder")} />
@@ -321,7 +327,7 @@ export function DepositAccountTermDetails({
           {quote.payouts.length > 0 ? <div><p className="font-semibold">{t("payoutSchedule")}</p><ul className="mt-2 max-h-48 space-y-1 overflow-y-auto">{quote.payouts.map((payout, index) => <li key={`${payout.due_date}-${index}`} className="flex justify-between gap-4"><span>{formatDateDMY(payout.due_date)}</span><span className="font-medium tabular-nums">{money(payout.amount)}</span></li>)}</ul></div> : null}
           <p className="text-xs text-muted">{t("interestAtMaturity", { amount: money(quote.interest_at_maturity) })}</p>
         </div> : null}
-      </section>
+      </section>}
     </div>
   );
 }

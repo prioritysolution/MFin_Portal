@@ -4,9 +4,13 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { DateRangeField, SelectField, TextField } from "@/components/ui/Form";
+import {
+  BranchSelector,
+  StaffSelector,
+  useBranchOptions,
+  useStaffOptions,
+} from "@/features/lookups";
 import { fetchApplOptions } from "@/features/master/appl-options";
-import { fetchBranchList } from "@/features/master/branch/services/branch-client";
-import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import { OPT_INSPECTION_RESULT } from "../los-application.constants";
 
 export type LosFieldVerificationFilterValues = {
@@ -46,57 +50,29 @@ export function LosFieldVerificationFilters({
   onReset,
 }: LosFieldVerificationFiltersProps) {
   const t = useTranslations("loanModule.screens.fieldVerification");
-  const [branches, setBranches] = useState<{ value: string; label: string }[]>(
-    [],
-  );
-  const [officers, setOfficers] = useState<{ value: string; label: string }[]>(
-    [],
-  );
+  const { branches } = useBranchOptions(isHead);
+  const { staff: officers } = useStaffOptions();
   const [results, setResults] = useState<{ value: string; label: string }[]>(
     [],
   );
 
   useEffect(() => {
     let cancelled = false;
-    async function loadOptions() {
-      const [branchResult, staffResult, resultOptions] = await Promise.all([
-        isHead
-          ? fetchBranchList({ page: 1, perPage: 200, isActive: 1 }).catch(
-              () => null,
-            )
-          : Promise.resolve(null),
-        fetchStaffList({ page: 1, perPage: 200, status: 1 }).catch(() => null),
-        fetchApplOptions(OPT_INSPECTION_RESULT).catch(() => []),
-      ]);
-      if (cancelled) return;
-      setBranches(
-        (branchResult?.items ?? []).map((branch) => ({
-          value: String(branch.branchId),
-          label: branch.branchCode
-            ? `${branch.branchCode} · ${branch.branchName}`
-            : branch.branchName,
-        })),
-      );
-      setOfficers(
-        (staffResult?.items ?? []).map((staff) => ({
-          value: String(staff.staffId),
-          label: staff.employeeCode
-            ? `${staff.fullName} (${staff.employeeCode})`
-            : staff.fullName,
-        })),
-      );
-      setResults(
-        resultOptions.map((option) => ({
-          value: String(option.optCode),
-          label: option.optDescription,
-        })),
-      );
-    }
-    void loadOptions();
+    fetchApplOptions(OPT_INSPECTION_RESULT)
+      .then((resultOptions) => {
+        if (cancelled) return;
+        setResults(
+          resultOptions.map((option) => ({
+            value: String(option.optCode),
+            label: option.optDescription,
+          })),
+        );
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [isHead]);
+  }, []);
 
   const showResultFilter = values.status === "history";
 
@@ -141,25 +117,21 @@ export function LosFieldVerificationFilters({
         </div>
       ) : null}
       <div className="min-w-[10rem] sm:max-w-[16rem]">
-        <SelectField
+        <StaffSelector
           label={t("filters.officer")}
           value={values.foId}
-          options={[
-            { value: "", label: t("filters.officerAll") },
-            ...officers,
-          ]}
+          staff={officers}
+          allLabel={t("filters.officerAll")}
           onChange={(foId) => onChange({ ...values, foId })}
         />
       </div>
       {isHead ? (
         <div className="min-w-[10rem] sm:max-w-[16rem]">
-          <SelectField
+          <BranchSelector
             label={t("filters.branch")}
             value={values.branchId}
-            options={[
-              { value: "", label: t("filters.branchAll") },
-              ...branches,
-            ]}
+            branches={branches}
+            allLabel={t("filters.branchAll")}
             onChange={(branchId) => onChange({ ...values, branchId })}
           />
         </div>

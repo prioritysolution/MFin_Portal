@@ -1,0 +1,326 @@
+{
+  "schema_version": 1,
+  "inspection_date": "2026-12-10",
+  "source_implemented": {
+    "exact_member_lookup": true,
+    "exact_group_lookup": true,
+    "exact_account_lookup": true,
+    "kyc_counts": true,
+    "customer_pagination_metadata": true,
+    "gl_workspace_mode": true,
+    "ledger_category_id_filter": true,
+    "master_summary_mode": true
+  },
+  "evidence": {
+    "source": "inspected controllers, services, maintained SQL, documentation and Phase02 tests",
+    "phase02_tests": "mocked PDO/services and authentication; not database or authenticated deployment evidence",
+    "disposable_database": "unknown; not run or independently verified in this export",
+    "deployed_metadata": "2026-12-10: information_schema.ROUTINES and PARAMETERS inspected using configured core database credentials. All 12 optimized list procedure signatures match maintained SQL, including parameter order, name, mode, and type after normalization of MariaDB integer display widths. Procedure bodies and behavior were not verified.",
+    "authenticated_api": "NOT VERIFIED: no authorized bearer test session was available. No tokens were created, acquired from user records, or exposed; no authenticated GET or branch-authorization test was run.",
+    "organization_mapping": "Core organization register maps Org_Id 1 to priomicro_basundhara; authentication source resolves the organization from the bearer token then switches to its Org_Schema. No authenticated session was available to verify the effective mapping for a particular actor.",
+    "runtime_configuration": "Uncached Laravel CLI bootstrap resolved core schema priomicro_core, tenant default priomicro_basundhara and deposit allowlist [priomicro_basundhara]. The web-serving process environment was not independently observed.",
+    "branch_authorization": "NOT VERIFIED in an authenticated request; source and mocked tests are not live authorization evidence."
+  },
+  "tenant_matrix": [
+    {
+      "tenant": "priomicro_basundhara",
+      "identity_basis": "Core mst_org_register Org_Id 1 maps to priomicro_basundhara; no authenticated actor mapping was exercised.",
+      "capabilities": {
+        "exact_member_lookup": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": true,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown",
+          "deployed_metadata_scope": "Routine existence and parameter signature only; definition and behavior not verified.",
+          "routines_checked": [
+            "USP_MEMBER_LIST"
+          ]
+        },
+        "exact_group_lookup": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": true,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown",
+          "deployed_metadata_scope": "Routine existence and parameter signature only; definition and behavior not verified.",
+          "routines_checked": [
+            "USP_GROUP_LIST"
+          ]
+        },
+        "exact_account_lookup": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": true,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown",
+          "deployed_metadata_scope": "Routine existence and parameter signature only; definition and behavior not verified.",
+          "routines_checked": [
+            "USP_SAVINGS_CUSTOMER_LIST",
+            "USP_DEPOSIT_ACCOUNT_LIST"
+          ]
+        },
+        "kyc_counts": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": true,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown",
+          "deployed_metadata_scope": "Routine existence and parameter signature only; definition and behavior not verified.",
+          "routines_checked": [
+            "USP_MEMBER_KYC_LIST"
+          ]
+        },
+        "customer_pagination_metadata": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": true,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown",
+          "deployed_metadata_scope": "Routine existence and parameter signature only; definition and behavior not verified.",
+          "routines_checked": [
+            "USP_MEMBER_LIST",
+            "USP_GROUP_LIST",
+            "USP_SAVINGS_CUSTOMER_LIST"
+          ]
+        },
+        "gl_workspace_mode": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": true,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown",
+          "deployed_metadata_scope": "Routine existence and parameter signature only; definition and behavior not verified.",
+          "routines_checked": [
+            "USP_ACCT_LEDGER_BALANCE_LIST"
+          ]
+        },
+        "ledger_category_id_filter": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": true,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown",
+          "deployed_metadata_scope": "Routine existence and parameter signature only; definition and behavior not verified.",
+          "routines_checked": [
+            "USP_ACCT_LEDGER_LIST"
+          ]
+        },
+        "master_summary_mode": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": true,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown",
+          "deployed_metadata_scope": "Routine existence and parameter signature only; definition and behavior not verified.",
+          "routines_checked": [
+            "USP_ACCT_LEDGER_LIST",
+            "USP_ACCT_CATEGORY_LIST",
+            "USP_ACCT_HEAD_LIST",
+            "USP_BRANCH_LIST",
+            "USP_BANK_VIRTUAL_CONFIG_LIST",
+            "USP_BANK_VIRTUAL_MAPPING_LIST"
+          ]
+        }
+      }
+    },
+    {
+      "tenant": "other_or_unidentified",
+      "identity_basis": "no tenant inventory or metadata inspected",
+      "capabilities": {
+        "exact_member_lookup": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": null,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown"
+        },
+        "exact_group_lookup": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": null,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown"
+        },
+        "exact_account_lookup": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": null,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown"
+        },
+        "kyc_counts": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": null,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown"
+        },
+        "customer_pagination_metadata": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": null,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown"
+        },
+        "gl_workspace_mode": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": null,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown"
+        },
+        "ledger_category_id_filter": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": null,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown"
+        },
+        "master_summary_mode": {
+          "source_implemented": true,
+          "disposable_database_verified": null,
+          "deployed_metadata_verified": null,
+          "authenticated_api_verified": null,
+          "effective_support": "unknown"
+        }
+      }
+    }
+  ],
+  "deposit_account_compatibility": {
+    "legacy_parameter_count": 17,
+    "expanded_parameter_count": 21,
+    "allowlist_configuration": "AGENT_DEPOSIT_COLLECTION_TENANTS",
+    "default_allowlist": [
+      "priomicro_basundhara"
+    ],
+    "unlisted_exact_service_exception_code": 503,
+    "unlisted_exact_list_http_status": 500,
+    "agent_list_http_status_for_503": 503,
+    "effective_configuration_verified": true,
+    "configuration_verification_scope": "Laravel CLI bootstrap only; web process not independently checked.",
+    "installed_basundhara_parameter_count": 21,
+    "installed_basundhara_signature_matches_source": true
+  },
+  "notes": [
+    "null verification values mean unknown, not false or unsupported",
+    "no credentials, tokens or customer data included",
+    "Metadata signature match does not prove stored procedure body, data results, authorization, application deployment, or authenticated behavior.",
+    "Organization-to-schema mapping is register evidence; effective mapping of an authenticated session remains unknown."
+  ],
+  "signature_comparison": {
+    "method": "information_schema.ROUTINES and PARAMETERS vs maintained database/procedures definitions; normalized integer display widths",
+    "signature_matches": 12,
+    "signatures_checked": 12,
+    "routines": {
+      "USP_MEMBER_LIST": {
+        "schema": "priomicro_basundhara",
+        "source": "database/procedures/priomicro_basundhara_member.sql",
+        "exists": true,
+        "source_parameter_count": 12,
+        "deployed_parameter_count": 12,
+        "signature_match": true,
+        "differences": []
+      },
+      "USP_GROUP_LIST": {
+        "schema": "priomicro_basundhara",
+        "source": "database/procedures/priomicro_basundhara_group.sql",
+        "exists": true,
+        "source_parameter_count": 11,
+        "deployed_parameter_count": 11,
+        "signature_match": true,
+        "differences": []
+      },
+      "USP_SAVINGS_CUSTOMER_LIST": {
+        "schema": "priomicro_basundhara",
+        "source": "database/procedures/priomicro_basundhara_savings_transaction_support.sql",
+        "exists": true,
+        "source_parameter_count": 8,
+        "deployed_parameter_count": 8,
+        "signature_match": true,
+        "differences": []
+      },
+      "USP_DEPOSIT_ACCOUNT_LIST": {
+        "schema": "priomicro_basundhara",
+        "source": "database/procedures/priomicro_basundhara_deposit_account.sql",
+        "exists": true,
+        "source_parameter_count": 21,
+        "deployed_parameter_count": 21,
+        "signature_match": true,
+        "differences": []
+      },
+      "USP_MEMBER_KYC_LIST": {
+        "schema": "priomicro_basundhara",
+        "source": "database/procedures/priomicro_basundhara_member_kyc.sql",
+        "exists": true,
+        "source_parameter_count": 10,
+        "deployed_parameter_count": 10,
+        "signature_match": true,
+        "differences": []
+      },
+      "USP_ACCT_LEDGER_LIST": {
+        "schema": "priomicro_basundhara",
+        "source": "database/procedures/priomicro_basundhara_acct_ledger.sql",
+        "exists": true,
+        "source_parameter_count": 11,
+        "deployed_parameter_count": 11,
+        "signature_match": true,
+        "differences": []
+      },
+      "USP_ACCT_LEDGER_BALANCE_LIST": {
+        "schema": "priomicro_basundhara",
+        "source": "database/procedures/priomicro_basundhara_acct_ledger.sql",
+        "exists": true,
+        "source_parameter_count": 12,
+        "deployed_parameter_count": 12,
+        "signature_match": true,
+        "differences": []
+      },
+      "USP_ACCT_CATEGORY_LIST": {
+        "schema": "priomicro_basundhara",
+        "source": "database/procedures/priomicro_basundhara_acct_category_head.sql",
+        "exists": true,
+        "source_parameter_count": 7,
+        "deployed_parameter_count": 7,
+        "signature_match": true,
+        "differences": []
+      },
+      "USP_ACCT_HEAD_LIST": {
+        "schema": "priomicro_basundhara",
+        "source": "database/procedures/priomicro_basundhara_acct_category_head.sql",
+        "exists": true,
+        "source_parameter_count": 8,
+        "deployed_parameter_count": 8,
+        "signature_match": true,
+        "differences": []
+      },
+      "USP_BRANCH_LIST": {
+        "schema": "priomicro_core",
+        "source": "database/procedures/priomicro_core_branch.sql",
+        "exists": true,
+        "source_parameter_count": 9,
+        "deployed_parameter_count": 9,
+        "signature_match": true,
+        "differences": []
+      },
+      "USP_BANK_VIRTUAL_CONFIG_LIST": {
+        "schema": "priomicro_basundhara",
+        "source": "database/procedures/priomicro_basundhara_bank_virtual.sql",
+        "exists": true,
+        "source_parameter_count": 9,
+        "deployed_parameter_count": 9,
+        "signature_match": true,
+        "differences": []
+      },
+      "USP_BANK_VIRTUAL_MAPPING_LIST": {
+        "schema": "priomicro_basundhara",
+        "source": "database/procedures/priomicro_basundhara_bank_virtual.sql",
+        "exists": true,
+        "source_parameter_count": 10,
+        "deployed_parameter_count": 10,
+        "signature_match": true,
+        "differences": []
+      }
+    }
+  }
+}

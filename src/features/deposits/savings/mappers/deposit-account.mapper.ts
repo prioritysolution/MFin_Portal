@@ -424,6 +424,7 @@ export function mapCustomerRow(
   return {
     id,
     name,
+    customerCode: readText(row, kind === "member" ? ["member_code"] : ["group_code"]),
     refCode: readText(row, [
       "ref_code",
       "member_code",

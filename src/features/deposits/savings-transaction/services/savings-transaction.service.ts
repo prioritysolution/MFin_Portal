@@ -1,4 +1,5 @@
 import "server-only";
+import { requireVerifiedFinancialWrites } from "@/lib/api/verified-financial-writes";
 
 import { api } from "@/lib/api/client";
 import { endpoints } from "@/lib/api/endpoints";
@@ -84,6 +85,7 @@ function parseItem(row: unknown, fallback: string): SavingsTransaction {
 /** Laravel: GET /api/SavingsTransactionList */
 export async function listSavingsTransactions(
   query: SavingsTransactionListQuery = {},
+  signal?: AbortSignal,
 ): Promise<SavingsTransactionListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -92,6 +94,7 @@ export async function listSavingsTransactions(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           page: query.page ?? 1,
           per_page: clampPerPage(query.perPage),
@@ -167,6 +170,7 @@ export async function listSavingsTransactions(
 export async function addSavingsTransaction(
   input: unknown,
 ): Promise<SavingsTransactionResult> {
+  await requireVerifiedFinancialWrites("savings_transaction_writes");
   const validated = savingsTransactionAddSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
 
@@ -198,6 +202,7 @@ export async function addSavingsTransaction(
 export async function approveSavingsTransaction(
   input: unknown,
 ): Promise<SavingsTransactionResult> {
+  await requireVerifiedFinancialWrites("savings_transaction_writes");
   const validated = savingsTransactionApproveSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
 
@@ -228,6 +233,7 @@ export async function approveSavingsTransaction(
 /** Laravel: GET /api/SavingsCustomerList */
 export async function listSavingsCustomers(
   query: SavingsCustomerQuery = {},
+  signal?: AbortSignal,
 ): Promise<SavingsCustomerListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -236,10 +242,13 @@ export async function listSavingsCustomers(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           page: query.page ?? 1,
           per_page: clampPerPage(query.perPage),
           keyword: query.keyword,
+          exact_account_no: query.exactAccountNo,
+          match_mode: query.exactAccountNo ? "exact" : undefined,
           cust_type_cd: query.custTypeCd,
           deposit_type_cd: query.depositTypeCd,
           branch_id: query.branchId,
@@ -283,6 +292,7 @@ export async function listSavingsCustomers(
 /** Laravel: GET /api/SavingsAccountBalance */
 export async function getSavingsAccountBalance(
   accountId: number,
+  signal?: AbortSignal,
 ): Promise<SavingsAccountBalance> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -290,6 +300,7 @@ export async function getSavingsAccountBalance(
       endpoints.savingsTransaction.balance,
       {
         accessToken: token,
+        signal,
         expectEnvelope: false,
         searchParams: { account_id: accountId },
       },
@@ -318,6 +329,7 @@ export async function getSavingsAccountBalance(
 
 /** Laravel: POST /api/SavingsTransactionVoucherPost */
 export async function postSavingsTransactionVouchers(accountId: number): Promise<{ message: string; warnings: string[] }> {
+  await requireVerifiedFinancialWrites("savings_transaction_writes");
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const payload = await api.post<LaravelResponse<unknown>>(

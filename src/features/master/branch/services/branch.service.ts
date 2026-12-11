@@ -56,6 +56,7 @@ async function withUnauthorizedClear<T>(run: () => Promise<T>): Promise<T> {
 
 export async function listBranches(
   query: BranchListQuery = {},
+  signal?: AbortSignal,
 ): Promise<BranchListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -64,6 +65,7 @@ export async function listBranches(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           page: query.page ?? 1,
           per_page: query.perPage ?? 20,

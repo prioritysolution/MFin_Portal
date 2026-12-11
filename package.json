@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:phase02": "node --import ./tests/ts-loader.mjs --test tests/phase02-request-management.test.ts",
+    "test:phase03": "node --import ./tests/ts-loader.mjs --test tests/phase03-page-optimization.test.ts",
+    "test:phase04": "node --import ./tests/ts-loader.mjs --test tests/phase04-backend-integration.test.ts"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",

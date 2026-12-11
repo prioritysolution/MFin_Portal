@@ -3,7 +3,12 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
-import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import {
+  bffGet,
+  bffMutate,
+  MASTER_CACHE_PREFIX,
+  MASTER_CACHE_TTL,
+} from "@/lib/client";
 import type {
   AcctHead,
   AcctHeadCreateInput,
@@ -18,41 +23,6 @@ export type AcctHeadClientError = {
   code?: string;
   details?: unknown;
 };
-
-type Envelope<T> = {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  errors?: unknown;
-};
-
-async function parseEnvelope<T>(response: Response): Promise<T> {
-  let payload: Envelope<T> = {};
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: AcctHeadClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 422
-            ? "VALIDATION"
-            : response.status === 404
-              ? "NOT_FOUND"
-              : "UNEXPECTED",
-    };
-    throw error;
-  }
-
-  return payload.data as T;
-}
 
 export function isAcctHeadClientError(
   value: unknown,
@@ -79,56 +49,37 @@ function listQueryKey(query: AcctHeadListQuery): string {
 
 export async function fetchAcctHeadList(
   query: AcctHeadListQuery = {},
+  signal?: AbortSignal,
 ): Promise<AcctHeadListResult> {
   const qs = listQueryKey(query);
-  return dedupeRequest(
-    `master:acct-head:${qs}`,
-    async () => {
-      const response = await fetch(
-        `${endpoints.bff.acctHead}${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        },
-      );
-      return parseEnvelope<AcctHeadListResult>(response);
+  return bffGet<AcctHeadListResult>(
+    `${endpoints.bff.acctHead}${qs === "default" ? "" : `?${qs}`}`,
+    {
+      signal,
+      dedupeKey: `master:acct-head:${qs}`,
+      ttlMs: MASTER_CACHE_TTL.acctHead,
+      scope: "master",
+      clone: true,
     },
-    0,
   );
 }
 
 export async function createAcctHead(
   input: AcctHeadCreateInput,
 ): Promise<AcctHead> {
-  const response = await fetch(endpoints.bff.acctHead, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({ action: "create", ...input }),
-  });
-  const data = await parseEnvelope<AcctHead>(response);
-  clearDedupe();
-  return data;
+  return bffMutate<AcctHead>(
+    endpoints.bff.acctHead,
+    { action: "create", ...input },
+    { invalidateKeys: [MASTER_CACHE_PREFIX.acctHead] },
+  );
 }
 
 export async function updateAcctHead(
   input: AcctHeadUpdateInput,
 ): Promise<AcctHead> {
-  const response = await fetch(endpoints.bff.acctHead, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({ action: "update", ...input }),
-  });
-  const data = await parseEnvelope<AcctHead>(response);
-  clearDedupe();
-  return data;
+  return bffMutate<AcctHead>(
+    endpoints.bff.acctHead,
+    { action: "update", ...input },
+    { invalidateKeys: [MASTER_CACHE_PREFIX.acctHead] },
+  );
 }

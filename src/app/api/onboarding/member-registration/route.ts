@@ -13,6 +13,8 @@ import {
 } from "@/features/onboarding/member-registration/member.constants";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
+import { hasApiCapability } from "@/lib/api/server-capabilities";
+import { ApiError } from "@/lib/api/errors";
 import type {
   MemberListQuery,
   MemberNomineeInput,
@@ -64,11 +66,15 @@ export async function GET(request: Request) {
     const user = await requireSessionUser();
     const params = new URL(request.url).searchParams;
     const requestedBranch = optionalNumber(params.get("branch_id"));
+    const exactCode = params.get("exact_code")?.trim() || undefined;
+    if (exactCode && exactCode.length > 150) throw new ApiError({ message: "Exact code is too long", status: 422, code: "VALIDATION" });
+    const exactLookupSupported = Boolean(exactCode && hasApiCapability(user, "exact_member_lookup"));
     const query: MemberListQuery = {
       page: optionalNumber(params.get("page")),
       perPage: optionalNumber(params.get("per_page")),
       memberId: optionalNumber(params.get("member_id")),
-      keyword: params.get("keyword")?.trim() || undefined,
+      keyword: exactCode ? (exactLookupSupported ? undefined : exactCode) : params.get("keyword")?.trim() || undefined,
+      exactCode: exactLookupSupported ? exactCode : undefined,
       branchId: resolveBranchFilter(user, requestedBranch),
       centerId: optionalNumber(params.get("center_id")),
       groupId: optionalNumber(params.get("group_id")),
@@ -80,7 +86,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       message: "Members retrieved successfully",
-      data: result,
+      data: { ...result, ...(exactCode ? { exactLookupSupported } : {}) },
       meta: result.meta,
     });
   } catch (error) {

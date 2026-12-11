@@ -22,6 +22,7 @@ import {
 } from "@/features/master/global-settings/services/global-settings-client";
 import {
   validateGlobalSettingValue,
+  isEditableGlobalSetting,
   type GlobalSettingValidationReason,
 } from "@/features/master/global-settings/schemas/global-settings.schema";
 import {
@@ -185,6 +186,7 @@ export function GlobalSettingsView({
   const dirtyRows = useMemo(
     () =>
       items
+        .filter((setting) => isEditableGlobalSetting(setting.id))
         .map((setting) => {
           const rawDraft = drafts[setting.id] ?? String(setting.value);
           if (rawDraft.trim() === String(setting.value)) return null;
@@ -207,6 +209,7 @@ export function GlobalSettingsView({
   const hasInvalidDraft = useMemo(
     () =>
       items.some((setting) => {
+        if (!isEditableGlobalSetting(setting.id)) return false;
         const rawDraft = drafts[setting.id] ?? String(setting.value);
         const parsed = parseWholeNumber(rawDraft);
         if (parsed == null) return true;
@@ -230,6 +233,8 @@ export function GlobalSettingsView({
     reason: GlobalSettingValidationReason | null,
   ): string | undefined {
     if (!reason) return undefined;
+    if (reason === "settlementRate") return t("settlementRateError");
+    if (reason === "settlementMethod") return t("settlementMethodError");
     if (reason === "invalidLanguage") {
       return t.has("errors.invalidLanguage")
         ? t("errors.invalidLanguage")
@@ -256,6 +261,7 @@ export function GlobalSettingsView({
     if (id === 5) return t("hints.shareFaceValue");
     if (id === 6 || id === 7) return t("hints.shareHoldingLimit");
     if (id === 8 || id === 9) return t("hints.securityPolicyNote");
+    if (id === 15) return t("settlementPenaltyHint");
     return null;
   }
 
@@ -380,8 +386,8 @@ export function GlobalSettingsView({
                         );
                   const rowError = validationMessage(reason);
                   const hint = ruleHint(setting.id);
-                  const useLanguageDropdown =
-                    setting.id === 1 && languageOptions.length > 0;
+                  const useLanguageDropdown = setting.id === 1;
+                  const editable = canEdit && isEditableGlobalSetting(setting.id);
 
                   return (
                     <tr
@@ -405,16 +411,18 @@ export function GlobalSettingsView({
                       </td>
                       <td className="px-4 py-2 align-middle">
                         <div className="w-[240px] max-w-full sm:w-[260px]">
-                          {useLanguageDropdown ? (
+                          {setting.id === 14 ? (
+                            <Select aria-label={setting.purpose} size="sm" value={rawDraft} searchable={false} clearable={false} disabled={!editable || saving} aria-invalid={rowError ? true : undefined} options={[{ value: "1", label: t("settlementMethodSavings") }, { value: "2", label: t("settlementMethodMinimum") }, { value: "3", label: t("settlementMethodTenure") }]} onChange={(value) => setDrafts((prev) => ({ ...prev, [setting.id]: value }))} />
+                          ) : useLanguageDropdown ? (
                             <Select
                               aria-label={setting.purpose}
                               size="sm"
                               value={rawDraft}
                               searchable={false}
                               clearable={false}
-                              disabled={!canEdit || saving}
+                              disabled={!editable || saving || languageOptions.length === 0}
                               aria-invalid={rowError ? true : undefined}
-                              options={languageOptions}
+                              options={languageOptions.length > 0 ? languageOptions : [{ value: rawDraft, label: rawDraft, disabled: true }]}
                               onChange={(value) =>
                                 setDrafts((prev) => ({
                                   ...prev,
@@ -428,7 +436,7 @@ export function GlobalSettingsView({
                               value={rawDraft}
                               inputMode="numeric"
                               maxLength={10}
-                              disabled={!canEdit || saving}
+                              disabled={!editable || saving}
                               aria-invalid={rowError ? true : undefined}
                               className="h-9 py-1.5 text-sm tabular-nums"
                               onChange={(event) => {

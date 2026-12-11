@@ -6,7 +6,8 @@ export type KycState = "verified" | "due" | "restricted";
 
 export type HoldingMode = "single" | "joint" | "eitherOrSurvivor";
 
-export type SettlementType = "maturity" | "premature";
+export type SettlementType = "maturity" | "premature" | "renewal";
+export type SettlementSection = "settlement" | "renewal" | "closed";
 
 export type ReasonCode = "customer" | "financial" | "other";
 
@@ -24,6 +25,16 @@ export type RestrictionCode = "lien" | "settled" | "kyc";
 export type AccountStatusFilter = AccountStatus | "activeMatured" | "all";
 
 export type SettlementQuote = {
+  settlementDate: string;
+  settlementType: SettlementType | null;
+  appliedSlab?: Record<string, unknown> | null;
+  renewal: {
+    principal: number;
+    payout: number;
+    terms?: Record<string, unknown> | null;
+    slab?: Record<string, unknown> | null;
+  } | null;
+  warning?: string;
   quoteId: string;
   expiresOn: string;
   principal: number;
@@ -34,7 +45,7 @@ export type SettlementQuote = {
   tds: number;
   otherDeductions: number;
   netPayable: number;
-  chargeContext?: { slabId: number | null; bandId: number | null; revision: number | null; chargeId: number | null; penaltyRate: number | null } | null;
+  chargeContext?: { slabId: number | null; bandId: number | null; revision: number | null; chargeId: number | null; penaltyRate: number | null; overdueDays: number | null; overdueRate: number | null; overdueBaseAmount: number | null; interestMethod: number | null; interestMethodDesc: string | null; baseRate: number | null; rateSlabId: number | null; savingsRateAccountId: number | null; penaltyBaseAmount: number | null; penaltyBasis: string | null; defaultPenaltyRate: number | null; penaltyRateOverride: number | null; openingSlabId: number | null } | null;
 };
 
 export type MisDetails = {
@@ -53,6 +64,24 @@ export type LinkedSavingsAccount = {
 };
 
 export type SettlementAccount = {
+  isRenewable: boolean;
+  productName: string;
+  schemeCode: string;
+  maturityInstruction: number | null;
+  confirmedTerms: Record<string, unknown> | null;
+  openingSlab: Record<string, unknown> | null;
+  period: [number | null, number | null, number | null];
+  installmentCount: number | null;
+  payoutSavingsAccounts: LinkedSavingsAccount[];
+  currentBalance?: number | null;
+  maturityAmount?: number | null;
+  elapsedDays?: number | null;
+  elapsedMonths?: number | null;
+  lockEndDate?: string;
+  defaultSettlementDate?: string;
+  serverDatetime?: string;
+  canOverridePenaltyRate?: boolean;
+  canSettleDuringLock?: boolean;
   id: number;
   accountNumber: string;
   customerName: string;
@@ -79,6 +108,14 @@ export type SettlementAccount = {
 };
 
 export type SettlementRequest = {
+  savingsAccountId: number | null;
+  penaltyRateOverride: number | null;
+  payoutAmount: number | null;
+  renewalId: number | null;
+  renewalAmount: number | null;
+  renewalRate: number | null;
+  renewedMaturityDate: string;
+  renewedMaturityAmount: number | null;
   id: number;
   accountId: number;
   accountNumber: string;
@@ -87,7 +124,7 @@ export type SettlementRequest = {
   status: RequestStatus;
   settlementType: SettlementType;
   settlementDate: string;
-  reason: ReasonCode;
+  reason: ReasonCode | "";
   remarks: string;
   paymentMode: PaymentMode | "";
   beneficiaryAccount: string;
@@ -108,6 +145,8 @@ export type SettlementAccountDetail = {
 };
 
 export type SettlementDraft = {
+  savingsAccountId: string;
+  penaltyRateOverride: string;
   settlementType: SettlementType | "";
   settlementDate: string;
   reason: ReasonCode | "";
@@ -134,6 +173,10 @@ export type ListResult<T> = {
 };
 
 export type SettlementAccountQuery = {
+  section?: SettlementSection;
+  productTypeCd?: number;
+  schemeId?: number;
+  customerTypeCd?: number;
   page?: number;
   perPage?: number;
   scheme?: SchemeCode;
@@ -150,12 +193,14 @@ export type SettlementRequestQuery = {
 };
 
 export type SettlementCalculateInput = {
+  penaltyRateOverride?: number;
   accountId: number;
   settlementType: SettlementType;
-  settlementDate: string;
+  settlementDate?: string;
 };
 
 export type SettlementSaveInput = {
+  penaltyRateOverride?: number;
   settlementId?: number;
   accountId: number;
   submit: boolean;

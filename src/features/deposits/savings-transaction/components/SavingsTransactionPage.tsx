@@ -1,5 +1,6 @@
 import { resolveDepositAccountRef } from "@/features/deposits/savings/services/deposit-account.service";
 import { getSessionUser } from "@/lib/auth/session";
+import { hasApiCapability } from "@/lib/api/server-capabilities";
 import { resolveRecordPage } from "@/lib/navigation/record-page";
 import { SAVINGS_DEPOSITS_PATH } from "@/lib/navigation/savings-deposits-path";
 import type { GroupCollectionType } from "../types/savings-group-collection.types";
@@ -29,6 +30,7 @@ export async function SavingsTransactionPage({
     <SavingsTransactionView
       key={`${transactionType}:${id ?? "all"}`}
       transactionType={transactionType}
+      writesEnabled={Boolean(user && hasApiCapability(user, "savings_transaction_writes"))}
       initialAccountId={id}
       reportContext={{
         orgName: user?.legalName || user?.orgDisplayName || "",

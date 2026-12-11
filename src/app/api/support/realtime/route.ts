@@ -7,12 +7,8 @@ export async function GET(request: Request) {
   try {
     await requireSessionUser();
     const number = new URL(request.url).searchParams.get("number");
-    const config = await getSupportRealtime(number);
-    return NextResponse.json({
-      success: true,
-      message: config ? "Realtime ready" : "Realtime unavailable",
-      data: config,
-    });
+    const result = await getSupportRealtime(number, request.signal);
+    return NextResponse.json(result.body, { status: result.status, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return toBffErrorResponse(error);
   }

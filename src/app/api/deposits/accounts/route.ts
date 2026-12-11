@@ -13,6 +13,8 @@ import {
 } from "@/features/deposits/savings/services/deposit-account.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
+import { hasApiCapability } from "@/lib/api/server-capabilities";
+import { ApiError } from "@/lib/api/errors";
 
 function readOptionalNumber(raw: string | null): number | undefined {
   if (raw == null || raw === "") return undefined;
@@ -44,6 +46,9 @@ export async function GET(request: Request) {
 
     const requestedType = readOptionalNumber(searchParams.get("deposit_type_cd"));
     const allTypes = searchParams.get("all_types") === "1";
+    const exactAccountNo = readOptionalText(searchParams.get("exact_account_no"));
+    if (exactAccountNo && exactAccountNo.length > 150) throw new ApiError({ message: "Exact account number is too long", status: 422, code: "VALIDATION" });
+    const exactLookupSupported = Boolean(exactAccountNo && hasApiCapability(user, "exact_account_lookup"));
     const result = await listDepositAccounts({
       page: readOptionalNumber(searchParams.get("page")),
       perPage: readOptionalNumber(searchParams.get("per_page")),
@@ -67,13 +72,14 @@ export async function GET(request: Request) {
       isClosed: readClosed(searchParams.get("is_closed")),
       fromDate: readOptionalText(searchParams.get("from_date")),
       toDate: readOptionalText(searchParams.get("to_date")),
-      search,
-    });
+      search: exactAccountNo ? (exactLookupSupported ? undefined : exactAccountNo) : search,
+      exactAccountNo: exactLookupSupported ? exactAccountNo : undefined,
+    }, request.signal);
 
     return NextResponse.json({
       success: true,
       message: "Deposit accounts retrieved successfully",
-      data: result,
+      data: { ...result, ...(exactAccountNo ? { exactLookupSupported } : {}) },
       meta: result.meta,
     });
   } catch (error) {

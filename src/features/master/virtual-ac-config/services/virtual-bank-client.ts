@@ -1,4 +1,5 @@
 import { endpoints } from "@/lib/api/endpoints";
+import { clearDedupe, dedupeRequest } from "@/lib/client";
 
 export type Row = Record<string, unknown>;
 
@@ -9,17 +10,35 @@ async function request(url: string, init?: RequestInit) {
   return json.data;
 }
 
-export async function listVirtualBank(kind: "banks" | "configs" | "mappings"): Promise<Row[]> {
-  const rows: Row[] = [];
-  let page = 1;
-  while (true) {
-    const result = await request(`${endpoints.bff.virtualBank}?kind=${kind}&page=${page}`) as { items: Row[]; hasMore: boolean };
-    rows.push(...result.items);
-    if (!result.hasMore) break;
-    if (result.items.length === 0) throw new Error("Incomplete list");
-    page++;
-  }
-  return rows;
+export async function listVirtualBank(
+  kind: "banks" | "configs" | "mappings",
+  signal?: AbortSignal,
+): Promise<Row[]> {
+  return dedupeRequest(
+    `master:virtual-bank:${kind}`,
+    async (upstreamSignal) => {
+      const rows: Row[] = [];
+      let page = 1;
+      while (true) {
+        if (upstreamSignal.aborted) break;
+        const result = (await request(
+          `${endpoints.bff.virtualBank}?kind=${kind}&page=${page}`,
+          { signal: upstreamSignal },
+        )) as { items: Row[]; hasMore: boolean };
+        rows.push(...result.items);
+        if (!result.hasMore) break;
+        if (result.items.length === 0) throw new Error("Incomplete list");
+        page++;
+      }
+      return rows;
+    },
+    {
+      signal,
+      ttlMs: kind === "banks" ? 300_000 : 0,
+      scope: "master",
+      clone: true,
+    },
+  );
 }
 
 export async function fetchConfigEditDetails(id: number): Promise<Row> {
@@ -47,12 +66,16 @@ export async function revealConfiguration(id: number, password: string, signal: 
 }
 
 export async function saveMapping(data: { id?: number; virtual_id: number; org_branch_id: number; is_active: boolean }) {
-  return request(endpoints.bff.virtualBank, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  const result = await request(endpoints.bff.virtualBank, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  clearDedupe("master:virtual-bank:mappings*");
+  return result;
 }
 
 export async function saveConfiguration(data: Record<string, unknown>, image: File | null) {
   const form = new FormData();
   form.set("payload", JSON.stringify(data));
   if (image) form.set("qr_image", image);
-  return request(`${endpoints.bff.virtualBank}?kind=config`, { method: "POST", body: form });
+  const result = await request(`${endpoints.bff.virtualBank}?kind=config`, { method: "POST", body: form });
+  clearDedupe("master:virtual-bank:configs*");
+  return result;
 }

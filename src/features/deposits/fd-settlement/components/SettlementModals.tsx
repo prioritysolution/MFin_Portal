@@ -90,7 +90,7 @@ function SettlementReceiptDialog({ request, onClose }: { request: SettlementRequ
     { label: t("receipt.reference"), value: request.receiptRef || t("dash") },
     { label: t("review.account"), value: request.accountNumber || t("dash") },
     { label: t("review.customer"), value: request.customerName || t("dash") },
-    { label: t("review.type"), value: t(`workspace.types.${request.settlementType}`) },
+    { label: t("review.type"), value: request.settlementType === "renewal" ? t("renewalTab") : t(`workspace.types.${request.settlementType}`) },
     { label: t("review.date"), value: dateLabel(request.settlementDate) },
     {
       label: t("review.mode"),
@@ -110,6 +110,14 @@ function SettlementReceiptDialog({ request, onClose }: { request: SettlementRequ
   ];
 
   const quote = request.quote;
+  if (request.settlementType === "renewal") {
+    details.push(
+      { label: t("renewalPrincipal"), value: money(request.renewalAmount ?? quote?.renewal?.principal ?? null) },
+      { label: t("renewalPayout"), value: money(request.payoutAmount ?? quote?.renewal?.payout ?? null) },
+      { label: t("workspace.maturity"), value: dateLabel(request.renewedMaturityDate) },
+      { label: t("maturityAmount"), value: money(request.renewedMaturityAmount) },
+    );
+  }
   const lines = quote
     ? [
         { key: "principal", amount: quote.principal, signed: false },

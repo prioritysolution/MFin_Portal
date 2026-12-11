@@ -47,6 +47,8 @@ type Props = {
   isHead: boolean;
   branchId: number | null;
   branchName: string;
+  savingsWritesEnabled: boolean;
+  settlementWritesEnabled: boolean;
 };
 
 type Decision = {
@@ -74,9 +76,11 @@ function moneyValue(value: number | null): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName }: Props) {
+export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName, savingsWritesEnabled, settlementWritesEnabled }: Props) {
   const format = useFormatter();
   const t = useTranslations("financeApproval");
+  const tTd = useTranslations("deposits.fdSettlement");
+  const tSavings = useTranslations("deposits.savingsTransaction");
   const tb = useTranslations("financeApproval.depositBatches");
   const tBorrowing = useTranslations("financeApproval.borrowingReceipt");
   const isDepositPage = approvalPage === "deposit";
@@ -95,7 +99,9 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
-  const [itemType, setItemType] = useState<FinanceApprovalItemType | "">("");
+  const [itemType, setItemType] = useState<FinanceApprovalItemType | "">(
+    () => isDepositPage && searchParams.get("item_type") === "td_settlement" ? "td_settlement" : "",
+  );
   const [branchFilter, setBranchFilter] = useState("");
   const [branchOptions, setBranchOptions] = useState<
     Array<{ value: string; label: string }>
@@ -306,7 +312,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
                 </p>
               ) : null}
               {row.transfer ? (
-                <p className="mt-1 text-xs font-medium text-slate-700">
+                <p className="mt-1 rounded-md border border-brand/20 bg-brand-soft px-2 py-1 text-xs font-medium text-foreground">
                   {t("transferRoute", {
                     sourceAccount: row.transfer.source.accountNo || `#${row.transfer.source.accountId}`,
                     sourceTxn: row.transfer.source.transactionNo || `#${row.transfer.source.transactionId}`,
@@ -335,7 +341,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
               <Badge tone={presentation.tone} caps={false}>
                 <span className="inline-flex items-center gap-1.5">
                   <Icon className="h-3.5 w-3.5" />
-                  {typeLabel(row.itemType)}
+                  {row.itemType === "td_settlement" && row.settlementTypeCode === 3 ? tTd("renewalTab") : typeLabel(row.itemType)}
                 </span>
               </Badge>
             );
@@ -383,7 +389,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
       ];
       return isVoucher ? queueColumns.filter((column) => column.id !== "type") : queueColumns;
     },
-    [isVoucher, money, paymentModeLabel, t, typeLabel],
+    [isVoucher, money, paymentModeLabel, t, tTd, typeLabel],
   );
 
   const visibleAmount = rows.reduce((sum, row) => sum + moneyValue(row.amount), 0);
@@ -425,6 +431,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
       />
       <PageToast message={toastMessage} />
       <PageToast message={errorMessage} tone="error" />
+      {isDepositPage && (!savingsWritesEnabled || !settlementWritesEnabled) && <Alert tone="warning">{tSavings("writesUnavailable")}</Alert>}
 
       {isDepositPage ? (
         <SectionTabs<"individual" | "group">
@@ -444,6 +451,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
 
       {showGroupBatches ? (
         <DepositBatchApprovalPanel
+          writesEnabled={savingsWritesEnabled}
           isHead={isHead}
           branchId={branchId}
           branchName={branchName}
@@ -584,7 +592,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
                 size="sm"
                 variant="success"
                 icon={CheckCircle2}
-                disabled={loading || !row.canApprove}
+                disabled={loading || !row.canApprove || (row.itemType === "td_settlement" && !settlementWritesEnabled) || (row.itemType === "savings_transaction" && !savingsWritesEnabled)}
                 tooltip={row.canApprove ? undefined : t("cannotApprove")}
                 onClick={() => openDecision(row, true)}
               >
@@ -596,8 +604,8 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
                   size="sm"
                   variant="danger"
                   icon={XCircle}
-                  disabled={loading || !row.canApprove}
-                  tooltip={row.canApprove ? undefined : t("cannotReject")}
+                  disabled={loading || !row.canApprove || row.canReject === false || (row.itemType === "td_settlement" && !settlementWritesEnabled) || (row.itemType === "savings_transaction" && !savingsWritesEnabled)}
+                  tooltip={row.canApprove && row.canReject !== false ? undefined : t("cannotReject")}
                   onClick={() => openDecision(row, false)}
                 >
                   {t("reject")}

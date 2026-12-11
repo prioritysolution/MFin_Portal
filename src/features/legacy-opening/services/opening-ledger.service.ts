@@ -34,7 +34,7 @@ const listEnvelopeSchema = z.object({
   meta: openingLedgerMetaSchema,
 });
 
-export async function listOpeningLedgerBalances(raw: unknown) {
+export async function listOpeningLedgerBalances(raw: unknown, signal?: AbortSignal) {
   const parsed = openingLedgerListQuerySchema.safeParse(raw);
   if (!parsed.success) {
     throw new ApiError({
@@ -49,6 +49,7 @@ export async function listOpeningLedgerBalances(raw: unknown) {
     const payload = await api.get<unknown>(endpoints.openingLedgerBalance.list, {
       accessToken: token,
       expectEnvelope: false,
+      signal,
       searchParams: {
         ...parsed.data,
         branch_id: scopedBranchId,

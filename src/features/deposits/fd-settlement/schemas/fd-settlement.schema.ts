@@ -54,10 +54,35 @@ export const settlementAccountDtoSchema = z
     branch_name: optionalText,
     scheme_type: optionalText,
     scheme_name: optionalText,
+    scheme_code: optionalText,
+    prod_type_desc: optionalText,
+    maturity_instruction_cd: optionalInt,
+    is_renewable: optionalBoolean,
+    confirmed_terms: z.record(z.string(), z.unknown()).nullish(),
+    opening_slab: z.record(z.string(), z.unknown()).nullish(),
+    period_yy: optionalInt,
+    period_mm: optionalInt,
+    period_dd: optionalInt,
+    inst_no: optionalInt,
+    payout_savings_accounts: z.array(z.object({
+      account_id: requiredInt,
+      account_no: z.union([z.string(), z.number()]).nullish(),
+      full_account_no: z.union([z.string(), z.number()]).nullish(),
+      holder_name: optionalText,
+      name: optionalText,
+    })).nullish(),
     account_status: optionalText,
     principal_amount: optionalNumber,
     roi: optionalNumber,
     start_date: optionalText,
+    opening_date: optionalText,
+    current_balance: optionalNumber,
+    maturity_amount: optionalNumber,
+    elapsed_days: optionalInt,
+    elapsed_months: optionalInt,
+    lock_end_date: optionalText,
+    default_settlement_date: optionalText,
+    server_datetime: optionalText,
     maturity_date: optionalText,
     period_months: optionalInt,
     payout_type: optionalText,
@@ -75,6 +100,9 @@ export const settlementAccountDtoSchema = z
 export const settlementQuoteDtoSchema = z
   .object({
     quote_id: optionalText,
+    warning: optionalText,
+    settlement_date: optionalText,
+    settlement_type_cd: optionalInt,
     valid_till: optionalText,
     principal_amount: optionalNumber,
     interest_amount: optionalNumber,
@@ -84,12 +112,29 @@ export const settlementQuoteDtoSchema = z
     tds_amount: optionalNumber,
     other_deductions: optionalNumber,
     net_payable: optionalNumber,
+    applied_slab: z.record(z.string(), z.unknown()).nullish(),
     charge_context: z.object({
       slab_id: optionalInt,
       band_id: optionalInt,
       revision: optionalInt,
       charge_id: optionalInt,
       penalty_rate: optionalNumber,
+      interest_method: optionalInt,
+      interest_method_desc: optionalText,
+      base_rate: optionalNumber,
+      rate_slab_id: optionalInt,
+      savings_rate_account_id: optionalInt,
+      penalty_base_amount: optionalNumber,
+      penalty_basis: optionalText,
+      default_penalty_rate: optionalNumber,
+      penalty_rate_override: optionalNumber,
+      opening_slab_id: optionalInt,
+      overdue_days: optionalInt,
+      overdue_rate: optionalNumber,
+      overdue_base_amount: optionalNumber,
+      renewal_amount: optionalNumber,
+      payout_amount: optionalNumber,
+      renewal_terms: z.record(z.string(), z.unknown()).nullish(),
     }).nullish(),
   })
   .passthrough();
@@ -114,6 +159,14 @@ export const settlementRequestDtoSchema = settlementQuoteDtoSchema
     document_name: optionalText,
     rejection_reason: optionalText,
     receipt_no: optionalText,
+    sb_account_id: optionalInt,
+    penalty_rate_override: optionalNumber,
+    renewal_id: optionalInt,
+    renewal_amount: optionalNumber,
+    renewal_roi: optionalNumber,
+    renewed_maturity_date: optionalText,
+    renewed_maturity_amount: optionalNumber,
+    payout_amount: optionalNumber,
   })
   .passthrough();
 
@@ -122,6 +175,10 @@ export const settlementAccountDetailDtoSchema = z
     account: settlementAccountDtoSchema,
     open_request: settlementRequestDtoSchema.nullish(),
     settled_request: settlementRequestDtoSchema.nullish(),
+    default_settlement_date: optionalText,
+    server_datetime: optionalText,
+    can_override_penalty_rate: optionalBoolean,
+    can_settle_during_lock: optionalBoolean,
   })
   .passthrough();
 
@@ -132,18 +189,21 @@ export const paginationMetaDtoSchema = z.object({
   last_page: z.preprocess(asNumber, z.number()).optional(),
 });
 
-const settlementType = z.enum(["maturity", "premature"]);
+const settlementType = z.enum(["maturity", "premature", "renewal"]);
+const penaltyOverride = z.number().min(0).max(100).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8).optional();
 
 export const settlementCalculateSchema = z.object({
+  penaltyRateOverride: penaltyOverride,
   accountId: z.number().int().positive(),
   settlementType,
-  settlementDate: ymd,
+  settlementDate: ymd.optional(),
 });
 
 const optionalField = (max: number) => z.string().trim().max(max).optional();
 
 export const settlementSaveSchema = z
   .object({
+    penaltyRateOverride: penaltyOverride,
     settlementId: z.number().int().positive().optional(),
     accountId: z.number().int().positive(),
     submit: z.boolean(),
@@ -174,9 +234,13 @@ export const settlementSaveSchema = z
     const need = (path: keyof typeof value, ok: boolean) => {
       if (!ok) context.addIssue({ code: "custom", path: [path], message: "Required" });
     };
-    need("paymentMode", value.paymentMode != null);
+    if (value.settlementType === "renewal") {
+      need("paymentMode", value.paymentMode == null || value.paymentMode === "cash" || value.paymentMode === "savings");
+    } else {
+      need("paymentMode", value.paymentMode != null);
+    }
     need("netPayable", value.netPayable != null);
-    if (value.settlementType === "premature") need("quoteId", Boolean(value.quoteId));
+    need("quoteId", Boolean(value.quoteId));
     if (value.paymentMode === "savings") need("sbAccountId", value.sbAccountId != null);
     if (value.paymentMode === "neft") {
       need("beneficiaryAccount", Boolean(value.beneficiaryAccount));

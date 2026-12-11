@@ -14,22 +14,22 @@ async function auth<T>(run: (token: string) => Promise<T>): Promise<T> {
 function invalid(message: string): never { throw new ApiError({ message, status: 422, code: "VALIDATION" }); }
 const querySchema = z.object({ page: z.coerce.number().int().positive().default(1), per_page: z.coerce.number().int().min(1).max(200).default(20), deposit_type_cd: z.coerce.number().int().refine((value) => [1, 2, 3, 4, 5].includes(value)).optional(), branch_id: z.coerce.number().int().positive().max(32767).optional() });
 const draftQuerySchema = querySchema.extend({ "opening_ids[]": z.array(z.coerce.number().int().positive()).min(1).max(200).refine((items) => new Set(items).size === items.length).optional() });
-const customerQuerySchema = querySchema.omit({ deposit_type_cd: true }).extend({ cust_type_cd: z.coerce.number().int().min(1).max(2), keyword: z.string().trim().max(150).optional() });
+const customerQuerySchema = querySchema.omit({ deposit_type_cd: true }).extend({ cust_type_cd: z.coerce.number().int().min(1).max(2), keyword: z.string().trim().max(150).optional(), exact_code: z.string().trim().min(1).max(150).optional(), match_mode: z.literal("exact").optional() });
 const envelope = <T extends z.ZodType>(schema: T) => z.object({ success: z.literal(true), data: z.array(schema), meta: metaSchema });
 
-export async function listOpeningDrafts(raw: unknown) {
+export async function listOpeningDrafts(raw: unknown, signal?: AbortSignal) {
   const query = draftQuerySchema.safeParse(raw); if (!query.success) return invalid("Invalid draft filters");
   return auth(async (token) => {
-    const payload = await api.get<unknown>(endpoints.openingDeposit.list, { accessToken: token, expectEnvelope: false, searchParams: query.data });
+    const payload = await api.get<unknown>(endpoints.openingDeposit.list, { accessToken: token, expectEnvelope: false, searchParams: query.data, signal });
     const parsed = envelope(draftRowSchema).safeParse(payload);
     if (!parsed.success) throw new ApiError({ message: "Unexpected opening draft response", status: 500, code: "UNEXPECTED" });
     return parsed.data;
   });
 }
-export async function listOpeningCustomers(raw: unknown) {
+export async function listOpeningCustomers(raw: unknown, signal?: AbortSignal) {
   const query = customerQuerySchema.safeParse(raw); if (!query.success) return invalid("Invalid customer filters");
   return auth(async (token) => {
-    const payload = await api.get<unknown>(endpoints.openingDeposit.customers, { accessToken: token, expectEnvelope: false, searchParams: query.data });
+    const payload = await api.get<unknown>(endpoints.openingDeposit.customers, { accessToken: token, expectEnvelope: false, searchParams: query.data, signal });
     const parsed = envelope(customerSchema).safeParse(payload);
     if (!parsed.success) throw new ApiError({ message: "Unexpected opening customer response", status: 500, code: "UNEXPECTED" });
     return parsed.data;

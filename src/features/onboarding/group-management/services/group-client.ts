@@ -29,13 +29,17 @@ export function isGroupClientError(value: unknown): value is GroupClientError {
   return typeof value === "object" && value !== null && "status" in value && "message" in value;
 }
 
-export async function fetchGroups(query: GroupListQuery): Promise<GroupListResult> {
+export async function fetchGroups(
+  query: GroupListQuery,
+  signal?: AbortSignal,
+): Promise<GroupListResult> {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries({
     page: query.page,
     per_page: query.perPage,
     group_id: query.groupId,
     keyword: query.keyword,
+    exact_code: query.exactCode,
     branch_id: query.branchId,
     center_id: query.centerId,
     fo_id: query.foId,
@@ -44,19 +48,21 @@ export async function fetchGroups(query: GroupListQuery): Promise<GroupListResul
   })) {
     if (value != null && value !== "") params.set(key, String(value));
   }
+  const load = async (requestSignal?: AbortSignal) => {
+    const result = await parse<GroupListResult>(
+      await fetch(`${endpoints.bff.groupManagement}?${params}`, {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        signal: requestSignal,
+      }),
+    );
+    return result.data;
+  };
   return dedupeRequest(
     `group-list:${params}`,
-    async () => {
-      const result = await parse<GroupListResult>(
-        await fetch(`${endpoints.bff.groupManagement}?${params}`, {
-          credentials: "same-origin",
-          headers: { Accept: "application/json" },
-          cache: "no-store",
-        }),
-      );
-      return result.data;
-    },
-    0,
+    (upstreamSignal) => load(upstreamSignal),
+    { signal, ttlMs: 0, scope: "auth" },
   );
 }
 

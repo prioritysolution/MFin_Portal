@@ -4,9 +4,13 @@ import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { FilterPanel } from "@/components/shared/FilterPanel";
 import { DateRangeField, SelectField, TextField } from "@/components/ui/Form";
+import {
+  BranchSelector,
+  LoanSchemeSelector,
+  useBranchOptions,
+  useLoanSchemeOptions,
+} from "@/features/lookups";
 import { fetchApplOptions } from "@/features/master/appl-options";
-import { fetchBranchList } from "@/features/master/branch/services/branch-client";
-import { fetchLoanSchemeSetups } from "@/features/master/loan-schemes/services/loan-schemes-client";
 
 const OPT_CUST_TYPE = 34;
 
@@ -46,56 +50,29 @@ export function LosApplicationsFilters({
   onReset,
 }: LosApplicationsFiltersProps) {
   const t = useTranslations("los.applications");
-  const [schemes, setSchemes] = useState<{ value: string; label: string }[]>([]);
-  const [branches, setBranches] = useState<{ value: string; label: string }[]>([]);
+  const { schemes } = useLoanSchemeOptions();
+  const { branches } = useBranchOptions(isHead);
   const [customers, setCustomers] = useState<{ value: string; label: string }[]>(
     [],
   );
 
   useEffect(() => {
     let cancelled = false;
-    async function loadOptions() {
-      const [schemeResult, branchResult, customerOptions] = await Promise.all([
-        fetchLoanSchemeSetups({ page: 1, perPage: 200, isActive: 1 }).catch(
-          () => null,
-        ),
-        isHead
-          ? fetchBranchList({ page: 1, perPage: 200, isActive: 1 }).catch(
-              () => null,
-            )
-          : Promise.resolve(null),
-        fetchApplOptions(OPT_CUST_TYPE).catch(() => []),
-      ]);
-      if (cancelled) return;
-
-      setSchemes(
-        (schemeResult?.items ?? []).map((scheme) => ({
-          value: String(scheme.id),
-          label: scheme.schemeCode
-            ? `${scheme.schemeCode} · ${scheme.schemeName}`
-            : scheme.schemeName,
-        })),
-      );
-      setBranches(
-        (branchResult?.items ?? []).map((branch) => ({
-          value: String(branch.branchId),
-          label: branch.branchCode
-            ? `${branch.branchCode} · ${branch.branchName}`
-            : branch.branchName,
-        })),
-      );
-      setCustomers(
-        customerOptions.map((option) => ({
-          value: String(option.optCode),
-          label: option.optDescription,
-        })),
-      );
-    }
-    void loadOptions();
+    fetchApplOptions(OPT_CUST_TYPE)
+      .then((customerOptions) => {
+        if (cancelled) return;
+        setCustomers(
+          customerOptions.map((option) => ({
+            value: String(option.optCode),
+            label: option.optDescription,
+          })),
+        );
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [isHead]);
+  }, []);
 
   const stageOptions = [
     { value: "", label: t("filters.stageAll") },
@@ -137,25 +114,21 @@ export function LosApplicationsFilters({
         />
       </div>
       <div className="min-w-[10rem] sm:max-w-[16rem]">
-        <SelectField
+        <LoanSchemeSelector
           label={t("filters.scheme")}
           value={values.schemeId}
-          options={[
-            { value: "", label: t("filters.schemeAll") },
-            ...schemes,
-          ]}
+          schemes={schemes}
+          allLabel={t("filters.schemeAll")}
           onChange={(schemeId) => onChange({ ...values, schemeId })}
         />
       </div>
       {isHead ? (
         <div className="min-w-[10rem] sm:max-w-[16rem]">
-          <SelectField
+          <BranchSelector
             label={t("filters.branch")}
             value={values.branchId}
-            options={[
-              { value: "", label: t("filters.branchAll") },
-              ...branches,
-            ]}
+            branches={branches}
+            allLabel={t("filters.branchAll")}
             onChange={(branchId) => onChange({ ...values, branchId })}
           />
         </div>

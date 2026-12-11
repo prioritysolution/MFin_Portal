@@ -1,37 +1,38 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
-  ArrowLeftRight,
+  CalendarCheck,
+  Clock,
   Calculator,
-  CircleCheck,
   CircleX,
   ClipboardCheck,
-  FileText,
-  FileX,
-  Info,
   LogOut,
   ReceiptText,
   RefreshCw,
   Save,
   Send,
   ShieldCheck,
-  Trash2,
-  Upload,
   X,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
 import { Badge } from "@/components/ui/Badge";
+import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { CheckboxField, DateField, SelectField, TextAreaField, TextField } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { showToast } from "@/components/ui/toast";
 import { calculateSettlement, isFdSettlementClientError } from "../services/fd-settlement-client";
+import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
+import { fetchApplOptions } from "@/features/master/appl-options/services/appl-options-client";
+import { PAY_MODE_CD } from "../mappers/fd-settlement.mapper";
 import {
   CustomerPanel,
   DepositPanel,
+  FinancialSummary,
   Fact,
   MisPanel,
   Panel,
@@ -45,12 +46,7 @@ import type {
   SettlementDraft,
   SettlementQuote,
   SettlementRequest,
-  SettlementType,
 } from "../types/fd-settlement.types";
-
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const ALLOWED_FILE_TYPES = ["application/pdf", "image/jpeg", "image/png"];
-const FILE_ACCEPT = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png";
 
 export type SettlementSaveRequest = {
   draft: SettlementDraft;
@@ -61,23 +57,26 @@ export type SettlementSaveRequest = {
 
 type SettlementWorkspaceProps = {
   account: SettlementAccount;
+  renewal: boolean;
   request: SettlementRequest | null;
   busy: boolean;
+  writesEnabled: boolean;
   onBack: () => void;
   onSave: (request: SettlementSaveRequest) => Promise<void>;
-  onApprove: () => void;
   onReject: () => void;
   onPost: () => void;
   onReceipt: () => void;
 };
 
-function blankDraft(account: SettlementAccount, request: SettlementRequest | null): SettlementDraft {
+function blankDraft(account: SettlementAccount, request: SettlementRequest | null, renewal: boolean): SettlementDraft {
   return {
-    settlementType: request?.settlementType ?? "",
-    settlementDate: request?.settlementDate ?? "",
+    savingsAccountId: String(request?.savingsAccountId ?? account.linkedAccount?.accountId ?? ""),
+    penaltyRateOverride: request?.penaltyRateOverride == null ? "" : String(request.penaltyRateOverride),
+    settlementType: request?.settlementType ?? (renewal && account.isRenewable ? "renewal" : account.defaultSettlementDate && account.maturityDate ? (account.defaultSettlementDate < account.maturityDate ? "premature" : "maturity") : ""),
+    settlementDate: request?.settlementDate || account.defaultSettlementDate || "",
     reason: request?.reason ?? "",
     remarks: request?.remarks ?? "",
-    paymentMode: request?.paymentMode ?? "",
+    paymentMode: request && ((request.status !== "draft" && request.status !== "rejected") || request.paymentMode === "cash" || request.paymentMode === "savings") ? request.paymentMode : "",
     beneficiaryAccount: request?.beneficiaryAccount || account.linkedAccount?.accountNo || "",
     beneficiaryName: request?.beneficiaryName || account.linkedAccount?.name || account.customerName,
     ifsc: request?.ifsc ?? "",
@@ -89,38 +88,114 @@ function blankDraft(account: SettlementAccount, request: SettlementRequest | nul
 
 export function SettlementWorkspace({
   account,
+  renewal,
   request,
   busy,
+  writesEnabled,
   onBack,
   onSave,
-  onApprove,
   onReject,
   onPost,
   onReceipt,
 }: SettlementWorkspaceProps) {
   const t = useTranslations("deposits.fdSettlement");
+  const { businessDay } = useBusinessDay();
   const { money, dateLabel } = useSettlementFormat();
   const locked = request != null && request.status !== "draft" && request.status !== "rejected";
-  const [draft, setDraft] = useState<SettlementDraft>(() => blankDraft(account, request));
+  const [draft, setDraft] = useState<SettlementDraft>(() => blankDraft(account, request, renewal));
   const [quote, setQuote] = useState<SettlementQuote | null>(request?.quote ?? null);
   const [quoteReady, setQuoteReady] = useState(locked && request?.quote != null);
   const [quotedOnce, setQuotedOnce] = useState(request?.quote != null);
   const [calculating, setCalculating] = useState(false);
   const [saving, setSaving] = useState<"draft" | "submit" | null>(null);
-  const [attachment, setAttachment] = useState<File | null>(null);
   const [apiError, setApiError] = useToastText();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
-  const [fileError, setFileError] = useState<string | null>(null);
-  const [fileSize, setFileSize] = useState<number | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const fileInputId = useId();
+  const [paymentLabels, setPaymentLabels] = useState<Record<number, string>>({});
+  const quoteGeneration = useRef(0);
+  const calculationController = useRef<AbortController | null>(null);
+  useEffect(() => () => calculationController.current?.abort(), []);
+  const savingRef = useRef(false);
+  const dateEdited = useRef(false);
+  const initialPreview = useRef({ accountId: account.id, draft: blankDraft(account, request, renewal), maturityDate: account.maturityDate, skip: Boolean(request) || !account.eligible || !writesEnabled || renewal });
+  const previewStarted = useRef(false);
+  const isRenewal = draft.settlementType === "renewal";
+  const savingsAccounts = account.payoutSavingsAccounts;
+  const branchBusinessDate = businessDay && businessDay.branchId != null && businessDay.branchId === account.branchId
+    ? businessDay.businessDate
+    : null;
+
+  const maxDate = branchBusinessDate || account.defaultSettlementDate || undefined;
+  const usableQuote = quoteReady && quote != null && (!quote.expiresOn || !maxDate || quote.expiresOn >= maxDate);
+  const payoutRequired = !isRenewal || (usableQuote && quote.renewal != null && quote.renewal.payout > 0);
+  const noPayout = isRenewal && usableQuote && quote.renewal?.payout === 0;
+  const adminPostingRequired = request?.status === "approved" && (
+    (request.penaltyRateOverride != null && !account.canOverridePenaltyRate) ||
+    (request.settlementType === "premature" && Boolean(account.lockEndDate) && request.settlementDate < (account.lockEndDate ?? "") && !account.canSettleDuringLock)
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchApplOptions(41, false, controller.signal).then((options) => {
+      if (!controller.signal.aborted) setPaymentLabels(Object.fromEntries(options.filter((option) => option.isActive).map((option) => [option.optCode, option.optDescription])));
+    }).catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!branchBusinessDate || request || locked || dateEdited.current) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || dateEdited.current || initialPreview.current.draft.settlementDate === branchBusinessDate) return;
+      quoteGeneration.current += 1;
+      calculationController.current?.abort();
+      setCalculating(false);
+      setQuoteReady(false);
+      setDraft((current) => ({
+        ...current,
+        settlementDate: branchBusinessDate,
+        settlementType: current.settlementType === "renewal" ? "renewal" : account.maturityDate ? (branchBusinessDate < account.maturityDate ? "premature" : "maturity") : "",
+      }));
+    });
+    return () => { cancelled = true; };
+  }, [branchBusinessDate, account.maturityDate, locked, request]);
+
+  useEffect(() => {
+    const invalidate = () => { quoteGeneration.current += 1; calculationController.current?.abort(); setCalculating(false); setQuoteReady(false); };
+    window.addEventListener("mfin:settlement-policy-changed", invalidate);
+    return () => window.removeEventListener("mfin:settlement-policy-changed", invalidate);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    let controller: AbortController | null = null;
+    queueMicrotask(() => {
+      const initial = initialPreview.current;
+      const { settlementType, settlementDate } = initial.draft;
+      if (cancelled || previewStarted.current || initial.skip || quoteGeneration.current !== 0 || !settlementType || !settlementDate || (settlementType === "renewal" && initial.maturityDate && settlementDate < initial.maturityDate)) return;
+      previewStarted.current = true;
+      controller = new AbortController();
+      calculationController.current = controller;
+      const generation = ++quoteGeneration.current;
+      setCalculating(true);
+      void calculateSettlement({ accountId: initial.accountId, settlementType, settlementDate }, controller.signal).then((result) => {
+        if (controller?.signal.aborted || generation !== quoteGeneration.current) return;
+        setQuote(result);
+        setQuoteReady(true);
+        setQuotedOnce(true);
+      }).catch((error: unknown) => {
+        if (!controller?.signal.aborted && generation === quoteGeneration.current) setApiError(isFdSettlementClientError(error) ? error.message : t("notices.calculateFailed"));
+      }).finally(() => {
+        if (!controller?.signal.aborted && generation === quoteGeneration.current) setCalculating(false);
+      });
+    });
+    return () => { cancelled = true; controller?.abort(); };
+  }, [setApiError, t]);
 
   function patch(partial: Partial<SettlementDraft>, affectsQuote = false) {
     setDraft((current) => ({ ...current, ...partial }));
-    if (affectsQuote && !locked) setQuoteReady(false);
+    if (affectsQuote && !locked) { quoteGeneration.current += 1; calculationController.current?.abort(); setCalculating(false); setQuoteReady(false); }
   }
 
   function showErrors(messages: string[]) {
@@ -144,55 +219,67 @@ export function SettlementWorkspace({
   }
 
   async function calculate() {
+    if (!writesEnabled || isRenewal) return;
     const next: string[] = [];
     if (!draft.settlementType) next.push(t("validation.type"));
-    if (!draft.settlementDate) next.push(t("validation.date"));
-    if (!draft.reason) next.push(t("validation.reason"));
+    if ((!draft.settlementDate && !isRenewal) || (draft.settlementDate && maxDate && draft.settlementDate > maxDate)) next.push(t("validation.date"));
+    if (isRenewal && draft.settlementDate && account.maturityDate && draft.settlementDate < account.maturityDate) next.push(t("renewalDateError"));
     showErrors(next);
     if (next.length > 0 || !draft.settlementType) return;
     setQuoteReady(false);
+    const generation = ++quoteGeneration.current;
+    calculationController.current?.abort();
+    const controller = new AbortController();
+    calculationController.current = controller;
     setCalculating(true);
     try {
       const result = await calculateSettlement({
         accountId: account.id,
         settlementType: draft.settlementType,
-        settlementDate: draft.settlementDate,
-      });
+        settlementDate: draft.settlementDate || undefined,
+        penaltyRateOverride: draft.settlementType === "premature" && draft.penaltyRateOverride !== "" ? Number(draft.penaltyRateOverride) : undefined,
+      }, controller.signal);
+      if (generation !== quoteGeneration.current) return;
+      if (result.settlementDate) setDraft((current) => ({ ...current, settlementDate: result.settlementDate }));
       setQuote(result);
       setQuoteReady(true);
       setQuotedOnce(true);
     } catch (error) {
-      setApiError(isFdSettlementClientError(error) ? error.message : t("notices.calculateFailed"));
+      if (!controller.signal.aborted && generation === quoteGeneration.current) setApiError(isFdSettlementClientError(error) ? error.message : t("notices.calculateFailed"));
     } finally {
-      setCalculating(false);
+      if (generation === quoteGeneration.current) setCalculating(false);
     }
   }
 
   async function save(submit: boolean) {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(submit ? "submit" : "draft");
     try {
-      await onSave({ draft, quote: quoteReady ? quote : null, document: attachment, submit });
-      setAttachment(null);
+      await onSave({ draft, quote: usableQuote ? quote : null, document: null, submit });
     } catch (error) {
       if (isFdSettlementClientError(error)) {
-        const fields = (error.errors as { fieldErrors?: Record<string, string[]> } | null)?.fieldErrors ?? {};
+        const fields = (error.details as { fieldErrors?: Record<string, string[]> } | null)?.fieldErrors ?? {};
         if (fields.net_payable || fields.account_id || fields.quote_id) setQuoteReady(false);
       }
       setApiError(isFdSettlementClientError(error) ? error.message : t("notices.saveFailed"));
     } finally {
+      savingRef.current = false;
       setSaving(null);
     }
   }
 
   function validatePayout(): string[] {
     const next: string[] = [];
-    if (!quoteReady) next.push(t("validation.quote"));
-    if (!draft.paymentMode) next.push(t("validation.payment"));
-    if (draft.paymentMode === "savings" || draft.paymentMode === "neft") {
-      if (!draft.beneficiaryAccount.trim()) next.push(t("validation.beneficiary"));
+    if (!usableQuote) next.push(t("validation.quote"));
+    if (!draft.reason) next.push(t("validation.reason"));
+    if (payoutRequired) {
+      if (!modeOptions.some((option) => option.value === draft.paymentMode)) next.push(t("validation.payment"));
+      if (draft.paymentMode === "savings" && !savingsAccounts.some((entry) => String(entry.accountId) === draft.savingsAccountId)) next.push(t("validation.beneficiary"));
+      if (draft.paymentMode === "neft" && !draft.beneficiaryAccount.trim()) next.push(t("validation.beneficiary"));
+      if (draft.paymentMode === "neft" && !draft.ifsc.trim()) next.push(t("validation.ifsc"));
+      if (draft.paymentMode === "cheque" && !draft.chequeRef.trim()) next.push(t("validation.cheque"));
     }
-    if (draft.paymentMode === "neft" && !draft.ifsc.trim()) next.push(t("validation.ifsc"));
-    if (draft.paymentMode === "cheque" && !draft.chequeRef.trim()) next.push(t("validation.cheque"));
     if (!draft.verified) next.push(t("validation.declaration"));
     return next;
   }
@@ -210,122 +297,117 @@ export function SettlementWorkspace({
       showErrors([t("validation.confirm")]);
       return;
     }
+    const errors = validatePayout();
+    if (errors.length) { showErrors(errors); return; }
     setReviewOpen(false);
     void save(true);
   }
 
-  function onFile(file: File | undefined) {
-    if (!file || locked) return;
-    if (!ALLOWED_FILE_TYPES.includes(file.type)) {
-      setFileError(t("validation.fileType"));
-      return;
-    }
-    if (file.size > MAX_FILE_BYTES) {
-      setFileError(t("validation.fileSize"));
-      return;
-    }
-    setFileError(null);
-    setFileSize(file.size);
-    setAttachment(file);
-    patch({ documentName: file.name });
-  }
-
-  function removeFile() {
-    setFileError(null);
-    setFileSize(null);
-    setAttachment(null);
-    patch({ documentName: "" });
-    if (fileRef.current) fileRef.current.value = "";
-  }
-
-  const typeOptions = account.permittedTypes.map((value) => ({
+  const allowedTypes = new Set(account.permittedTypes);
+  if (account.isRenewable && (renewal || isRenewal)) allowedTypes.add("renewal");
+  if (account.isRenewable && (renewal || isRenewal)) allowedTypes.add("maturity");
+  const typeOptions = [...allowedTypes].map((value) => ({
     value,
-    label: t(`workspace.types.${value}`),
+    label: value === "renewal" ? t("renewalTab") : t(`workspace.types.${value}`),
   }));
   const reasonOptions = (["customer", "financial", "other"] as const).map((value) => ({
     value,
     label: t(`workspace.reasons.${value}`),
   }));
-  const modeOptions = account.paymentMethods.map((value) => ({
-    value,
-    label: t(`workspace.modes.${value}`),
-  }));
+  const availableModes = account.paymentMethods.length
+    ? account.paymentMethods
+    : (Object.keys(PAY_MODE_CD) as PaymentMode[]).filter((mode) => paymentLabels[PAY_MODE_CD[mode]]);
+  const modeOptions = availableModes
+    .filter((mode) => mode === "cash" || mode === "savings" || (locked && mode === draft.paymentMode))
+    .filter((mode) => mode !== "savings" || locked || savingsAccounts.length > 0)
+    .map((value) => ({
+      value,
+      label: paymentLabels[PAY_MODE_CD[value]] ?? t(`workspace.modes.${value}`),
+    }));
+  if (locked && draft.paymentMode && !modeOptions.some((option) => option.value === draft.paymentMode)) {
+    modeOptions.push({ value: draft.paymentMode, label: paymentLabels[PAY_MODE_CD[draft.paymentMode]] ?? t(`workspace.modes.${draft.paymentMode}`) });
+  }
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <div className="flex items-center gap-2">
-          {request ? (
-            <Badge tone={request.status === "rejected" ? "danger" : request.status === "settled" ? "success" : "warning"} caps={false}>
-              {t(`requestStatuses.${request.status}`)}
-            </Badge>
-          ) : null}
-          <Button type="button" variant="secondary" size="sm" icon={ArrowLeftRight} onClick={requestLeave}>
-            {t("actions.change")}
-          </Button>
-        </div>
-      </div>
+      {(isRenewal || request) && <div className="flex flex-wrap items-center gap-2">
+        {isRenewal && <Badge tone="violet" caps={false}>{t("renewalTab")}</Badge>}
+        {request && <Badge tone={request.status === "rejected" ? "danger" : request.status === "settled" ? "success" : "warning"} caps={false}>
+          {t(`requestStatuses.${request.status}`)}
+        </Badge>}
+      </div>}
 
       <PageToast message={apiError} tone="error" />
+      {(!writesEnabled || isRenewal) && <Alert tone="warning">{t("writesUnavailable")}</Alert>}
       <PageToast message={request?.rejectionReason || null} tone="error" />
+      {adminPostingRequired && <Alert tone="warning">{t("adminPostingRequired")}</Alert>}
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <CustomerPanel account={account} />
-          <DepositPanel account={account} />
-          <MisPanel account={account} />
+      <CustomerPanel account={account} />
+      <FinancialSummary account={account} />
+      <DepositPanel account={account} businessDate={branchBusinessDate} quote={usableQuote ? quote : null} />
+      <MisPanel account={account} />
 
           <Panel title={t("workspace.request")}>
-            <SelectField
-              label={t("workspace.type")}
-              value={draft.settlementType}
-              required
-              disabled={locked}
-              options={typeOptions}
-              placeholder={t("workspace.choose")}
-              onChange={(value) => patch({ settlementType: value as SettlementType }, true)}
-            />
-            <DateField
-              label={t("workspace.date")}
-              value={draft.settlementDate}
-              required
-              disabled={locked}
-              onChange={(value) => patch({ settlementDate: value }, true)}
-            />
-            <SelectField
-              label={t("workspace.reason")}
-              value={draft.reason}
-              required
-              disabled={locked}
-              options={reasonOptions}
-              placeholder={t("workspace.choose")}
-              onChange={(value) => patch({ reason: value as ReasonCode }, true)}
-            />
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              <fieldset className="min-w-0 sm:col-span-2" disabled={locked}>
+                <legend className="mb-2 text-xs font-semibold text-foreground">{t("workspace.type")} <span className="text-danger">*</span></legend>
+                <div className={`grid gap-2 ${typeOptions.length > 1 ? "sm:grid-cols-3" : "sm:max-w-xs"}`}>
+                  {typeOptions.map((option) => {
+                    const Icon = option.value === "renewal" ? RefreshCw : option.value === "premature" ? Clock : CalendarCheck;
+                    const selected = draft.settlementType === option.value;
+                    const tone = option.value === "renewal" ? "border-violet-400 bg-violet-50 text-violet-800 dark:bg-violet-950/40 dark:text-violet-200" : option.value === "premature" ? "border-orange-400 bg-orange-50 text-orange-800 dark:bg-orange-950/40 dark:text-orange-200" : "border-emerald-400 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200";
+                    return <label key={option.value} className={`flex cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm font-medium focus-within:ring-2 focus-within:ring-brand/50 ${selected ? tone : "border-border bg-surface text-foreground"} ${locked ? "cursor-not-allowed opacity-70" : ""}`}>
+                      <input type="radio" name="settlement-type" value={option.value} checked={selected} onChange={() => patch({ settlementType: option.value }, true)} className="accent-current" />
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden /> <span className="break-words">{option.label}</span>
+                    </label>;
+                  })}
+                </div>
+              </fieldset>
+              <DateField
+                label={t("workspace.date")}
+                value={draft.settlementDate}
+                min={isRenewal ? account.maturityDate || undefined : undefined}
+                max={maxDate}
+                required
+                disabled={locked}
+                onChange={(value) => {
+                  dateEdited.current = true;
+                  patch({
+                    settlementDate: value,
+                    settlementType: isRenewal ? "renewal" : value && account.maturityDate ? (value < account.maturityDate ? "premature" : "maturity") : "",
+                  }, true);
+                }}
+              />
+              <SelectField
+                label={t("workspace.reason")}
+                value={draft.reason}
+                required
+                disabled={locked}
+                options={reasonOptions}
+                placeholder={t("workspace.choose")}
+                onChange={(value) => patch({ reason: value as ReasonCode }, true)}
+              />
+            </div>
             <TextAreaField
               label={t("workspace.remarks")}
               value={draft.remarks}
               disabled={locked}
               onChange={(value) => patch({ remarks: value })}
             />
-            {locked ? null : (
-              <Button type="button" icon={Calculator} onClick={calculate} loading={calculating}>
+            {locked || !writesEnabled || isRenewal ? null : (
+              <Button type="button" size="sm" className="w-full sm:w-auto sm:self-end" icon={Calculator} onClick={calculate} loading={calculating}>
                 {calculating ? t("actions.calculating") : t("actions.calculate")}
               </Button>
             )}
           </Panel>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <Panel title={t("workspace.calculation")}>
-            {quoteReady && quote ? (
-              <QuoteBreakdown quote={quote} />
-            ) : (
-              <p className="text-sm text-muted">{quotedOnce ? t("workspace.quoteStale") : t("workspace.quoteEmpty")}</p>
-            )}
-          </Panel>
-
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-12">
+        <div className="min-w-0 xl:col-span-7">
           <Panel title={t("workspace.payout")}>
-            {modeOptions.length === 0 ? (
+            {noPayout ? (
+              <Alert tone="success">{t("renewalNoPayout")}</Alert>
+            ) : !usableQuote && !locked ? (
+              <p className="text-sm text-muted">{t(isRenewal ? "renewalQuoteFirst" : "workspace.quoteEmpty")}</p>
+            ) : modeOptions.length === 0 ? (
               <p className="text-sm text-muted">{t("workspace.noPaymentMethods")}</p>
             ) : (
               <>
@@ -338,20 +420,25 @@ export function SettlementWorkspace({
                   placeholder={t("workspace.choose")}
                   onChange={(value) => {
                     const mode = value as PaymentMode;
+                    const linked = savingsAccounts.find((entry) => String(entry.accountId) === draft.savingsAccountId);
                     patch({
                       paymentMode: mode,
-                      beneficiaryAccount: mode === "savings" ? account.linkedAccount?.accountNo ?? "" : draft.beneficiaryAccount,
-                      beneficiaryName: mode === "savings" ? account.linkedAccount?.name ?? account.customerName : draft.beneficiaryName,
+                      beneficiaryAccount: mode === "savings" ? linked?.accountNo ?? "" : draft.paymentMode === "savings" ? "" : draft.beneficiaryAccount,
+                      beneficiaryName: mode === "savings" ? linked?.name || account.customerName : account.customerName,
                     });
                   }}
                 />
-                {draft.paymentMode === "savings" && account.linkedAccount ? (
+                {draft.paymentMode === "savings" ? (
                   <SelectField
                     label={t("workspace.beneficiaryAccount")}
-                    value={draft.beneficiaryAccount}
+                    value={draft.savingsAccountId}
+                    required
                     disabled={locked}
-                    options={[{ value: account.linkedAccount.accountNo, label: account.linkedAccount.accountNo }]}
-                    onChange={(value) => patch({ beneficiaryAccount: value, beneficiaryName: account.linkedAccount?.name ?? "" })}
+                    options={savingsAccounts.map((entry) => ({ value: String(entry.accountId), label: entry.accountNo || `#${entry.accountId}` }))}
+                    onChange={(value) => {
+                      const entry = savingsAccounts.find((item) => String(item.accountId) === value);
+                      patch({ savingsAccountId: value, beneficiaryAccount: entry?.accountNo ?? "", beneficiaryName: entry?.name || account.customerName });
+                    }}
                   />
                 ) : null}
                 {draft.paymentMode === "neft" ? (
@@ -364,166 +451,60 @@ export function SettlementWorkspace({
                   <TextField label={t("workspace.chequeRef")} value={draft.chequeRef} disabled={locked} onChange={(value) => patch({ chequeRef: value })} />
                 ) : null}
                 {draft.paymentMode ? (
-                  <>
+                  <div className="space-y-2 rounded-lg bg-surface-muted p-3">
                     <Fact label={t("workspace.beneficiaryName")} value={draft.beneficiaryName || t("dash")} />
-                    <Fact label={t("workspace.amount")} value={quoteReady && quote ? money(quote.netPayable) : t("dash")} />
-                  </>
+                    <div className="flex justify-between gap-3 text-sm"><span className="text-muted">{t("workspace.amount")}</span><span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{usableQuote ? money(quote.renewal?.payout ?? quote.netPayable) : t("dash")}</span></div>
+                  </div>
                 ) : null}
               </>
             )}
           </Panel>
 
-          <Panel title={t("workspace.documents")} icon={FileText}>
-            {draft.settlementType ? (
-              <p className="flex items-start gap-2 rounded-xl bg-surface-muted px-3 py-2.5 text-xs text-muted">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden />
-                <span>{t(`workspace.checklist.${draft.settlementType}`)}</span>
-              </p>
-            ) : null}
-            {locked ? (
-              draft.documentName ? (
-                <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border p-3">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
-                    <FileText className="h-4 w-4" aria-hidden />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-xs text-muted">{t("workspace.attachedDocument")}</span>
-                    <span className="block truncate text-sm font-medium text-foreground">{draft.documentName}</span>
-                  </span>
-                </div>
-              ) : (
-                <div className="flex min-w-0 items-center gap-3 rounded-xl border border-dashed border-border-strong p-3">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-muted">
-                    <FileX className="h-4 w-4" aria-hidden />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-foreground">{t("workspace.noDocument")}</span>
-                    <span className="block text-xs text-muted">{t("workspace.noDocumentHint")}</span>
-                  </span>
-                </div>
-              )
+        </div>
+        <div className="min-w-0 xl:sticky xl:top-4 xl:col-span-5">
+          <Panel title={t("workspace.calculation")} icon={Calculator}>
+            {calculating ? <div className="space-y-3" role="status" aria-label={t("actions.calculating")}><div className="h-4 w-2/3 rounded bg-surface-muted" /><div className="h-4 w-full rounded bg-surface-muted" /><div className="h-12 rounded bg-surface-muted" /></div> : usableQuote ? (
+              <QuoteBreakdown quote={quote} />
             ) : (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={fileInputId} className="text-xs font-semibold text-foreground">
-                  {t("workspace.upload")}
-                </label>
-                <input autoComplete="off"
-                  ref={fileRef}
-                  id={fileInputId}
-                  type="file"
-                  accept={FILE_ACCEPT}
-                  className="sr-only"
-                  aria-describedby={`${fileInputId}-hint`}
-                  onChange={(event) => onFile(event.target.files?.[0])}
-                />
-                {draft.documentName ? (
-                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-surface-muted p-3">
-                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
-                      <FileText className="h-4 w-4" aria-hidden />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-foreground">
-                        {draft.documentName}
-                      </span>
-                      {fileSize != null ? (
-                        <span className="block text-xs text-muted">
-                          {t("workspace.fileSize", { size: Math.max(1, Math.round(fileSize / 1024)) })}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        icon={RefreshCw}
-                        onClick={() => fileRef.current?.click()}
-                      >
-                        {t("workspace.replaceFile")}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        icon={Trash2}
-                        tooltip={t("workspace.removeFile")}
-                        aria-label={t("workspace.removeFileNamed", { name: draft.documentName })}
-                        onClick={removeFile}
-                      />
-                    </span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    onDragOver={(event) => {
-                      event.preventDefault();
-                      setDragging(true);
-                    }}
-                    onDragLeave={() => setDragging(false)}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      setDragging(false);
-                      onFile(event.dataTransfer.files?.[0]);
-                    }}
-                    className={`flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
-                      dragging
-                        ? "border-brand bg-brand-soft"
-                        : fileError
-                          ? "border-danger bg-surface"
-                          : "border-border-strong bg-surface hover:border-brand hover:bg-surface-muted"
-                    }`}
-                  >
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-brand-soft text-brand">
-                      <Upload className="h-5 w-5" aria-hidden />
-                    </span>
-                    <span className="text-sm font-medium text-foreground">
-                      {t.rich("workspace.uploadPrompt", {
-                        browse: (chunks) => <span className="text-brand underline">{chunks}</span>,
-                      })}
-                    </span>
-                  </button>
-                )}
-                <p id={`${fileInputId}-hint`} className="text-xs text-muted">
-                  {t("workspace.uploadHint")}
-                </p>
-                {fileError ? (
-                  <p className="text-xs text-danger" role="alert">
-                    {fileError}
-                  </p>
-                ) : null}
-              </div>
-            )}
-            {locked ? (
-              <p className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                <span>{t("workspace.declarationConfirmed")}</span>
-              </p>
-            ) : (
-              <div className="border-t border-border pt-3">
-                <CheckboxField
-                  label={t("workspace.declaration")}
-                  checked={draft.verified}
-                  onChange={(checked) => patch({ verified: checked })}
-                />
-              </div>
+              <p className="text-sm text-muted">{quotedOnce ? t("workspace.quoteStale") : t("workspace.quoteEmpty")}</p>
             )}
           </Panel>
+
         </div>
       </div>
 
-      <div className="flex flex-wrap justify-end gap-2">
-        {locked && request?.status === "pending" ? (
+      <div className="rounded-xl border border-border bg-surface p-3 shadow-[var(--shadow-card)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-2.5">
+          <div className="flex min-w-0 items-start gap-2">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden />
+            <div><p className="text-sm font-semibold text-foreground">{t("workspace.verificationTitle")}</p><p className="text-xs text-muted">{t("workspace.verificationHint")}</p></div>
+          </div>
+          {locked ? <span className="text-sm text-muted">{t("workspace.declarationConfirmed")}</span> : <CheckboxField label={t("workspace.declaration")} checked={draft.verified} onChange={(checked) => patch({ verified: checked })} />}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5">
+          <div><p className="text-xs text-muted">{t("workspace.lines.net")}</p><p className={`text-lg font-semibold tabular-nums ${usableQuote && quote.netPayable > 0 ? "text-emerald-700 dark:text-emerald-300" : "text-foreground"}`}>{usableQuote ? money(quote.netPayable) : t("dash")}</p></div>
+          <div className="flex flex-wrap gap-2">
+        {writesEnabled && locked && request?.status === "pending" ? (
+          <>
+            <Button type="button" variant="secondary" icon={ArrowLeft} onClick={onBack} disabled={busy}>{t("actions.back")}</Button>
+            <Link href="/approval/deposit?item_type=td_settlement" className="inline-flex min-h-10 items-center rounded-lg border border-brand/25 bg-brand-soft px-3 text-sm font-semibold text-brand-ink hover:border-brand focus-visible:outline-2 focus-visible:outline-brand">
+              {t("depositApprovalLink")}
+            </Link>
+          </>
+        ) : null}
+        {writesEnabled && locked && request?.status === "approved" ? (
           <>
             <Button type="button" variant="secondary" icon={ArrowLeft} onClick={onBack} disabled={busy}>{t("actions.back")}</Button>
             <Button type="button" variant="danger" icon={CircleX} onClick={onReject} disabled={busy}>{t("actions.reject")}</Button>
-            <Button type="button" icon={CircleCheck} onClick={onApprove} loading={busy}>{t("actions.approve")}</Button>
-          </>
-        ) : null}
-        {locked && request?.status === "approved" ? (
-          <>
-            <Button type="button" variant="secondary" icon={ArrowLeft} onClick={onBack} disabled={busy}>{t("actions.back")}</Button>
-            <Button type="button" icon={Send} onClick={onPost} loading={busy}>{t("actions.post")}</Button>
+            <Button
+              type="button"
+              icon={Send}
+              onClick={onPost}
+              loading={busy}
+              disabled={adminPostingRequired}
+            >
+              {t("actions.post")}
+            </Button>
           </>
         ) : null}
         {locked && request?.status === "settled" ? (
@@ -532,7 +513,7 @@ export function SettlementWorkspace({
             <Button type="button" icon={ReceiptText} onClick={onReceipt}>{t("actions.receipt")}</Button>
           </>
         ) : null}
-        {!locked ? (
+        {!locked && writesEnabled && !isRenewal ? (
           <>
             <Button type="button" variant="secondary" icon={X} onClick={requestLeave} disabled={saving != null}>{t("actions.cancel")}</Button>
             <Button
@@ -557,12 +538,15 @@ export function SettlementWorkspace({
               icon={ClipboardCheck}
               onClick={openReview}
               loading={saving === "submit"}
-              disabled={modeOptions.length === 0 || saving != null}
+              disabled={(payoutRequired && modeOptions.length === 0) || saving != null}
             >
               {t("actions.review")}
             </Button>
           </>
         ) : null}
+        {((!writesEnabled && request?.status !== "settled") || (isRenewal && !locked && writesEnabled)) && <Button type="button" variant="secondary" icon={ArrowLeft} onClick={onBack}>{t("actions.back")}</Button>}
+          </div>
+        </div>
       </div>
 
       <Modal
@@ -583,13 +567,16 @@ export function SettlementWorkspace({
         <div className="flex flex-col gap-2">
           <Fact label={t("review.account")} value={account.accountNumber} />
           <Fact label={t("review.customer")} value={account.customerName} />
-          <Fact label={t("review.type")} value={draft.settlementType ? t(`workspace.types.${draft.settlementType}`) : t("dash")} />
+          <Fact label={t("review.type")} value={draft.settlementType === "renewal" ? t("renewalTab") : draft.settlementType ? t(`workspace.types.${draft.settlementType}`) : t("dash")} />
           <Fact label={t("review.date")} value={dateLabel(draft.settlementDate)} />
-          <Fact label={t("review.mode")} value={draft.paymentMode ? t(`workspace.modes.${draft.paymentMode}`) : t("dash")} />
-          <Fact label={t("review.beneficiary")} value={draft.beneficiaryAccount || t("dash")} />
-          <div className="mt-2 border-t border-border pt-3">
-            <Fact label={t("workspace.lines.net")} value={quote ? money(quote.netPayable) : t("dash")} />
-          </div>
+          {!noPayout && <Fact label={t("review.mode")} value={draft.paymentMode ? paymentLabels[PAY_MODE_CD[draft.paymentMode]] ?? t(`workspace.modes.${draft.paymentMode}`) : t("dash")} />}
+          {!noPayout && draft.paymentMode !== "cash" && <Fact label={t("review.beneficiary")} value={draft.beneficiaryAccount || t("dash")} />}
+          {quote?.renewal && <>
+            <Fact label={t("renewalPrincipal")} value={money(quote.renewal.principal)} />
+            <Fact label={t("renewalPayout")} value={money(quote.renewal.payout)} />
+          </>}
+          {usableQuote && <div className="mt-2 border-t border-border pt-3"><QuoteBreakdown quote={quote} /></div>}
+          <Fact label={t("workspace.attachedDocument")} value={draft.documentName || t("workspace.noDocument")} />
           <CheckboxField label={t("workspace.confirm")} checked={confirmed} onChange={setConfirmed} />
         </div>
       </Modal>

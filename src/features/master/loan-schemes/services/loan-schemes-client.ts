@@ -3,7 +3,12 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
-import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import {
+  bffGet,
+  bffMutate,
+  MASTER_CACHE_PREFIX,
+  MASTER_CACHE_TTL,
+} from "@/lib/client";
 import type {
   LoanSchemeCharge,
   LoanSchemeChargeAssignResult,
@@ -14,7 +19,6 @@ import type {
   LoanSchemeListResult,
   LoanSchemeSetup,
   LoanSchemeSetupSaveInput,
-  PaginationMeta,
 } from "../types/loan-schemes.types";
 
 export type LoanSchemesClientError = {
@@ -23,42 +27,6 @@ export type LoanSchemesClientError = {
   code?: string;
   details?: unknown;
 };
-
-type Envelope<T> = {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  meta?: PaginationMeta | null;
-  errors?: unknown;
-};
-
-async function parseEnvelope<T>(response: Response): Promise<T> {
-  let payload: Envelope<T> = {};
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: LoanSchemesClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 422
-            ? "VALIDATION"
-            : response.status === 404
-              ? "NOT_FOUND"
-              : "UNEXPECTED",
-    };
-    throw error;
-  }
-
-  return payload.data as T;
-}
 
 export function isLoanSchemesClientError(
   value: unknown,
@@ -90,24 +58,19 @@ function listQueryKey(query: LoanSchemeListQuery): string {
 
 export async function fetchLoanSchemeSetups(
   query: LoanSchemeListQuery = {},
+  signal?: AbortSignal,
 ): Promise<LoanSchemeListResult> {
   const qs = listQueryKey(query);
-  return structuredClone(await dedupeRequest(
-    `master:loan-schemes:${qs}`,
-    async () => {
-      const response = await fetch(
-        `${endpoints.bff.loanSchemes}${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        },
-      );
-      return parseEnvelope<LoanSchemeListResult>(response);
+  return bffGet<LoanSchemeListResult>(
+    `${endpoints.bff.loanSchemes}${qs === "default" ? "" : `?${qs}`}`,
+    {
+      signal,
+      dedupeKey: `master:loan-schemes:${qs}`,
+      ttlMs: MASTER_CACHE_TTL.loanSchemes,
+      scope: "master",
+      clone: true,
     },
-    5_000,
-  ));
+  );
 }
 
 export async function getAllLoanSchemeSetups(): Promise<
@@ -136,43 +99,39 @@ export async function saveLoanSchemeSetup(
   input: LoanSchemeSetupSaveInput,
 ): Promise<LoanSchemeSetup> {
   const isUpdate = Boolean(input.schemeId);
-  const response = await fetch(endpoints.bff.loanSchemes, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({
+  return bffMutate<LoanSchemeSetup>(
+    endpoints.bff.loanSchemes,
+    {
       action: isUpdate ? "update" : "create",
       ...input,
-    }),
-  });
-  const result = await parseEnvelope<LoanSchemeSetup>(response);
-  clearDedupe();
-  return result;
+    },
+    {
+      invalidateKeys: [
+        MASTER_CACHE_PREFIX.loanSchemes,
+        MASTER_CACHE_PREFIX.loanSchemeCharges,
+      ],
+    },
+  );
 }
 
 export async function toggleLoanSchemeStatus(
   schemeId: number,
   isActive: boolean,
 ): Promise<LoanSchemeSetup> {
-  const response = await fetch(endpoints.bff.loanSchemes, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({
+  return bffMutate<LoanSchemeSetup>(
+    endpoints.bff.loanSchemes,
+    {
       action: "status",
       schemeId,
       isActive,
-    }),
-  });
-  const result = await parseEnvelope<LoanSchemeSetup>(response);
-  clearDedupe();
-  return result;
+    },
+    {
+      invalidateKeys: [
+        MASTER_CACHE_PREFIX.loanSchemes,
+        MASTER_CACHE_PREFIX.loanSchemeCharges,
+      ],
+    },
+  );
 }
 
 function chargesQueryKey(query: LoanSchemeChargeListQuery): string {
@@ -188,65 +147,45 @@ function chargesQueryKey(query: LoanSchemeChargeListQuery): string {
 
 export async function fetchLoanSchemeCharges(
   query: LoanSchemeChargeListQuery = {},
+  signal?: AbortSignal,
 ): Promise<LoanSchemeChargeListResult> {
   const qs = chargesQueryKey(query);
-  return dedupeRequest(
-    `master:loan-scheme-charges:${qs}`,
-    async () => {
-      const response = await fetch(
-        `${endpoints.bff.loanSchemeCharges}${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        },
-      );
-      return parseEnvelope<LoanSchemeChargeListResult>(response);
+  return bffGet<LoanSchemeChargeListResult>(
+    `${endpoints.bff.loanSchemeCharges}${qs === "default" ? "" : `?${qs}`}`,
+    {
+      signal,
+      dedupeKey: `master:loan-scheme-charges:${qs}`,
+      ttlMs: 0,
+      scope: "master",
     },
-    0,
   );
 }
 
 export async function saveLoanSchemeCharge(
   input: LoanSchemeChargeSaveInput,
 ): Promise<LoanSchemeChargeAssignResult> {
-  const response = await fetch(endpoints.bff.loanSchemeCharges, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({
+  return bffMutate<LoanSchemeChargeAssignResult>(
+    endpoints.bff.loanSchemeCharges,
+    {
       action: input.mode === "edit" ? "update" : "create",
       schemeId: input.schemeId,
       chargeIds: input.chargeIds,
-    }),
-  });
-  const data = await parseEnvelope<LoanSchemeChargeAssignResult>(response);
-  clearDedupe();
-  return data;
+    },
+    { invalidateKeys: [MASTER_CACHE_PREFIX.loanSchemeCharges] },
+  );
 }
 
 export async function toggleLoanSchemeChargeStatus(
   id: number,
   isActive: boolean,
 ): Promise<LoanSchemeCharge> {
-  const response = await fetch(endpoints.bff.loanSchemeCharges, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({
+  return bffMutate<LoanSchemeCharge>(
+    endpoints.bff.loanSchemeCharges,
+    {
       action: "status",
       id,
       isActive,
-    }),
-  });
-  const data = await parseEnvelope<LoanSchemeCharge>(response);
-  clearDedupe();
-  return data;
+    },
+    { invalidateKeys: [MASTER_CACHE_PREFIX.loanSchemeCharges] },
+  );
 }

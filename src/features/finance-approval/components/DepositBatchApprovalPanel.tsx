@@ -36,6 +36,7 @@ import { DepositBatchApprovalModal } from "./DepositBatchApprovalModal";
 type BranchOption = { value: string; label: string };
 
 type Props = {
+  writesEnabled: boolean;
   isHead: boolean;
   branchId: number | null;
   branchName: string;
@@ -54,6 +55,7 @@ type BatchDecision = {
 const FETCH_PAGE_SIZE = 200;
 
 export function DepositBatchApprovalPanel({
+  writesEnabled,
   isHead,
   branchId,
   branchName,
@@ -442,7 +444,7 @@ export function DepositBatchApprovalPanel({
                 size="sm"
                 variant="success"
                 icon={CheckCircle2}
-                disabled={loading}
+                disabled={loading || !writesEnabled}
                 onClick={() => openBatchDecision(row, true)}
               >
                 {t("approve")}
@@ -452,7 +454,7 @@ export function DepositBatchApprovalPanel({
                 size="sm"
                 variant="danger"
                 icon={XCircle}
-                disabled={loading}
+                disabled={loading || !writesEnabled}
                 onClick={() => openBatchDecision(row, false)}
               >
                 {t("reject")}
@@ -464,6 +466,7 @@ export function DepositBatchApprovalPanel({
 
       {reviewingBatch ? (
         <DepositBatchApprovalModal
+          writesEnabled={writesEnabled}
           batchSummary={reviewingBatch}
           branchName={resolveBranchLabel(reviewingBatch.branchId)}
           onClose={() => setReviewingBatch(null)}

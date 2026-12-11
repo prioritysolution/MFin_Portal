@@ -9,8 +9,6 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { KycImageField } from "@/features/onboarding/member-kyc/components/KycImageField";
-import { Skeleton } from "@/components/ui/Skeleton";
-import { fetchMembers } from "@/features/onboarding/member-registration/services/member-client";
 import type { Member } from "@/features/onboarding/member-registration/types/member.types";
 import {
   addMemberKyc,
@@ -102,72 +100,6 @@ function validateDraftRow(
     return t("expiryAfterIssue");
   }
   return "";
-}
-
-export function MemberPickerModal({
-  open,
-  onClose,
-  onPick,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onPick: (member: Member) => void;
-}) {
-  const t = useTranslations("onboarding.customerKyc");
-  const [keyword, setKeyword] = useState("");
-  const [items, setItems] = useState<Member[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    const controller = new AbortController();
-    const handle = window.setTimeout(() => {
-      setLoading(true);
-      fetchMembers({ keyword: keyword.trim() || undefined, statusCd: 1, page: 1, perPage: 10 }, { signal: controller.signal })
-        .then((result) => setItems(result.items))
-        .catch(() => {
-          if (!controller.signal.aborted) setItems([]);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoading(false);
-        });
-    }, 400);
-    return () => {
-      controller.abort();
-      window.clearTimeout(handle);
-    };
-  }, [open, keyword]);
-
-  return (
-    <Modal open={open} onClose={onClose} title={t("pickMember")} subtitle={t("pickMemberHint")}>
-      <label className="block text-sm">
-        <span className="mb-1.5 block text-xs font-semibold text-slate-600">{t("search")}</span>
-        <Input
-          value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-          placeholder={t("searchPlaceholder")}
-        />
-      </label>
-      <ul className="mt-3 space-y-2">
-        {loading
-          ? Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-14 w-full" />)
-          : null}
-        {!loading && items.length === 0 ? <li className="text-sm text-muted">{t("noMembers")}</li> : null}
-        {items.map((member) => (
-          <li key={member.memberId}>
-            <button
-              type="button"
-              className="flex w-full flex-col rounded-lg border border-border px-3 py-2 text-start text-sm hover:bg-slate-50"
-              onClick={() => onPick(member)}
-            >
-              <span className="font-medium text-slate-900">{member.memberName}</span>
-              <span className="text-muted">{member.refCode} · {member.branchName}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </Modal>
-  );
 }
 
 export function CaptureDocumentsModal({

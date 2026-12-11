@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/Form";
 import { Textarea } from "@/components/ui/Textarea";
 import type { ApplOption } from "@/features/master/appl-options";
-import { DepositAccountCustomerPicker } from "./DepositAccountCustomerPicker";
+import { DepositCustomerField } from "@/features/lookups";
 import type { DepositNominee } from "../types/deposit-account.types";
 import {
   MAX_ACTIVE_NOMINEES,
@@ -394,7 +394,7 @@ function NomineeBlock({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {draft.linkMember ? (
           <div className="sm:col-span-2 lg:col-span-3">
-            <DepositAccountCustomerPicker
+            <DepositCustomerField
               kind="member"
               label={t("form.nominees.member")}
               required

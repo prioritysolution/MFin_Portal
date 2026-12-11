@@ -7,6 +7,7 @@ import {
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { ApiError } from "@/lib/api/errors";
 import { assertHeadOffice, requireSessionUser } from "@/lib/auth/bff-scope";
+import { hasApiCapability } from "@/lib/api/server-capabilities";
 
 function readOptionalNumber(raw: string | null): number | undefined {
   if (raw == null || raw === "") return undefined;
@@ -22,7 +23,7 @@ function readOptionalText(raw: string | null): string | undefined {
 
 export async function GET(request: Request) {
   try {
-    await requireSessionUser();
+    const user = await requireSessionUser();
     const { searchParams } = new URL(request.url);
 
     const keyword =
@@ -37,21 +38,27 @@ export async function GET(request: Request) {
       throw new ApiError({ message: "Invalid ledger type", status: 422, code: "VALIDATION" });
     }
 
-    const result = await listAcctLedgers({
-      page: readOptionalNumber(searchParams.get("page")),
-      perPage: readOptionalNumber(searchParams.get("per_page")),
-      ledgerId: readOptionalNumber(searchParams.get("ledger_id")),
-      mainhdId: readOptionalNumber(searchParams.get("mainhd_id")),
-      keyword,
-      ledgerType,
-      categName: readOptionalText(searchParams.get("categ_name")),
-      isActive: readOptionalNumber(isActiveRaw),
-    });
+    const categoryId = readOptionalNumber(searchParams.get("categ_id"));
+    const useCategoryId = categoryId != null && Number.isSafeInteger(categoryId) && categoryId > 0 && hasApiCapability(user, "ledger_category_id_filter");
+    const result = await listAcctLedgers(
+      {
+        page: readOptionalNumber(searchParams.get("page")),
+        perPage: readOptionalNumber(searchParams.get("per_page")),
+        ledgerId: readOptionalNumber(searchParams.get("ledger_id")),
+        mainhdId: readOptionalNumber(searchParams.get("mainhd_id")),
+        keyword,
+        ledgerType,
+        categId: useCategoryId ? categoryId : undefined,
+        categName: useCategoryId ? undefined : readOptionalText(searchParams.get("categ_name")),
+        isActive: readOptionalNumber(isActiveRaw),
+      },
+      request.signal,
+    );
 
     return NextResponse.json({
       success: true,
       message: "Account ledgers retrieved successfully",
-      data: result,
+      data: { ...result, categoryIdFilterSupported: useCategoryId },
       meta: result.meta,
     });
   } catch (error) {

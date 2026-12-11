@@ -51,7 +51,7 @@ function normalizeRow(row: unknown): unknown {
   return {
     id: raw.id ?? raw.Id,
     purpose: raw.purpose ?? raw.Purpose,
-    value: raw.value ?? raw.Value ?? 0,
+    value: raw.value ?? raw.Value,
   };
 }
 
@@ -62,7 +62,7 @@ function parseRow(row: unknown): GlobalSetting | null {
 }
 
 /** Laravel: GET /api/GlobalSettingsList */
-export async function listGlobalSettings(): Promise<GlobalSetting[]> {
+export async function listGlobalSettings(signal?: AbortSignal): Promise<GlobalSetting[]> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const data = await api.get<GlobalSettingDto[]>(
@@ -70,6 +70,7 @@ export async function listGlobalSettings(): Promise<GlobalSetting[]> {
       {
         accessToken: token,
         expectEnvelope: true,
+        signal,
       },
     );
 
@@ -84,7 +85,7 @@ export async function listGlobalSettings(): Promise<GlobalSetting[]> {
 }
 
 /** Laravel: GET /api/GlobalSettingsLanguages */
-export async function listGlobalSettingLanguages(): Promise<
+export async function listGlobalSettingLanguages(signal?: AbortSignal): Promise<
   GlobalSettingLanguage[]
 > {
   return withUnauthorizedClear(async () => {
@@ -94,6 +95,7 @@ export async function listGlobalSettingLanguages(): Promise<
       {
         accessToken: token,
         expectEnvelope: true,
+        signal,
       },
     );
 

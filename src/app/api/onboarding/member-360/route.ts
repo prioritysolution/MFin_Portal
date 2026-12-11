@@ -18,14 +18,14 @@ export async function GET(request: Request) {
     const rawId = Number(params.get("member_id"));
     let memberId: number;
     if (code) {
-      memberId = await resolveMember360Id(code, scope);
+      memberId = await resolveMember360Id(code, scope, request.signal);
     } else if (Number.isInteger(rawId) && rawId > 0) {
       memberId = rawId;
     } else {
       return NextResponse.json({ success: false, message: "A valid member is required" }, { status: 422 });
     }
 
-    const data = await getMember360(memberId, scope);
+    const data = await getMember360(memberId, scope, request.signal);
     return NextResponse.json({ success: true, message: "Member retrieved", data });
   } catch (error) {
     return toBffErrorResponse(error);

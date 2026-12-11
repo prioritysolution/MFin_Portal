@@ -5,6 +5,8 @@ import { FD_SETTLEMENT_PATH } from "@/features/deposits/fd-settlement/fd-settlem
 import { resolveSettlementAccountRef } from "@/features/deposits/fd-settlement/services/fd-settlement.service";
 import { readRecordCode, recordPath } from "@/lib/navigation/record-code";
 import { resolveRecordPage } from "@/lib/navigation/record-page";
+import { getSessionUser } from "@/lib/auth/session";
+import { hasApiCapability } from "@/lib/api/server-capabilities";
 
 export async function generateMetadata() {
   const t = await getTranslations("deposits.fdSettlement");
@@ -26,5 +28,6 @@ export default async function Page({ params }: PageProps) {
     resolve: resolveSettlementAccountRef,
     href: (value) => recordPath(FD_SETTLEMENT_PATH, value),
   });
-  return <FdSettlementAccountView accountId={id ?? 0} />;
+  const user = await getSessionUser();
+  return <FdSettlementAccountView accountId={id ?? 0} writesEnabled={Boolean(user && hasApiCapability(user, "td_settlement_writes"))} />;
 }

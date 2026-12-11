@@ -4,7 +4,7 @@
 
 import { endpoints } from "@/lib/api/endpoints";
 import { fetchDepositSchemeSetups } from "@/features/master/deposit-schemes/services/deposit-schemes-client";
-import { dedupeRequest } from "@/lib/client/request-dedupe";
+import { clearDedupe, dedupeRequest } from "@/lib/client";
 import type {
   DepositSchemeSlab,
   DepositSchemeSlabListQuery,
@@ -110,11 +110,12 @@ export async function fetchTermDepositSchemeOptions(): Promise<
 
 export async function fetchDepositSchemeSlabs(
   query: DepositSchemeSlabListQuery = {},
+  signal?: AbortSignal,
 ): Promise<DepositSchemeSlabListResult> {
   const qs = slabsQueryKey(query);
   return dedupeRequest(
     `master:deposit-interest-slabs:${qs}`,
-    async () => {
+    async (upstreamSignal) => {
       const response = await fetch(
         `${endpoints.bff.depositInterest}${qs === "default" ? "" : `?${qs}`}`,
         {
@@ -122,11 +123,12 @@ export async function fetchDepositSchemeSlabs(
           headers: { Accept: "application/json" },
           credentials: "same-origin",
           cache: "no-store",
+          signal: upstreamSignal,
         },
       );
       return parseEnvelope<DepositSchemeSlabListResult>(response);
     },
-    0,
+    { signal, ttlMs: 120_000, scope: "master", clone: true },
   );
 }
 
@@ -145,7 +147,9 @@ export async function saveDepositSchemeSlab(
       ...input,
     }),
   });
-  return parseEnvelope<DepositSchemeSlab>(response);
+  const saved = await parseEnvelope<DepositSchemeSlab>(response);
+  clearDedupe("master:deposit-interest-slabs:*");
+  return saved;
 }
 
 export async function toggleDepositSchemeSlabStatus(
@@ -165,5 +169,7 @@ export async function toggleDepositSchemeSlabStatus(
       isActive,
     }),
   });
-  return parseEnvelope<DepositSchemeSlab>(response);
+  const updated = await parseEnvelope<DepositSchemeSlab>(response);
+  clearDedupe("master:deposit-interest-slabs:*");
+  return updated;
 }

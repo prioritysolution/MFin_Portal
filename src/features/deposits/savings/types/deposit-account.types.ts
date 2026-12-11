@@ -267,6 +267,7 @@ export type DepositAccountMemberSyncResult = {
 export type DepositAccountDetail = DepositAccountViewData;
 
 export type DepositAccountListQuery = {
+  exactAccountNo?: string;
   page?: number;
   perPage?: number;
   accountId?: number;
@@ -353,6 +354,7 @@ export type DepositAccountCloseInput = {
 export type DepositCustomerKind = "member" | "group";
 
 export type DepositCustomer = {
+  customerCode?: string;
   id: number;
   name: string;
   refCode: string;
@@ -371,6 +373,7 @@ export type DepositCustomer = {
 };
 
 export type DepositCustomerQuery = {
+  exactCode?: string;
   kind: DepositCustomerKind;
   keyword?: string;
   customerId?: number;

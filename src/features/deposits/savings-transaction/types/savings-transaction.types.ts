@@ -18,6 +18,8 @@ export type SavingsTransaction = {
   transDate: string;
   effectDate: string;
   transMode: string;
+  transModeCd?: number | null;
+  paymentModeCd?: number | null;
   transModeDesc: string;
   utrNo?: string | null;
   transTypeCd: number;
@@ -144,6 +146,7 @@ export type SavingsCustomer = {
 };
 
 export type SavingsCustomerListResult = {
+  exactLookupSupported?: boolean;
   items: SavingsCustomer[];
   meta: {
     total: number;
@@ -154,6 +157,7 @@ export type SavingsCustomerListResult = {
 };
 
 export type SavingsCustomerQuery = {
+  exactAccountNo?: string;
   page?: number;
   perPage?: number;
   keyword?: string;

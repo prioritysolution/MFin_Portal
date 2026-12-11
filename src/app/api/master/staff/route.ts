@@ -34,18 +34,21 @@ export async function GET(request: Request) {
         ? Number(branchIdParam)
         : undefined;
 
-    const result = await listStaff({
-      page: page ? Number(page) : undefined,
-      perPage: perPage ? Number(perPage) : undefined,
-      staffId: staffId ? Number(staffId) : undefined,
-      branchId: resolveBranchFilter(user, user.isHead || user.isAdmin ? requestedBranchId : undefined),
-      designationId: designationId ? Number(designationId) : undefined,
-      keyword: keyword ?? undefined,
-      status: status != null && status !== "" ? Number(status) : undefined,
-      isFieldStaff: fieldStaff === "0" ? 0 : fieldStaff === "1" ? 1 : undefined,
-      includeModules:
-        includeModules === "1" || includeModules === "true" ? true : undefined,
-    });
+    const result = await listStaff(
+      {
+        page: page ? Number(page) : undefined,
+        perPage: perPage ? Number(perPage) : undefined,
+        staffId: staffId ? Number(staffId) : undefined,
+        branchId: resolveBranchFilter(user, user.isHead || user.isAdmin ? requestedBranchId : undefined),
+        designationId: designationId ? Number(designationId) : undefined,
+        keyword: keyword ?? undefined,
+        status: status != null && status !== "" ? Number(status) : undefined,
+        isFieldStaff: fieldStaff === "0" ? 0 : fieldStaff === "1" ? 1 : undefined,
+        includeModules:
+          includeModules === "1" || includeModules === "true" ? true : undefined,
+      },
+      request.signal,
+    );
 
     return NextResponse.json({
       success: true,

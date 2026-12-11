@@ -210,6 +210,8 @@ export async function listMembers(
         per_page: Math.min(200, Math.max(1, query.perPage ?? 50)),
         member_id: query.memberId,
         keyword: query.keyword,
+        exact_code: query.exactCode,
+        match_mode: query.exactCode ? "exact" : undefined,
         branch_id: query.branchId,
         center_id: query.centerId,
         group_id: query.groupId,
@@ -219,12 +221,21 @@ export async function listMembers(
       },
     });
 
+    if (payload?.success !== true || !Array.isArray(payload.data)) {
+      throw new ApiError({ message: "Unexpected member list response", status: 502, code: "UNEXPECTED" });
+    }
+    if (query.exactCode && !payload.meta) {
+      throw new ApiError({ message: "Exact member lookup pagination is unavailable", status: 502, code: "UNEXPECTED" });
+    }
     const items = Array.isArray(payload?.data)
       ? payload.data.flatMap((row) => {
           const m = mapMember(row);
           return m ? [m] : [];
         })
       : [];
+    if (query.exactCode && items.length !== payload.data.length) {
+      throw new ApiError({ message: "Unexpected exact member lookup response", status: 502, code: "UNEXPECTED" });
+    }
     const rawMeta = payload?.success === true ? payload.meta : undefined;
     const total = numberValue(rawMeta ?? {}, "total") ?? items.length;
     const page = numberValue(rawMeta ?? {}, "page") ?? query.page ?? 1;

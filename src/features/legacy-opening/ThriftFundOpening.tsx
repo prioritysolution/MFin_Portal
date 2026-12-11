@@ -6,7 +6,7 @@ import { DateField, TextField } from "@/components/ui/Form";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { BatchFormActions } from "./BatchFormActions";
 import { CollapsibleOpeningCard } from "./CollapsibleOpeningCard";
-import { OpeningCustomerField } from "./OpeningCustomerField";
+import { OpeningCustomerSearchField } from "@/features/lookups";
 import { OpeningDraftTable } from "./OpeningDraftTable";
 import { initialThriftEntry, type ThriftEntry } from "./other-accounts.form";
 import { saveDraft } from "./services/opening-deposit-client";
@@ -234,7 +234,7 @@ export function ThriftFundOpening({
               <h3 id="tf-basic" className="text-sm font-semibold text-foreground">
                 {tCommon("basicDetails")}
               </h3>
-              <OpeningCustomerField
+              <OpeningCustomerSearchField
                 label={tFields("customerNo")}
                 type={2}
                 value={form.member}

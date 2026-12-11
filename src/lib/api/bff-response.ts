@@ -147,6 +147,16 @@ function debugUpstream(error: ApiError): Record<string, unknown> | undefined {
 
 /** Canonical BFF error JSON — never forwards raw upstream payloads. */
 export function toBffErrorResponse(error: unknown): NextResponse {
+  if (
+    (error instanceof DOMException && error.name === "AbortError") ||
+    (typeof error === "object" &&
+      error !== null &&
+      "name" in error &&
+      (error as { name?: unknown }).name === "AbortError")
+  ) {
+    return new NextResponse(null, { status: 499 });
+  }
+
   if (isApiError(error)) {
     const debug = debugUpstream(error);
     return NextResponse.json(

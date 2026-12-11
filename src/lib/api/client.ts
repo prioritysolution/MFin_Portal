@@ -281,14 +281,18 @@ export async function apiClient<TResponse>(
       throw error;
     }
 
+    if (signal?.aborted) {
+      throw error instanceof DOMException && error.name === "AbortError"
+        ? error
+        : new DOMException("Aborted", "AbortError");
+    }
+
     if (
       error instanceof DOMException &&
       (error.name === "TimeoutError" || error.name === "AbortError")
     ) {
-      if (error.name === "TimeoutError" || signal?.aborted !== true) {
-        logLaravelFailure({ method, path: laravelPath, message: "timeout" });
-        throw toTimeoutApiError(error, { path: laravelPath, method });
-      }
+      logLaravelFailure({ method, path: laravelPath, message: "timeout" });
+      throw toTimeoutApiError(error, { path: laravelPath, method });
     }
 
     if (error instanceof TypeError) {

@@ -33,8 +33,15 @@ function notFound(): ApiError {
 }
 
 /** Finds a member by code, reference code or legacy id, within the caller's branch. */
-export async function resolveMember360Id(code: string, scope: Scope): Promise<number> {
-  const { items } = await listMembers({ keyword: code, branchId: scope.branchId, page: 1, perPage: SEARCH_LIMIT });
+export async function resolveMember360Id(
+  code: string,
+  scope: Scope,
+  signal?: AbortSignal,
+): Promise<number> {
+  const { items } = await listMembers(
+    { keyword: code, branchId: scope.branchId, page: 1, perPage: SEARCH_LIMIT },
+    signal,
+  );
   const match = items.find(
     (member) =>
       sameRecordCode(String(member.memberCode ?? ""), code) ||
@@ -44,18 +51,26 @@ export async function resolveMember360Id(code: string, scope: Scope): Promise<nu
 
   const legacyId = legacyRecordId(code);
   if (legacyId == null) throw notFound();
-  const byId = await listMembers({ memberId: legacyId, branchId: scope.branchId, page: 1, perPage: 1 });
+  const byId = await listMembers(
+    { memberId: legacyId, branchId: scope.branchId, page: 1, perPage: 1 },
+    signal,
+  );
   if (!byId.items.some((member) => member.memberId === legacyId)) throw notFound();
   return legacyId;
 }
 
 /** Laravel: GET /api/Member360Get */
-export async function getMember360(memberId: number, scope: Scope): Promise<Member360> {
+export async function getMember360(
+  memberId: number,
+  scope: Scope,
+  signal?: AbortSignal,
+): Promise<Member360> {
   if (!Number.isInteger(memberId) || memberId <= 0) throw notFound();
   return withToken(async (token) => {
     const payload = await api.get<LaravelResponse<unknown>>(endpoints.member360.get, {
       accessToken: token,
       expectEnvelope: false,
+      signal,
       searchParams: { member_id: memberId, branch_id: scope.branchId },
     });
     if (!payload || payload.success !== true) {

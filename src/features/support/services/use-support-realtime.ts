@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { endpoints } from "@/lib/api/endpoints";
+import { bffGet } from "@/lib/client";
 import {
   clipNoticeBody,
   clipNoticeTitle,
@@ -77,14 +78,7 @@ async function fetchSupportRealtime(number?: string | null): Promise<SupportReal
   const params = new URLSearchParams();
   if (number) params.set("number", number);
   const query = params.toString();
-  const response = await fetch(`${endpoints.bff.supportRealtime}${query ? `?${query}` : ""}`, {
-    headers: { Accept: "application/json" },
-    credentials: "same-origin",
-    cache: "no-store",
-  });
-  if (!response.ok) return null;
-  const payload = (await response.json()) as { data?: SupportRealtimeConfig | null };
-  return payload.data?.customerChannel ? payload.data : null;
+  return bffGet<SupportRealtimeConfig>(`${endpoints.bff.supportRealtime}${query ? `?${query}` : ""}`, { dedupeKey: `support:realtime:${query}`, scope: "auth", ttlMs: 0 });
 }
 
 async function createEcho(config: SupportRealtimeConfig): Promise<EchoLike> {
@@ -95,7 +89,7 @@ async function createEcho(config: SupportRealtimeConfig): Promise<EchoLike> {
   (window as Window & { Pusher?: typeof Pusher }).Pusher = Pusher;
 
   const secure = config.scheme === "https";
-  const port = config.port === 8094 ? 8093 : config.port;
+  const port = config.port;
   return new Echo({
     broadcaster: "reverb",
     key: config.key,
@@ -145,6 +139,7 @@ type SharedSocket = {
 
 let sharedSocket: SharedSocket | null = null;
 let sharedConnect: Promise<EchoLike | null> | null = null;
+let sharedConnectKey: number | null = null;
 let releaseTimer: number | null = null;
 const customerListeners = new Set<(payload: unknown) => void>();
 let customerBound = false;
@@ -236,23 +231,33 @@ export function useSupportDeskRealtime(options: {
         releaseTimer = null;
       }
       if (sharedSocket) {
+        if (sharedSocket.sessionKey !== sessionKey) {
+          sharedSocket.echo.disconnect();
+          sharedSocket = null;
+          customerBound = false;
+        }
+      }
+      if (sharedSocket) {
         if (disposed) return;
         echoRef.current = sharedSocket.echo;
         setReady(true);
         return;
       }
-      if (!sharedConnect) {
-        sharedConnect = (async () => {
+      if (!sharedConnect || sharedConnectKey !== sessionKey) {
+        sharedConnectKey = sessionKey;
+        const connection = (async () => {
           const config = await fetchSupportRealtime();
           if (!config) return null;
           prepareSupportNoticeSound(supportNoticeSoundUrl(config));
           const echo = await createEcho(config);
+          if (sharedConnectKey !== sessionKey) { echo.disconnect(); return null; }
           bindCustomerChannel(echo, config.customerChannel);
           sharedSocket = { sessionKey, echo };
           return echo;
         })().finally(() => {
-          sharedConnect = null;
+          if (sharedConnectKey === sessionKey) { sharedConnect = null; sharedConnectKey = null; }
         });
+        sharedConnect = connection;
       }
       const echo = await sharedConnect;
       if (!echo || disposed) return;
@@ -260,7 +265,7 @@ export function useSupportDeskRealtime(options: {
       setReady(true);
     }
 
-    void connect();
+    void connect().catch(() => { if (!disposed) setReady(false); });
 
     return () => {
       disposed = true;
@@ -293,7 +298,7 @@ export function useSupportDeskRealtime(options: {
       echoRef.current.private(channel).listen(".signal", (payload) => {
         handleRef.current(payload);
       });
-    })();
+    })().catch(() => { /* The failed request remains visible in the network panel. */ });
 
     return () => {
       disposed = true;

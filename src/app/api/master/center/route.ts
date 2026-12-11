@@ -49,17 +49,20 @@ export async function GET(request: Request) {
     const isActiveRaw =
       searchParams.get("is_active") ?? searchParams.get("status");
 
-    const result = await listCenters({
-      page: readOptionalNumber(searchParams.get("page")),
-      perPage: readOptionalNumber(searchParams.get("per_page")),
-      centerId: readOptionalNumber(searchParams.get("center_id")),
-      branchId: resolveBranchFilter(
-        user,
-        readOptionalNumber(searchParams.get("branch_id")),
-      ),
-      search,
-      isActive: readOptionalNumber(isActiveRaw),
-    });
+    const result = await listCenters(
+      {
+        page: readOptionalNumber(searchParams.get("page")),
+        perPage: readOptionalNumber(searchParams.get("per_page")),
+        centerId: readOptionalNumber(searchParams.get("center_id")),
+        branchId: resolveBranchFilter(
+          user,
+          readOptionalNumber(searchParams.get("branch_id")),
+        ),
+        search,
+        isActive: readOptionalNumber(isActiveRaw),
+      },
+      request.signal,
+    );
 
     return NextResponse.json({
       success: true,

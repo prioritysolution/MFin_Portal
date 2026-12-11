@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { BookMarked, Landmark, PiggyBank, Printer, Search, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { DEFAULT_SEARCH_DEBOUNCE_MS, isAbortError } from "@/hooks";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { SectionTabs } from "@/components/shared/SectionTabs";
 import { Alert } from "@/components/ui/Alert";
@@ -102,7 +103,7 @@ export function DepositsMemberLedgerView() {
           setPage(1);
         })
         .catch((error: unknown) => {
-          if (cancelled) return;
+          if (cancelled || isAbortError(error)) return;
           setAccounts([]);
           setAccountId(null);
           setAccountsError(
@@ -112,7 +113,7 @@ export function DepositsMemberLedgerView() {
         .finally(() => {
           if (!cancelled) setAccountsLoading(false);
         });
-    }, keyword.trim() ? 350 : 0);
+    }, keyword.trim() ? DEFAULT_SEARCH_DEBOUNCE_MS : 0);
     return () => {
       cancelled = true;
       controller.abort();

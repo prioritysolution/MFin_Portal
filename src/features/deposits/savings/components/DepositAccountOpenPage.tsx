@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Wallet } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { useRouter } from "@/i18n/navigation";
 import { SAVINGS_DEPOSIT_TYPE, TERM_DEPOSIT_TYPE } from "../deposit-account.constants";
@@ -36,6 +35,7 @@ export function DepositAccountOpenPage({
   const router = useRouter();
   const isTerm = depositTypeCd === TERM_DEPOSIT_TYPE;
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [savedResult, setSavedResult] = useState<DepositAccountSaveResult | null>(null);
   const createdSignatoryIds = useRef<number[] | null>(null);
@@ -63,7 +63,8 @@ export function DepositAccountOpenPage({
     nominees: DepositNomineeSave,
     signatories: DepositSignatorySave,
   ) {
-    if ("accountId" in input) return;
+    if ("accountId" in input || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setFormError(null);
     try {
@@ -134,26 +135,14 @@ export function DepositAccountOpenPage({
         }
       } else setFormError(isDepositAccountClientError(err) ? err.message : tErrors("generic"));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
 
   return (
     <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-      <PageHeader
-        leading={
-          <Button
-            variant="ghost"
-            icon={ArrowLeft}
-            tooltip={t("form.back")}
-            aria-label={t("form.back")}
-            disabled={saving}
-            onClick={leave}
-          />
-        }
-        title={isTerm ? t("form.term.createTitle") : t("form.createTitle")}
-        description={isTerm ? t("form.term.stepHint") : t("form.stepHint")}
-      />
+      <div className="flex items-center gap-3"><Button type="button" variant="ghost" icon={ArrowLeft} tooltip={t("form.back")} aria-label={t("form.back")} disabled={saving} onClick={leave} /><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand-ink"><Wallet className="h-5 w-5" aria-hidden /></span><div className="min-w-0"><h1 className="text-xl font-semibold text-foreground">{isTerm ? t("form.term.createTitle") : t("form.openingWorkspace.title")}</h1><p className="text-sm text-muted">{isTerm ? t("form.term.projectionDescription") : t("form.openingWorkspace.description")}</p></div></div>
       <DepositAccountForm
         open
         layout="page"

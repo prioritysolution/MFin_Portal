@@ -23,6 +23,7 @@ import type {
   MemberKycListResult,
 } from "@/features/onboarding/member-kyc/types/member-kyc.types";
 import { mapMemberKycDocument } from "../mappers/member-kyc.mapper";
+import { parseKycCounts } from "./kyc-counts";
 
 type Raw = Record<string, unknown>;
 
@@ -55,12 +56,17 @@ function assertSuccess<T>(payload: LaravelResponse<T>): asserts payload is Extra
   }
 }
 
-export async function listMemberKyc(query: MemberKycListQuery = {}, approval = false): Promise<MemberKycListResult> {
+export async function listMemberKyc(
+  query: MemberKycListQuery = {},
+  approval = false,
+  signal?: AbortSignal,
+): Promise<MemberKycListResult> {
   return run(async (accessToken) => {
     const perPage = Math.min(200, Math.max(1, query.perPage ?? 50));
     const payload = await api.get<LaravelResponse<Raw[]>>(approval ? financeApprovalEndpoints.memberKyc.list : endpoints.memberKyc.list, {
       accessToken,
       expectEnvelope: false,
+      signal,
       searchParams: {
         page: query.page ?? 1,
         per_page: perPage,
@@ -71,11 +77,14 @@ export async function listMemberKyc(query: MemberKycListQuery = {}, approval = f
         verify_status: approval ? 0 : query.verifyStatus,
         is_active: approval ? 1 : query.isActive == null ? undefined : query.isActive ? 1 : 0,
         keyword: query.keyword,
+        include_status_counts: query.includeStatusCounts && !approval ? 1 : undefined,
       },
     });
     assertSuccess(payload);
     const rows = Array.isArray(payload.data) ? payload.data : [];
     const meta = payload.meta;
+    const rawCounts = (meta as (typeof meta & { counts?: unknown }))?.counts;
+    const counts = parseKycCounts(rawCounts);
     return {
       items: rows.map(mapMemberKycDocument),
       meta: {
@@ -84,6 +93,7 @@ export async function listMemberKyc(query: MemberKycListQuery = {}, approval = f
         perPage: meta?.per_page ?? perPage,
         lastPage: meta?.last_page ?? 1,
         hasMore: meta?.has_more ?? false,
+        ...(counts ? { counts } : {}),
       },
     };
   });

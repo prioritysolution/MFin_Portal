@@ -28,8 +28,13 @@ import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { showToast } from "@/components/ui/toast";
 import { onboardingModulePages } from "@/lib/modules/module.types";
 import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
-import { fetchBranchList } from "@/features/master/branch/services/branch-client";
-import { fetchCenterList } from "@/features/master/center/services/center-client";
+import {
+  BranchSelector,
+  CenterSelector,
+  useBranchOptions,
+  useCenterOptions,
+} from "@/features/lookups";
+import { DEFAULT_SEARCH_DEBOUNCE_MS, isAbortError, useDebouncedValue } from "@/hooks";
 import { fetchGlobalSettings } from "@/features/master/global-settings/services/global-settings-client";
 import { fetchGroups } from "@/features/onboarding/group-management/services/group-client";
 import type { Group } from "@/features/onboarding/group-management/types/group.types";
@@ -91,9 +96,9 @@ export function GroupMemberMappingView() {
   const [branchId, setBranchId] = useState(branchBound ? String(user?.branchId ?? "") : "");
   const [centerId, setCenterId] = useState("");
   const [keyword, setKeyword] = useState("");
-  const [debouncedKeyword, setDebouncedKeyword] = useState("");
-  const [branches, setBranches] = useState<{ value: string; label: string }[]>([]);
-  const [centers, setCenters] = useState<{ value: string; label: string }[]>([]);
+  const debouncedKeyword = useDebouncedValue(keyword.trim(), DEFAULT_SEARCH_DEBOUNCE_MS);
+  const { branches } = useBranchOptions(!branchBound);
+  const { centers } = useCenterOptions(branchId);
   const [minMembers, setMinMembers] = useState(MIN_GROUP_MEMBERS);
   const [groups, setGroups] = useState<Group[]>([]);
   const [groupsLoading, setGroupsLoading] = useState(true);
@@ -119,11 +124,6 @@ export function GroupMemberMappingView() {
   const selected = groups.find((group) => group.groupId === selectedId) ?? null;
 
   useEffect(() => {
-    const handle = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 300);
-    return () => window.clearTimeout(handle);
-  }, [keyword]);
-
-  useEffect(() => {
     let active = true;
     fetchGlobalSettings()
       .then((rows) => {
@@ -140,53 +140,24 @@ export function GroupMemberMappingView() {
   }, []);
 
   useEffect(() => {
-    if (branchBound) return;
-    fetchBranchList({ isActive: 1, perPage: 200 })
-      .then((result) =>
-        setBranches(
-          result.items.map((branch) => ({
-            value: String(branch.branchId),
-            label: `${branch.branchName} (${branch.branchCode})`,
-          })),
-        ),
-      )
-      .catch(() => setBranches([]));
-  }, [branchBound]);
-
-  useEffect(() => {
-    if (!branchId) {
-      setCenters([]);
-      return;
-    }
-    fetchCenterList({ branchId: Number(branchId), isActive: 1, perPage: 200 })
-      .then((result) =>
-        setCenters(
-          result.items.map((center) => ({
-            value: String(center.centerId),
-            label: center.centerName,
-          })),
-        ),
-      )
-      .catch(() => setCenters([]));
-  }, [branchId]);
-
-  useEffect(() => {
     const controller = new AbortController();
     setGroupsLoading(true);
-    fetchGroups({
-      branchId: branchId ? Number(branchId) : undefined,
-      centerId: centerId ? Number(centerId) : undefined,
-      statusCd: 1,
-      keyword: debouncedKeyword || undefined,
-      page: 1,
-      perPage: 200,
-    })
+    fetchGroups(
+      {
+        branchId: branchId ? Number(branchId) : undefined,
+        centerId: centerId ? Number(centerId) : undefined,
+        statusCd: 1,
+        keyword: debouncedKeyword || undefined,
+        page: 1,
+        perPage: 200,
+      },
+      controller.signal,
+    )
       .then((result) => {
-        if (controller.signal.aborted) return;
-        setGroups(result.items);
+        if (!controller.signal.aborted) setGroups(result.items);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setGroups([]);
+      .catch((caught: unknown) => {
+        if (!controller.signal.aborted && !isAbortError(caught)) setGroups([]);
       })
       .finally(() => {
         if (!controller.signal.aborted) setGroupsLoading(false);
@@ -263,7 +234,6 @@ export function GroupMemberMappingView() {
     if (!branchBound) setBranchId("");
     setCenterId("");
     setKeyword("");
-    setDebouncedKeyword("");
   }
 
   async function openChange(kind: "move" | "exit", row: GroupMembership) {
@@ -302,15 +272,6 @@ export function GroupMemberMappingView() {
     return Number.isNaN(parsed.getTime()) ? value : dateFormat.format(parsed);
   }
 
-  const branchOptions = useMemo(
-    () => [{ value: "", label: t("allBranches") }, ...branches],
-    [branches, t],
-  );
-  const centerOptions = useMemo(
-    () => [{ value: "", label: t("allCenters") }, ...centers],
-    [centers, t],
-  );
-
   return (
     <ModulePageShell page={onboardingModulePages.groupMemberMapping}>
       <PageToast message={toast} />
@@ -333,27 +294,29 @@ export function GroupMemberMappingView() {
 
         {branchBound ? null : (
           <div className="min-w-[11rem] sm:max-w-[14rem]">
-            <SelectField
+            <BranchSelector
               label={t("branch")}
               value={branchId}
-              placeholder={t("allBranches")}
+              branches={branches}
+              allLabel={t("allBranches")}
+              labelFormat="codeSuffix"
               onChange={(value) => {
                 setBranchId(value);
                 setCenterId("");
               }}
-              options={branchOptions}
             />
           </div>
         )}
 
         <div className="min-w-[11rem] sm:max-w-[14rem]">
-          <SelectField
+          <CenterSelector
             label={t("center")}
             value={centerId}
-            placeholder={t("allCenters")}
+            centers={centers}
+            branchId={branchId}
+            allLabel={t("allCenters")}
             disabled={!branchId}
             onChange={setCenterId}
-            options={centerOptions}
           />
         </div>
       </FilterPanel>

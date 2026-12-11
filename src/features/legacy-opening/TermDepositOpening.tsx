@@ -13,7 +13,7 @@ import {
   initialTermEntry,
   type TermEntry,
 } from "./term-deposit.form";
-import { OpeningCustomerField } from "./OpeningCustomerField";
+import { OpeningCustomerSearchField } from "@/features/lookups";
 import { OpeningDraftTable } from "./OpeningDraftTable";
 import { saveDraft } from "./services/opening-deposit-client";
 import {
@@ -112,6 +112,8 @@ export function TermDepositOpening({
   );
   const [maturityStatus, setMaturityStatus] = useState<"loading" | "ready" | "error">("loading");
   const [maturityReload, setMaturityReload] = useState(0);
+  const maturityLoadedRef = useRef<number | null>(null);
+  const catalogLoadedRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (maturityDateEdited.current) return;
@@ -148,11 +150,16 @@ export function TermDepositOpening({
   ]);
 
   useEffect(() => {
-    if (!visible) return;
-    let cancelled = false;
-    fetchApplOptionsBatch([OPT_MATURITY_INSTRUCTION, OPT_INTEREST_PAYOUT, OPT_TENURE_UNIT])
+    if (!visible || maturityLoadedRef.current === maturityReload) return;
+    const controller = new AbortController();
+    fetchApplOptionsBatch(
+      [OPT_MATURITY_INSTRUCTION, OPT_INTEREST_PAYOUT, OPT_TENURE_UNIT],
+      false,
+      controller.signal,
+    )
       .then((options) => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
+          maturityLoadedRef.current = maturityReload;
           setMaturityOptions(
             (options[OPT_MATURITY_INSTRUCTION] ?? []).filter((item) => item.isActive),
           );
@@ -162,27 +169,28 @@ export function TermDepositOpening({
         }
       })
       .catch(() => {
-        if (!cancelled) setMaturityStatus("error");
+        if (!controller.signal.aborted) setMaturityStatus("error");
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [visible, maturityReload]);
 
   useEffect(() => {
-    if (!visible) return;
-    let cancelled = false;
-    fetchDepositProductSchemes(TERM_DEPOSIT_TYPE)
+    if (!visible || catalogLoadedRef.current === reload) return;
+    const controller = new AbortController();
+    fetchDepositProductSchemes(TERM_DEPOSIT_TYPE, controller.signal)
       .then((result) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
+        catalogLoadedRef.current = reload;
         setGroups(result.filter((group) => group.depositTypeCd === TERM_DEPOSIT_TYPE));
         setCatalogStatus("ready");
       })
       .catch(() => {
-        if (!cancelled) setCatalogStatus("error");
+        if (!controller.signal.aborted) setCatalogStatus("error");
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [visible, reload]);
 
@@ -224,30 +232,32 @@ export function TermDepositOpening({
         payoutOptions.some((option) => option.optCode === scheme.inttPayoutCd)
           ? String(scheme.inttPayoutCd)
           : "";
-      setForm((current) =>
-        current.id ||
-        current.customerId ||
-        current.member ||
-        current.productId ||
-        current.amount ||
-        current.openingBalance
-          ? current
-          : {
-              ...current,
-              productId,
-              product: group.prodTypeDesc,
-              schemeId,
-              scheme: scheme.schemeName,
-              rate: scheme.roiPercent != null ? String(scheme.roiPercent) : "",
-              payout,
-              maturityInstruction: maturityOptions.some(
-                (option) => String(option.optCode) === instruction,
-              )
-                ? instruction
-                : "",
-              remarks,
-            },
-      );
+      queueMicrotask(() => {
+        setForm((current) =>
+          current.id ||
+          current.customerId ||
+          current.member ||
+          current.productId ||
+          current.amount ||
+          current.openingBalance
+            ? current
+            : {
+                ...current,
+                productId,
+                product: group.prodTypeDesc,
+                schemeId,
+                scheme: scheme.schemeName,
+                rate: scheme.roiPercent != null ? String(scheme.roiPercent) : "",
+                payout,
+                maturityInstruction: maturityOptions.some(
+                  (option) => String(option.optCode) === instruction,
+                )
+                  ? instruction
+                  : "",
+                remarks,
+              },
+        );
+      });
     } catch {
       /* Ignore unavailable or invalid session data. */
     }
@@ -572,7 +582,7 @@ export function TermDepositOpening({
               <h3 id="term-basic" className="text-sm font-semibold text-foreground">
                 {tCommon("basicDetails")}
               </h3>
-              <OpeningCustomerField
+              <OpeningCustomerSearchField
                 label={tFields("customerNo")}
                 type={2}
                 value={form.member}

@@ -4,7 +4,7 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
-import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import { bffGet, bffMutate, clearDedupe } from "@/lib/client";
 import type {
   GlobalSetting,
   GlobalSettingLanguage,
@@ -17,43 +17,6 @@ export type GlobalSettingsClientError = {
   code?: string;
   details?: unknown;
 };
-
-type Envelope<T> = {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  errors?: unknown;
-};
-
-async function parseEnvelope<T>(response: Response): Promise<{ message: string; data: T }> {
-  let payload: Envelope<T> = {};
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: GlobalSettingsClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 403
-            ? "FORBIDDEN"
-            : response.status === 422
-              ? "VALIDATION"
-              : response.status === 404
-                ? "NOT_FOUND"
-                : "UNEXPECTED",
-    };
-    throw error;
-  }
-
-  return { message: payload.message ?? "", data: payload.data as T };
-}
 
 export function isGlobalSettingsClientError(
   value: unknown,
@@ -76,52 +39,19 @@ export function clearGlobalSettingsCache(): void {
 export async function fetchGlobalSettings(
   signal?: AbortSignal,
 ): Promise<GlobalSetting[]> {
-  const load = async () => {
-    const response = await fetch(endpoints.bff.globalSettings, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    });
-    const result = await parseEnvelope<GlobalSetting[]>(response);
-    return Array.isArray(result.data) ? result.data : [];
-  };
-  if (signal) return load();
-  const rows = await dedupeRequest(GLOBAL_SETTINGS_CACHE_KEY, load, 60_000);
-  return rows.map((row) => ({ ...row }));
+  return bffGet<GlobalSetting[]>(endpoints.bff.globalSettings, { signal, dedupeKey: GLOBAL_SETTINGS_CACHE_KEY, scope: "master", ttlMs: 0, clone: true });
 }
 
 export async function fetchGlobalSettingLanguages(
   signal?: AbortSignal,
 ): Promise<GlobalSettingLanguage[]> {
-  const response = await fetch(
-    `${endpoints.bff.globalSettings}?resource=languages`,
-    {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    },
-  );
-  const result = await parseEnvelope<GlobalSettingLanguage[]>(response);
-  return Array.isArray(result.data) ? result.data : [];
+  return bffGet<GlobalSettingLanguage[]>(`${endpoints.bff.globalSettings}?resource=languages`, { signal, dedupeKey: "master:global-settings-languages", scope: "master", ttlMs: 60_000, clone: true });
 }
 
 export async function updateGlobalSetting(
   input: GlobalSettingUpdateInput,
 ): Promise<GlobalSetting> {
-  const response = await fetch(endpoints.bff.globalSettings, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify(input),
-  });
-  const result = await parseEnvelope<GlobalSetting>(response);
-  clearGlobalSettingsCache();
-  return result.data;
+  const result = await bffMutate<GlobalSetting>(endpoints.bff.globalSettings, input, { invalidateKeys: [GLOBAL_SETTINGS_CACHE_KEY] });
+  if (input.id >= 13 && input.id <= 15 && typeof window !== "undefined") window.dispatchEvent(new Event("mfin:settlement-policy-changed"));
+  return result;
 }

@@ -45,6 +45,7 @@ export type MemberKycListQuery = {
   verifyStatus?: KycVerifyStatus;
   isActive?: boolean;
   keyword?: string;
+  includeStatusCounts?: boolean;
 };
 
 export type MemberKycListResult = {
@@ -55,6 +56,7 @@ export type MemberKycListResult = {
     perPage: number;
     lastPage: number;
     hasMore: boolean;
+    counts?: { pending: number; verified: number; rejected: number };
   };
 };
 

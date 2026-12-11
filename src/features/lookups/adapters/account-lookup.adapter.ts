@@ -1,0 +1,123 @@
+import type { SearchPageResult, SearchResultItem } from "@/components/shared/search";
+import { fetchDepositAccounts } from "@/features/deposits/savings/services/deposit-account-client";
+import type { DepositAccount } from "@/features/deposits/savings/types/deposit-account.types";
+import { fetchSavingsCustomers } from "@/features/deposits/savings-transaction/services/savings-transaction-client";
+import type { SavingsCustomerAccount } from "@/features/deposits/savings-transaction/types/savings-transaction.types";
+
+export function matchesSavingsAccountDirectly(
+  account: SavingsCustomerAccount,
+  keyword: string,
+): boolean {
+  const normalized = keyword.trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    account.fullAccountNo.trim().toLowerCase() === normalized ||
+    account.applNo.trim().toLowerCase() === normalized
+  );
+}
+
+const MAX_EXACT_ACCOUNT_PAGES = 5;
+
+export type ExactSavingsAccountResult = {
+  matches: SavingsCustomerAccount[];
+  incomplete: boolean;
+};
+
+export async function findExactSavingsAccountResult(
+  keyword: string,
+  signal: AbortSignal,
+): Promise<ExactSavingsAccountResult> {
+  const exact = new Map<number, SavingsCustomerAccount>();
+  let current = 1;
+  let incomplete = false;
+  while (current <= MAX_EXACT_ACCOUNT_PAGES) {
+    const result = await fetchSavingsCustomers(
+      { exactAccountNo: keyword.trim(), page: current, perPage: 20 },
+      signal,
+    );
+    signal.throwIfAborted();
+    for (const customer of result.items) {
+      for (const account of customer.accounts) {
+        if (matchesSavingsAccountDirectly(account, keyword)) {
+          exact.set(account.accountId, account);
+        }
+      }
+    }
+    const lastPage = result.meta?.lastPage ?? 1;
+    if (result.exactLookupSupported) {
+      incomplete = !result.meta || current < lastPage;
+      break;
+    }
+    const exhausted = current >= lastPage || result.items.length === 0;
+    if (exact.size > 1 || exhausted) {
+      break;
+    }
+    if (current >= MAX_EXACT_ACCOUNT_PAGES) {
+      incomplete = true;
+      break;
+    }
+    current += 1;
+  }
+  return { matches: Array.from(exact.values()), incomplete };
+}
+
+export async function findExactSavingsAccountMatches(
+  keyword: string,
+  signal: AbortSignal,
+): Promise<SavingsCustomerAccount[]> {
+  const { matches } = await findExactSavingsAccountResult(keyword, signal);
+  return matches;
+}
+
+export function depositAccountToSearchItem(
+  account: DepositAccount,
+): SearchResultItem<DepositAccount> {
+  return {
+    id: account.accountId,
+    label: account.holderName || account.primaryName || account.applNo,
+    code: account.fullAccountNo || account.applNo,
+    subtitle: [account.schemeCode, account.schemeName, account.branchName]
+      .filter(Boolean)
+      .join(" · ") || null,
+    badge: account.statusDesc
+      ? {
+          label: account.statusDesc,
+          tone: account.statusCd === 1 ? "success" : "neutral",
+        }
+      : null,
+    raw: account,
+  };
+}
+
+export async function searchDepositAccountsPage(
+  params: {
+    keyword?: string;
+    exactAccountNo?: string;
+    depositTypeCd?: number;
+    branchId?: number;
+    page?: number;
+    perPage?: number;
+  },
+  signal: AbortSignal,
+): Promise<SearchPageResult<DepositAccount>> {
+  const page = params.page ?? 1;
+  const perPage = params.perPage ?? 20;
+  const result = await fetchDepositAccounts(
+    {
+      search: params.exactAccountNo ? undefined : params.keyword?.trim() || undefined,
+      exactAccountNo: params.exactAccountNo?.trim() || undefined,
+      depositTypeCd: params.depositTypeCd,
+      branchId: params.branchId,
+      page,
+      perPage,
+    },
+    signal,
+  );
+  return {
+    items: result.items.map(depositAccountToSearchItem),
+    total: result.meta?.total ?? result.items.length,
+    page: result.meta?.currentPage ?? page,
+    perPage: result.meta?.perPage ?? perPage,
+    lastPage: result.meta?.lastPage ?? 1,
+  };
+}

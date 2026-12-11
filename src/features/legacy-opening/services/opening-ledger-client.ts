@@ -69,11 +69,12 @@ function listParams(query: OpeningLedgerListQuery): string {
 
 export function fetchOpeningLedgerBalances(
   query: OpeningLedgerListQuery = {},
+  signal?: AbortSignal,
 ): Promise<OpeningLedgerListResult> {
   const qs = listParams(query);
   return dedupeRequest(
     `opening:ledger-balances:${qs || "default"}`,
-    async () => {
+    async (upstreamSignal) => {
       const response = await fetch(
         `${endpoints.bff.openingLedgerBalances}${qs ? `?${qs}` : ""}`,
         {
@@ -81,11 +82,12 @@ export function fetchOpeningLedgerBalances(
           headers: { Accept: "application/json" },
           credentials: "same-origin",
           cache: "no-store",
+          signal: upstreamSignal,
         },
       );
       return readEnvelope<OpeningLedgerListResult>(response);
     },
-    0,
+    { signal, ttlMs: 0, scope: "auth" },
   );
 }
 

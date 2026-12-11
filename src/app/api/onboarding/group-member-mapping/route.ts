@@ -78,18 +78,21 @@ export async function GET(request: Request) {
     }
 
     const active = params.get("is_active");
-    const result = await listMemberships({
-      page: optionalNumber(params.get("page")),
-      perPage: optionalNumber(params.get("per_page")),
-      memGroupId: optionalNumber(params.get("mem_group_id")),
-      memberId: optionalNumber(params.get("member_id")),
-      groupId: optionalNumber(params.get("group_id")),
-      branchId,
-      centerId: optionalNumber(params.get("center_id")),
-      memberRole: params.get("member_role")?.trim() || undefined,
-      isActive: active == null || active === "" ? undefined : active === "1" || active === "true",
-      keyword: params.get("keyword")?.trim() || undefined,
-    });
+    const result = await listMemberships(
+      {
+        page: optionalNumber(params.get("page")),
+        perPage: optionalNumber(params.get("per_page")),
+        memGroupId: optionalNumber(params.get("mem_group_id")),
+        memberId: optionalNumber(params.get("member_id")),
+        groupId: optionalNumber(params.get("group_id")),
+        branchId,
+        centerId: optionalNumber(params.get("center_id")),
+        memberRole: params.get("member_role")?.trim() || undefined,
+        isActive: active == null || active === "" ? undefined : active === "1" || active === "true",
+        keyword: params.get("keyword")?.trim() || undefined,
+      },
+      request.signal,
+    );
     return NextResponse.json({
       success: true,
       message: "Group members retrieved successfully",

@@ -16,7 +16,10 @@ export async function GET(request: Request) {
     const user = await requireSessionUser();
     const { searchParams } = new URL(request.url);
     if (searchParams.get("head_office_exists") === "1") {
-      const result = await listBranches({ page: 1, perPage: 1, isHead: 1 });
+      const result = await listBranches(
+        { page: 1, perPage: 1, isHead: 1 },
+        request.signal,
+      );
       return NextResponse.json({
         success: true,
         data: { exists: result.items.length > 0 || (result.meta?.total ?? 0) > 0 },
@@ -34,15 +37,18 @@ export async function GET(request: Request) {
         ? Number(branchIdParam)
         : undefined;
 
-    const result = await listBranches({
-      page: page ? Number(page) : undefined,
-      perPage: perPage ? Number(perPage) : undefined,
-      branchId: resolveBranchFilter(user, requestedBranchId),
-      keyword: keyword ?? undefined,
-      isHead: isHead != null && isHead !== "" ? Number(isHead) : undefined,
-      isActive:
-        isActive != null && isActive !== "" ? Number(isActive) : undefined,
-    });
+    const result = await listBranches(
+      {
+        page: page ? Number(page) : undefined,
+        perPage: perPage ? Number(perPage) : undefined,
+        branchId: resolveBranchFilter(user, requestedBranchId),
+        keyword: keyword ?? undefined,
+        isHead: isHead != null && isHead !== "" ? Number(isHead) : undefined,
+        isActive:
+          isActive != null && isActive !== "" ? Number(isActive) : undefined,
+      },
+      request.signal,
+    );
 
     return NextResponse.json({
       success: true,

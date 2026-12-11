@@ -180,15 +180,15 @@ export function DepositAccountTable({
           cell: (row) => {
             const maturityDate = parseDepositDate(row.td?.maturityDate);
             const today = parseYmd(todayYmd());
-            const matured = !row.isClosed && maturityDate !== null && today !== null && maturityDate < today;
+            const matured = !row.isClosed && maturityDate !== null && today !== null && maturityDate <= today;
             return (
               <div>
                 <p className="text-slate-800">
                   {displayDate(row.td?.maturityDate)}
                 </p>
-                <p className="text-xs text-muted">{money(row.td?.maturityAmount)}</p>
+                <p className="text-xs font-medium tabular-nums text-foreground">{money(row.td?.maturityAmount)}</p>
                 {matured ? (
-                  <p className="mt-1 text-xs font-medium text-amber-700">{t("matured")}</p>
+                  <Badge tone="warning" caps={false} className="mt-1">{t("matured")}</Badge>
                 ) : null}
               </div>
             );

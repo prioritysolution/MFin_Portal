@@ -52,9 +52,9 @@ export function SettlementDetailView({ account, request, onBack, onReceipt }: Se
   const requestFacts = request
     ? [
         { key: "reference", label: t("receipt.reference"), value: request.receiptRef || dash },
-        { key: "type", label: t("review.type"), value: t(`workspace.types.${request.settlementType}`) },
+        { key: "type", label: t("review.type"), value: request.settlementType === "renewal" ? t("renewalTab") : t(`workspace.types.${request.settlementType}`) },
         { key: "date", label: t("review.date"), value: dateLabel(request.settlementDate) },
-        { key: "reason", label: t("workspace.reason"), value: t(`workspace.reasons.${request.reason}`) },
+        { key: "reason", label: t("workspace.reason"), value: request.reason ? t(`workspace.reasons.${request.reason}`) : dash },
         { key: "remarks", label: t("workspace.remarks"), value: request.remarks || dash },
       ]
     : [];
@@ -72,7 +72,7 @@ export function SettlementDetailView({ account, request, onBack, onReceipt }: Se
         ...(request.paymentMode === "cheque"
           ? [{ key: "cheque", label: t("workspace.chequeRef"), value: request.chequeRef || dash }]
           : []),
-        { key: "amount", label: t("workspace.amount"), value: money(request.netPayable) },
+        { key: "amount", label: t("workspace.amount"), value: money(request.payoutAmount ?? request.quote?.renewal?.payout ?? request.netPayable) },
       ]
     : [];
 

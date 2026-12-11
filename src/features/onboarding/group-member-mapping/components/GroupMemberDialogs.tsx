@@ -2,14 +2,22 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowRightLeft, Save, UserMinus, UserPlus } from "lucide-react";
+import { ArrowRightLeft, ChevronLeft, ChevronRight, Save, UserMinus, UserPlus, X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { DateField, SelectField, TextAreaField, TextField } from "@/components/ui/Form";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { showToast } from "@/components/ui/toast";
+import {
+  DEFAULT_SEARCH_DEBOUNCE_MS,
+  isAbortError,
+  useAbortableRequest,
+  useDebouncedValue,
+} from "@/hooks";
 import { fetchGroups } from "@/features/onboarding/group-management/services/group-client";
 import { fetchMembers } from "@/features/onboarding/member-registration/services/member-client";
 import type { Group } from "@/features/onboarding/group-management/types/group.types";
@@ -77,7 +85,13 @@ export function AssignMembersModal({
   onSaved: (message: string) => void;
 }) {
   const t = useTranslations("onboarding.groupMemberMapping");
+  const tCommon = useTranslations("common");
+  const tUi = useTranslations("ui");
   const [keyword, setKeyword] = useState("");
+  const debouncedKeyword = useDebouncedValue(keyword.trim(), DEFAULT_SEARCH_DEBOUNCE_MS);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [lastPage, setLastPage] = useState(1);
   const [joinDate, setJoinDate] = useState(todayYmd());
   const [candidates, setCandidates] = useState<Member[]>([]);
   const [selected, setSelected] = useState<Record<number, MemberRole>>({});
@@ -85,57 +99,83 @@ export function AssignMembersModal({
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
   const [rowErrorId, setRowErrorId] = useState<number | null>(null);
+  const { abort, run } = useAbortableRequest();
 
   const capacity = groupCapacity(group?.memberNo);
   const remaining = Math.max(0, capacity - (group?.activeMembers ?? roster.filter((row) => row.isActive).length));
   const taken = heldRoles(roster);
 
   useEffect(() => {
-    if (!open || !group) return;
+    if (!open || !group) {
+      abort();
+      return;
+    }
     setJoinDate(todayYmd());
     setSelected({});
     setError("");
+    setLoadError("");
     setRowErrorId(null);
     setKeyword("");
+    setPage(1);
+    setTotal(0);
+    setLastPage(1);
     setCandidates([]);
     setReady(false);
-  }, [open, group]);
+  }, [abort, open, group]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedKeyword]);
 
   useEffect(() => {
     if (!open || !group) return;
-    const controller = new AbortController();
-    const handle = window.setTimeout(() => {
-      setLoading(true);
+    if (debouncedKeyword !== keyword.trim()) return;
+    if (debouncedKeyword.length === 1 && !/^\d+$/.test(debouncedKeyword)) return;
+
+    let active = true;
+    setLoading(true);
+    setLoadError("");
+
+    void run((signal) =>
       fetchMembers(
         {
           branchId: group.branchId,
           centerId: group.centerId ?? undefined,
           statusCd: 1,
-          keyword: keyword.trim() || undefined,
+          keyword: debouncedKeyword || undefined,
           perPage: 50,
-          page: 1,
+          page,
         },
-        { signal: controller.signal },
-      )
-        .then((result) => {
-          if (!controller.signal.aborted) setCandidates(result.items);
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) setCandidates([]);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            setLoading(false);
-            setReady(true);
-          }
-        });
-    }, 300);
+        { signal },
+      ),
+    )
+      .then((outcome) => {
+        if (!active || outcome.status === "aborted") return;
+        setCandidates(outcome.data.items);
+        setTotal(outcome.data.meta.total);
+        setLastPage(Math.max(1, outcome.data.meta.lastPage));
+        setReady(true);
+      })
+      .catch((caught: unknown) => {
+        if (!active || isAbortError(caught)) return;
+        setCandidates([]);
+        setLoadError(
+          caught instanceof Error ? caught.message : t("requestFailed"),
+        );
+        setReady(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
     return () => {
-      controller.abort();
-      window.clearTimeout(handle);
+      active = false;
+      abort();
     };
-  }, [open, group, keyword]);
+  }, [abort, debouncedKeyword, group, keyword, open, page, retryCount, run, t]);
 
   const pickedRoles = new Set(Object.values(selected).filter((role) => role !== "Member"));
 
@@ -209,7 +249,34 @@ export function AssignMembersModal({
           value={keyword}
           onChange={setKeyword}
           placeholder={t("searchMembersPlaceholder")}
+          trailing={
+            keyword ? (
+              <button
+                type="button"
+                aria-label={tUi("selectClear")}
+                onClick={() => setKeyword("")}
+                className="rounded-md p-1 text-muted hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : undefined
+          }
         />
+        {loadError ? (
+          <Alert tone="error">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{loadError}</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setRetryCount((c) => c + 1)}
+              >
+                {tCommon("retry")}
+              </Button>
+            </div>
+          </Alert>
+        ) : null}
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <ul className="space-y-2" aria-busy={loading}>
           {loading && !ready
@@ -249,28 +316,37 @@ export function AssignMembersModal({
                 } ${loading ? "opacity-70" : ""}`}
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                  <label className="flex min-w-0 flex-1 items-start gap-3 text-sm">
-                    <input autoComplete="off"
-                      type="checkbox"
-                      className="mt-3"
-                      checked={picked}
+                  <div className="flex min-w-0 flex-1 items-start gap-3 text-sm">
+                    <div className="pt-2.5">
+                      <Checkbox
+                        label=""
+                        aria-label={member.memberName}
+                        checked={picked}
+                        disabled={blocked && !picked}
+                        onChange={() => toggle(member, Boolean(blocked && !picked))}
+                      />
+                    </div>
+                    <button
+                      type="button"
                       disabled={blocked && !picked}
-                      onChange={() => toggle(member, Boolean(blocked && !picked))}
-                    />
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-brand-ink">
-                      {initial}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium text-slate-900">{member.memberName}</span>
-                      <span className="mt-0.5 block truncate text-muted">
-                        {[member.refCode, member.mobileNo].filter(Boolean).join(" · ")}
+                      onClick={() => toggle(member, Boolean(blocked && !picked))}
+                      className="flex min-w-0 flex-1 items-start gap-3 text-start disabled:cursor-not-allowed"
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-semibold text-brand-ink">
+                        {initial}
                       </span>
-                      <span className="mt-0.5 block text-muted">
-                        {[member.genderDesc, member.age].filter((part) => part != null && part !== "").join(" · ")}
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-slate-900">{member.memberName}</span>
+                        <span className="mt-0.5 block truncate text-muted">
+                          {[member.refCode, member.mobileNo].filter(Boolean).join(" · ")}
+                        </span>
+                        <span className="mt-0.5 block text-muted">
+                          {[member.genderDesc, member.age].filter((part) => part != null && part !== "").join(" · ")}
+                        </span>
+                        {reason ? <span className="mt-1 block text-amber-700">{reason}</span> : null}
                       </span>
-                      {reason ? <span className="mt-1 block text-amber-700">{reason}</span> : null}
-                    </span>
-                  </label>
+                    </button>
+                  </div>
                   <Select
                     aria-label={t("role")}
                     size="sm"
@@ -293,6 +369,33 @@ export function AssignMembersModal({
             );
           })}
         </ul>
+        {total > 50 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <span>{tUi("showingRecords", { from: (page - 1) * 50 + 1, to: Math.min(total, (page - 1) * 50 + candidates.length), total })}</span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                icon={ChevronLeft}
+                disabled={loading || page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                {tCommon("previous")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                icon={ChevronRight}
+                disabled={loading || page >= lastPage}
+                onClick={() => setPage((p) => p + 1)}
+              >
+                {tCommon("next")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </div>
     </Modal>
   );
@@ -327,21 +430,32 @@ export function MoveMemberModal({
 
   useEffect(() => {
     if (!open || !group || !row) return;
+    const controller = new AbortController();
     setGroupId("");
     setTargetRoster([]);
     setRole("Member");
     setTransferDate(todayYmd());
     setReason("");
     setFieldError(null);
-    fetchGroups({
-      branchId: group.branchId,
-      centerId: group.centerId ?? undefined,
-      statusCd: 1,
-      perPage: 200,
-      page: 1,
-    })
-      .then((result) => setGroups(result.items.filter((item) => item.groupId !== group.groupId)))
-      .catch(() => setGroups([]));
+    fetchGroups(
+      {
+        branchId: group.branchId,
+        centerId: group.centerId ?? undefined,
+        statusCd: 1,
+        perPage: 200,
+        page: 1,
+      },
+      controller.signal,
+    )
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setGroups(result.items.filter((item) => item.groupId !== group.groupId));
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setGroups([]);
+      });
+    return () => controller.abort();
   }, [open, group, row]);
 
   useEffect(() => {

@@ -1,12 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { Info, Search, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { showToast } from "@/components/ui/toast";
 import { SAVINGS_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
-import { AccountPickerModal } from "@/features/deposits/savings-transaction/components/AccountPickerModal";
 import type { SavingsCustomerAccount } from "@/features/deposits/savings-transaction/types/savings-transaction.types";
+
+const AccountPickerModal = dynamic(
+  () => import("@/features/lookups").then((mod) => mod.SavingsAccountPickerModal),
+  { ssr: false },
+);
 import { initialAmounts, isPostable, parseAmount, type AmountMap } from "../interest-posting.rules";
 import { fetchInterestCalculation, isInterestClientError } from "../services/interest-posting-client";
 import type { InterestRow } from "../types/interest-posting.types";
@@ -24,40 +29,50 @@ export function SingleInterestPanel({ asOnDate, postingDate }: SingleInterestPan
   const { t, money, date } = useInterestFormat();
   const [account, setAccount] = useState<SavingsCustomerAccount | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [rows, setRows] = useState<InterestRow[]>([]);
-  const [amounts, setAmounts] = useState<AmountMap>({});
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [pickerOpened, setPickerOpened] = useState(false);
+  const [calcState, setCalcState] = useState<{
+    key: string;
+    rows: InterestRow[];
+    amounts: AmountMap;
+    error: string | null;
+  }>({ key: "", rows: [], amounts: {}, error: null });
   const [reloadKey, setReloadKey] = useState(0);
   const flow = useInterestPost("single", asOnDate, postingDate, () => setReloadKey((key) => key + 1));
 
+  const requestKey = account && asOnDate ? `${account.accountId}:${asOnDate}:${reloadKey}` : "";
+
   useEffect(() => {
-    if (!account || !asOnDate) {
-      setRows([]);
-      setAmounts({});
-      return;
-    }
+    if (!requestKey || !account) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     fetchInterestCalculation({ mode: "single", accountId: account.accountId, asOnDate }, reloadKey)
       .then((result) => {
         if (cancelled) return;
-        setRows(result.items);
-        setAmounts(initialAmounts(result.items));
+        setCalcState({
+          key: requestKey,
+          rows: result.items,
+          amounts: initialAmounts(result.items),
+          error: null,
+        });
       })
       .catch((reason: unknown) => {
         if (cancelled) return;
-        setRows([]);
-        setError(isInterestClientError(reason) ? reason.message : t("loadFailed"));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        setCalcState({
+          key: requestKey,
+          rows: [],
+          amounts: {},
+          error: isInterestClientError(reason) ? reason.message : t("loadFailed"),
+        });
       });
     return () => {
       cancelled = true;
     };
-  }, [account, asOnDate, reloadKey, t]);
+  }, [account, asOnDate, reloadKey, requestKey, t]);
+
+  const settled = Boolean(requestKey) && calcState.key === requestKey;
+  const loading = Boolean(requestKey) && !settled;
+  const rows = useMemo(() => (settled ? calcState.rows : []), [calcState.rows, settled]);
+  const amounts = useMemo(() => (settled ? calcState.amounts : {}), [calcState.amounts, settled]);
+  const error = settled ? calcState.error : null;
 
   const postable = useMemo(() => rows.filter(isPostable), [rows]);
   const upToDate = rows.length > 0 && postable.length === 0 ? rows[0] : null;
@@ -103,7 +118,7 @@ export function SingleInterestPanel({ asOnDate, postingDate }: SingleInterestPan
             </div>
           )}
           <div className="flex shrink-0 gap-2">
-            <Button type="button" icon={Search} onClick={() => setPickerOpen(true)}>
+            <Button type="button" icon={Search} onClick={() => { setPickerOpened(true); setPickerOpen(true); }}>
               {account ? t("single.change") : t("single.choose")}
             </Button>
             {account ? (
@@ -113,7 +128,6 @@ export function SingleInterestPanel({ asOnDate, postingDate }: SingleInterestPan
                 icon={X}
                 onClick={() => {
                   setAccount(null);
-                  setError(null);
                   flow.setRemarks("");
                 }}
               >
@@ -137,7 +151,12 @@ export function SingleInterestPanel({ asOnDate, postingDate }: SingleInterestPan
           <InterestRowsTable
             rows={rows}
             amounts={amounts}
-            onAmountChange={(id, value) => setAmounts((current) => ({ ...current, [id]: value }))}
+            onAmountChange={(id, value) =>
+              setCalcState((current) => ({
+                ...current,
+                amounts: { ...current.amounts, [id]: value },
+              }))
+            }
             title={t("single.tableTitle")}
             description={t("single.tableDescription", { asOn: date(asOnDate) })}
             loading={loading}
@@ -159,12 +178,14 @@ export function SingleInterestPanel({ asOnDate, postingDate }: SingleInterestPan
         </>
       ) : null}
 
-      <AccountPickerModal
-        open={pickerOpen}
-        selectedAccountId={account?.accountId ?? null}
-        onClose={() => setPickerOpen(false)}
-        onSelect={choose}
-      />
+      {(pickerOpen || pickerOpened) ? (
+        <AccountPickerModal
+          open={pickerOpen}
+          selectedAccountId={account?.accountId ?? null}
+          onClose={() => setPickerOpen(false)}
+          onSelect={choose}
+        />
+      ) : null}
       <InterestPostConfirm
         open={flow.confirmOpen}
         count={postable.length}

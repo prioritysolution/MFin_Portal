@@ -22,6 +22,7 @@ import {
 type BatchItem = GroupCollectionBatch["items"][number];
 
 type Props = {
+  writesEnabled: boolean;
   batchSummary: GroupCollectionBatchSummary;
   branchName: string;
   onClose: () => void;
@@ -35,6 +36,7 @@ function statusTone(status: number): BadgeTone {
 }
 
 export function DepositBatchApprovalModal({
+  writesEnabled,
   batchSummary,
   branchName,
   onClose,
@@ -191,7 +193,7 @@ export function DepositBatchApprovalModal({
                 type="button"
                 variant="danger"
                 icon={XCircle}
-                disabled={loading || loadError != null}
+                disabled={!writesEnabled || loading || loadError != null}
                 onClick={() => onRequestBatchDecision(false)}
               >
                 {tb("rejectBatch")}
@@ -200,7 +202,7 @@ export function DepositBatchApprovalModal({
                 type="button"
                 variant="success"
                 icon={CheckCircle2}
-                disabled={loading || loadError != null}
+                disabled={!writesEnabled || loading || loadError != null}
                 onClick={() => onRequestBatchDecision(true)}
               >
                 {tb("approveBatch")}

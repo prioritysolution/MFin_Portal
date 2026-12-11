@@ -145,7 +145,7 @@ export function termIssues(
   const issues: Partial<Record<TermField, TermIssue>> = {};
   const start = termStartDate(draft, applDate);
   const floor = minStartDate || "";
-  if (!start || (floor && start < floor) || start > todayYmd()) issues.tdStartDate = "start";
+  if (!start || (applDate && start < applDate) || (floor && start < floor) || start > todayYmd()) issues.tdStartDate = "start";
   if (draft.refAcNo.trim().length > 15) issues.tdRefAcNo = "ref";
 
   const yy = wholeNumber(draft.periodYy);

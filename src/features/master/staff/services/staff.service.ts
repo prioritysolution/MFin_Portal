@@ -105,6 +105,7 @@ async function withUnauthorizedClear<T>(run: () => Promise<T>): Promise<T> {
 
 export async function listStaff(
   query: StaffListQuery = {},
+  signal?: AbortSignal,
 ): Promise<StaffListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -113,6 +114,7 @@ export async function listStaff(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           page: query.page ?? 1,
           per_page: query.perPage ?? 20,

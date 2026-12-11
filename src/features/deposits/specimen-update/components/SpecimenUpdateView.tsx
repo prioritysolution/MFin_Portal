@@ -42,6 +42,7 @@ export function SpecimenUpdateView() {
   useEffect(() => {
     if (tab !== "kyc") return;
     let cancelled = false;
+    const controller = new AbortController();
     async function load() {
       setLoading(true);
       setError(false);
@@ -49,13 +50,13 @@ export function SpecimenUpdateView() {
       try {
         const result = await fetchMembers(
           { page, perPage: pageSize },
-          { generation: reloadKey, replace: true },
+          { generation: reloadKey, signal: controller.signal },
         );
         if (cancelled) return;
         setItems(result.items ?? []);
         setMeta(result.meta ?? null);
       } catch (err) {
-        if (cancelled) return;
+        if (cancelled || controller.signal.aborted) return;
         setItems([]);
         setMeta(null);
         setError(true);
@@ -67,6 +68,7 @@ export function SpecimenUpdateView() {
     void load();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [page, pageSize, reloadKey, t, tab]);
 

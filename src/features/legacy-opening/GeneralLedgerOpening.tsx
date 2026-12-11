@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isAbortError } from "@/hooks";
 import { RefreshCw, Save, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -28,84 +29,36 @@ import {
   saveOpeningLedgerBalances,
 } from "./services/opening-ledger-client";
 import type { OpeningLedgerRow } from "./services/opening-ledger.schemas";
-
-type BalanceNature = "DR" | "CR";
-
-type EditableLedgerRow = {
-  rowKey: string;
-  savedId: number | null;
-  ledgerId: number;
-  ledgerCode: string;
-  ledgerName: string;
-  ledgerType: number | null;
-  mainhdId: number | null;
-  mainhdCode: string;
-  mainhdName: string;
-  categId: number | null;
-  categCode: string;
-  categName: string;
-  categyType: BalanceNature | null;
-  subledgId: number | null;
-  subledgCode: string;
-  subledgName: string;
-  openBalance: string;
-  balanceType: BalanceNature;
-  savedSubledgId: number | null;
-  savedBalance: string;
-  savedBalanceType: BalanceNature;
-};
+import {
+  computeTrialBalanceSummary,
+  defaultBalanceType,
+  isRowDirty,
+  normalizeMoney,
+  type BalanceNature,
+  type EditableLedgerRow,
+} from "./general-ledger-opening.utils";
 
 const MONEY_INPUT = /^\d{0,10}(?:\.\d{0,2})?$/;
 const MONEY_VALID = /^\d{1,10}(?:\.\d{1,2})?$/;
 
-function defaultBalanceType(
-  categyType: string | null | undefined,
-  categName: string | null | undefined,
-): BalanceNature {
-  const explicit = (categyType ?? "").trim().toUpperCase();
-  if (explicit === "DR" || explicit === "CR") return explicit;
-  const normalized = (categName ?? "").trim().toLowerCase();
-  if (
-    normalized.includes("liabilit") ||
-    normalized.includes("income") ||
-    normalized.includes("revenue") ||
-    normalized.includes("capital") ||
-    normalized.includes("equity")
-  ) {
-    return "CR";
-  }
-  return "DR";
-}
-
-function normalizeMoney(raw: string): string {
-  const n = Number(raw);
-  return Number.isFinite(n) ? n.toFixed(2) : raw;
-}
-
-function isRowDirty(row: EditableLedgerRow): boolean {
-  if (row.savedId == null) {
-    return row.openBalance.trim() !== "";
-  }
-  const currentNum = row.openBalance.trim() ? normalizeMoney(row.openBalance.trim()) : "";
-  return (
-    currentNum !== row.savedBalance ||
-    row.balanceType !== row.savedBalanceType ||
-    (row.subledgId ?? null) !== (row.savedSubledgId ?? null)
-  );
-}
-
 async function fetchAllPages<T>(
-  loader: (page: number) => Promise<{ items: T[]; meta: { hasMore?: boolean; lastPage?: number } | null }>,
+  loader: (
+    page: number,
+    signal?: AbortSignal,
+  ) => Promise<{ items: T[]; meta: { hasMore?: boolean; lastPage?: number } | null }>,
+  signal?: AbortSignal,
 ): Promise<T[]> {
   const all: T[] = [];
   let page = 1;
   while (true) {
-    const res = await loader(page);
+    if (signal?.aborted) break;
+    const res = await loader(page, signal);
     all.push(...res.items);
-    const hasMore =
-      res.meta?.hasMore ??
-      (res.meta?.lastPage != null ? page < res.meta.lastPage : res.items.length === 200);
-    if (!hasMore || res.items.length === 0 || page >= 25) break;
+    const hasMore = res.meta
+      ? Boolean(res.meta.hasMore || (res.meta.lastPage != null && page < res.meta.lastPage))
+      : res.items.length === 200;
+    if (!hasMore) break;
+    if (res.items.length === 0 || page >= 25) throw new Error("Incomplete ledger directory; totals and actions are unavailable.");
     page += 1;
   }
   return all;
@@ -201,6 +154,7 @@ export function GeneralLedgerOpening({
 
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadedDraftScope, setLoadedDraftScope] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -221,13 +175,21 @@ export function GeneralLedgerOpening({
   const [notice, setNotice] = useToastText();
 
   const yearId = selectedFinYear?.yearId;
+  const scopeReady = loadedDraftScope === `${yearId ?? ""}:${branchId ?? ""}`;
+  const loadedBranchesRef = useRef(false);
+  const loadedScopeRef = useRef<string | null>(null);
+  const loadedDraftScopeRef = useRef<string | null>(null);
+  const draftRowsRef = useRef(new Map<string, EditableLedgerRow[]>());
+  const rowsRef = useRef(rows);
+  useEffect(() => { rowsRef.current = rows; }, [rows]);
 
   useEffect(() => {
-    if (!visible || !canSwitchBranch) return;
-    let cancelled = false;
-    void fetchBranchList({ page: 1, perPage: 200, isActive: 1 })
+    if (!visible || !canSwitchBranch || loadedBranchesRef.current) return;
+    const controller = new AbortController();
+    void fetchBranchList({ page: 1, perPage: 200, isActive: 1 }, controller.signal)
       .then((res) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
+        loadedBranchesRef.current = true;
         setBranches(res.items);
         setBranchId((current) => {
           if (current != null && res.items.some((b) => b.branchId === current)) return current;
@@ -236,14 +198,21 @@ export function GeneralLedgerOpening({
       })
       .catch(() => {});
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [visible, canSwitchBranch]);
 
   useEffect(() => {
     if (!visible) return;
     if (canSwitchBranch && branchId == null) return;
-    let cancelled = false;
+    if (savingAll || savingKey || busyDelete) return;
+    const scopeKey = `${yearId ?? ""}:${branchId ?? ""}:${reloadKey}`;
+    if (loadedScopeRef.current === scopeKey) return;
+    const draftScope = `${yearId ?? ""}:${branchId ?? ""}`;
+    if (loadedDraftScopeRef.current) {
+      draftRowsRef.current.set(loadedDraftScopeRef.current, rowsRef.current.filter(isRowDirty));
+    }
+    const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
 
@@ -255,31 +224,46 @@ export function GeneralLedgerOpening({
       let savedTotal = 0;
       let current = 1;
       while (true) {
-        const res = await fetchOpeningLedgerBalances({
-          ...(yearId != null ? { year_id: yearId } : {}),
-          ...(branchId != null ? { branch_id: branchId } : {}),
-          page: current,
-          per_page: 200,
-        });
+        if (controller.signal.aborted) break;
+        const res = await fetchOpeningLedgerBalances(
+          {
+            ...(yearId != null ? { year_id: yearId } : {}),
+            ...(branchId != null ? { branch_id: branchId } : {}),
+            page: current,
+            per_page: 200,
+          },
+          controller.signal,
+        );
         saved.push(...res.items);
         debit = Number(res.meta.total_debit ?? 0);
         credit = Number(res.meta.total_credit ?? 0);
         diff = res.meta.difference != null ? Number(res.meta.difference) : Math.abs(debit - credit);
         savedTotal = res.meta.saved_count ?? res.meta.total;
-        if (!res.meta.has_more || res.items.length === 0 || current >= 25) break;
+        const hasMore = res.meta.has_more || current < res.meta.last_page;
+        if (!hasMore) break;
+        if (res.items.length === 0 || current >= 25) throw new Error("Incomplete opening balances; totals and actions are unavailable.");
         current += 1;
       }
       return { saved, debit, credit, diff, savedTotal };
     };
 
     void Promise.all([
-      fetchAllPages((p) => fetchAcctLedgerList({ isActive: 1, page: p, perPage: 200 })),
+      fetchAllPages(
+        (p, signal) => fetchAcctLedgerList({ isActive: 1, page: p, perPage: 200 }, signal),
+        controller.signal,
+      ),
       loadSavedBalances(),
-      fetchAllPages((p) => fetchAcctCategoryList({ page: p, perPage: 200 })).catch(() => []),
-      fetchAllPages((p) => fetchAcctHeadList({ isActive: 1, page: p, perPage: 200 })).catch(() => []),
+      fetchAllPages(
+        (p, signal) => fetchAcctCategoryList({ page: p, perPage: 200 }, signal),
+        controller.signal,
+      ),
+      fetchAllPages(
+        (p, signal) => fetchAcctHeadList({ isActive: 1, page: p, perPage: 200 }, signal),
+        controller.signal,
+      ),
     ])
       .then(([ledgers, savedData, loadedCategories, loadedHeads]) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const ledgerById = new Map(ledgers.map((l) => [l.ledgerId, l]));
         const categoryTypeById = new Map(
           loadedCategories
@@ -315,7 +299,20 @@ export function GeneralLedgerOpening({
           }
         }
 
-        setRows(built);
+        loadedScopeRef.current = scopeKey;
+        const drafts = draftRowsRef.current.get(draftScope) ?? [];
+        const draftByKey = new Map(drafts.map((row) => [row.rowKey, row]));
+        const restored = built.map((row) => {
+          const draft = draftByKey.get(row.rowKey);
+          if (!draft) return row;
+          draftByKey.delete(row.rowKey);
+          return { ...row, openBalance: draft.openBalance, balanceType: draft.balanceType, subledgId: draft.subledgId, subledgCode: draft.subledgCode, subledgName: draft.subledgName };
+        });
+        if (draftByKey.size) throw new Error("A saved ledger changed while edits were pending. Drafts are retained; reconcile before continuing.");
+        loadedDraftScopeRef.current = draftScope;
+        setLoadedDraftScope(draftScope);
+        rowsRef.current = restored;
+        setRows(restored);
         setCategories(loadedCategories);
         setMainHeads(loadedHeads);
         setTotalDebit(savedData.debit);
@@ -326,8 +323,7 @@ export function GeneralLedgerOpening({
         setSelected([]);
       })
       .catch((err: unknown) => {
-        if (cancelled) return;
-        setRows([]);
+        if (controller.signal.aborted || isAbortError(err)) return;
         setLoadError(
           isOpeningLedgerClientError(err) || err instanceof Error
             ? err.message
@@ -335,13 +331,13 @@ export function GeneralLedgerOpening({
         );
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [visible, branchId, yearId, canSwitchBranch, reloadKey, t]);
+  }, [visible, branchId, yearId, canSwitchBranch, reloadKey, t, savingAll, savingKey, busyDelete]);
 
   const syncTotalsFromApi = useCallback(async () => {
     try {
@@ -431,30 +427,7 @@ export function GeneralLedgerOpening({
 
   const dirtyRows = useMemo(() => rows.filter(isRowDirty), [rows]);
 
-  const liveSummary = useMemo(() => {
-    let debitPaise = 0;
-    let creditPaise = 0;
-    let entered = 0;
-    for (const row of rows) {
-      const raw = row.openBalance.trim();
-      if (!raw) continue;
-      const num = Number(raw);
-      if (!Number.isFinite(num) || num < 0) continue;
-      entered += 1;
-      const paise = Math.round(num * 100);
-      if (row.balanceType === "CR") creditPaise += paise;
-      else debitPaise += paise;
-    }
-    const diffPaise = debitPaise - creditPaise;
-    return {
-      entered,
-      total: rows.length,
-      debit: debitPaise / 100,
-      credit: creditPaise / 100,
-      diff: Math.abs(diffPaise) / 100,
-      higherSide: diffPaise > 0 ? ("DR" as const) : diffPaise < 0 ? ("CR" as const) : null,
-    };
-  }, [rows]);
+  const liveSummary = useMemo(() => computeTrialBalanceSummary(rows), [rows]);
 
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredRows.length / pageSize)));
   const pagedRows = useMemo(
@@ -528,7 +501,7 @@ export function GeneralLedgerOpening({
   }
 
   async function handleSaveRow(row: EditableLedgerRow) {
-    if (savingKey || savingAll) return;
+    if (!scopeReady || loading || loadError || savingKey || savingAll) return;
     const issue = validateRow(row);
     if (issue) {
       setRowErrors((current) => ({ ...current, [row.rowKey]: issue }));
@@ -567,7 +540,7 @@ export function GeneralLedgerOpening({
   }
 
   async function handleSaveAllDirty() {
-    if (savingAll || savingKey || dirtyRows.length === 0) return;
+    if (!scopeReady || loading || loadError || savingAll || savingKey || dirtyRows.length === 0) return;
 
     const validationFailures: Record<string, string> = {};
     for (const row of dirtyRows) {
@@ -861,13 +834,13 @@ export function GeneralLedgerOpening({
 
       <DataTable
         title={t("tableTitle")}
-        description={t("tableDescription", {
+        description={loadError || loading || !scopeReady ? "" : t("tableDescription", {
           saved: savedCount,
           debit: money(totalDebit),
           credit: money(totalCredit),
           diff: money(balanceDiff),
         })}
-        data={pagedRows}
+        data={loadError || loading || !scopeReady ? [] : pagedRows}
         columns={columns}
         getRowKey={(row) => row.rowKey}
         loading={loading}
@@ -894,7 +867,7 @@ export function GeneralLedgerOpening({
               size="sm"
               icon={Save}
               loading={savingAll}
-              disabled={loading || savingAll || dirtyRows.length === 0}
+              disabled={loading || !scopeReady || Boolean(loadError) || savingAll || dirtyRows.length === 0}
               onClick={() => void handleSaveAllDirty()}
             >
               {t("saveAll", { count: dirtyRows.length })}
@@ -955,7 +928,7 @@ export function GeneralLedgerOpening({
         }}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+      {!loading && !loadError && scopeReady && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
         <Button
           type="button"
           variant="danger"
@@ -1002,7 +975,7 @@ export function GeneralLedgerOpening({
             ) : null}
           </div>
         </div>
-      </div>
+      </div>}
 
       <ConfirmDialog
         open={pendingDelete !== null}

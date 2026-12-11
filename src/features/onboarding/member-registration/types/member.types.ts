@@ -119,6 +119,7 @@ export type Member = {
 };
 
 export type MemberListQuery = {
+  exactCode?: string;
   page?: number;
   perPage?: number;
   memberId?: number;
@@ -132,6 +133,7 @@ export type MemberListQuery = {
 };
 
 export type MemberListResult = {
+  exactLookupSupported?: boolean;
   items: Member[];
   meta: {
     total: number;

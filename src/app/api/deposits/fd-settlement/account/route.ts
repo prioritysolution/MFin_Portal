@@ -9,7 +9,7 @@ export async function GET(request: Request) {
     const accountId = Number(new URL(request.url).searchParams.get("account_id"));
     const result = await getSettlementAccount(accountId, {
       branchId: resolveBranchFilter(user, undefined),
-    });
+    }, request.signal);
     return NextResponse.json({ success: true, message: "Account retrieved", data: result });
   } catch (error) {
     return toBffErrorResponse(error);

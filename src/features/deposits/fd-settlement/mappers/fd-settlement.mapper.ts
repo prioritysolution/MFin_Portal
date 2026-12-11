@@ -19,9 +19,10 @@ import type {
   SettlementRequest,
   SettlementType,
 } from "../types/fd-settlement.types";
+import { apiDateToIso, isoDateToApi } from "@/lib/date-format";
 
 /** Code tables shared with Laravel. See docs/fd-settlement-api.md. */
-export const SETTLEMENT_TYPE_CD: Record<SettlementType, number> = { maturity: 1, premature: 2 };
+export const SETTLEMENT_TYPE_CD: Record<SettlementType, number> = { maturity: 1, premature: 2, renewal: 3 };
 export const REASON_CD: Record<ReasonCode, number> = { customer: 1, financial: 2, other: 3 };
 export const PAY_MODE_CD: Record<PaymentMode, number> = { cash: 1, cheque: 2, neft: 3, savings: 4 };
 export const REQUEST_STATUS_CD: Record<RequestStatus, number> = {
@@ -77,11 +78,33 @@ export function mapSettlementAccountDto(dto: SettlementAccountDto): SettlementAc
     branchName: text(dto.branch_name),
     scheme: pick<SchemeCode>(dto.scheme_type, ["FD", "MIS", "OTHER"], "OTHER"),
     schemeName: text(dto.scheme_name),
+    schemeCode: text(dto.scheme_code),
+    productName: text(dto.prod_type_desc),
+    maturityInstruction: dto.maturity_instruction_cd ?? null,
+    isRenewable: dto.is_renewable === true,
+    confirmedTerms: dto.confirmed_terms ?? null,
+    openingSlab: dto.opening_slab ?? null,
+    period: [dto.period_yy ?? null, dto.period_mm ?? null, dto.period_dd ?? null],
+    installmentCount: dto.inst_no ?? null,
+    payoutSavingsAccounts: dto.payout_savings_accounts?.filter((row) => row.account_id > 0).map((row) => ({
+      accountId: row.account_id,
+      accountNo: text(row.full_account_no) || text(row.account_no),
+      name: text(row.holder_name) || text(row.name),
+    })) ?? (dto.sb_account_id && dto.sb_account_id > 0 ? [{
+      accountId: dto.sb_account_id,
+      accountNo: text(dto.sb_account_no),
+      name: text(dto.sb_holder_name) || text(dto.holder_name),
+    }] : []),
     status: pick<AccountStatus>(dto.account_status, ["active", "matured", "closed", "settled"], "active"),
     principal: amount(dto.principal_amount),
+    currentBalance: dto.current_balance ?? null,
+    maturityAmount: dto.maturity_amount ?? null,
+    elapsedDays: dto.elapsed_days ?? null,
+    elapsedMonths: dto.elapsed_months ?? null,
+    lockEndDate: apiDateToIso(dto.lock_end_date) ?? "",
     ratePercent: amount(dto.roi),
-    openDate: text(dto.start_date),
-    maturityDate: text(dto.maturity_date),
+    openDate: apiDateToIso(dto.opening_date ?? dto.start_date) ?? "",
+    maturityDate: apiDateToIso(dto.maturity_date) ?? "",
     tenureMonths: dto.period_months ?? 0,
     payoutFrequency: dto.payout_type === "periodic" ? "periodic" : "cumulative",
     eligible: dto.eligible ?? restriction == null,
@@ -113,7 +136,14 @@ export function mapSettlementQuoteDto(dto: SettlementQuoteDto): SettlementQuote 
   if (dto.net_payable == null) return null;
   return {
     quoteId: text(dto.quote_id),
-    expiresOn: text(dto.valid_till),
+    settlementDate: apiDateToIso(dto.settlement_date) ?? "",
+    settlementType: SETTLEMENT_TYPES.get(dto.settlement_type_cd ?? 0) ?? null,
+    appliedSlab: dto.applied_slab ?? null,
+    renewal: dto.charge_context?.renewal_amount != null && dto.charge_context.payout_amount != null
+      ? { principal: dto.charge_context.renewal_amount, payout: dto.charge_context.payout_amount, terms: dto.charge_context.renewal_terms, slab: dto.applied_slab }
+      : null,
+    warning: text(dto.warning),
+    expiresOn: apiDateToIso(dto.valid_till) ?? "",
     principal: amount(dto.principal_amount),
     interest: amount(dto.interest_amount),
     overdueInterest: amount(dto.overdue_interest),
@@ -128,6 +158,19 @@ export function mapSettlementQuoteDto(dto: SettlementQuoteDto): SettlementQuote 
       revision: dto.charge_context.revision ?? null,
       chargeId: dto.charge_context.charge_id ?? null,
       penaltyRate: dto.charge_context.penalty_rate ?? null,
+      interestMethod: dto.charge_context.interest_method ?? null,
+      interestMethodDesc: dto.charge_context.interest_method_desc ?? null,
+      baseRate: dto.charge_context.base_rate ?? null,
+      rateSlabId: dto.charge_context.rate_slab_id ?? null,
+      savingsRateAccountId: dto.charge_context.savings_rate_account_id ?? null,
+      penaltyBaseAmount: dto.charge_context.penalty_base_amount ?? null,
+      penaltyBasis: dto.charge_context.penalty_basis ?? null,
+      defaultPenaltyRate: dto.charge_context.default_penalty_rate ?? null,
+      penaltyRateOverride: dto.charge_context.penalty_rate_override ?? null,
+      openingSlabId: dto.charge_context.opening_slab_id ?? null,
+      overdueDays: dto.charge_context.overdue_days ?? null,
+      overdueRate: dto.charge_context.overdue_rate ?? null,
+      overdueBaseAmount: dto.charge_context.overdue_base_amount ?? null,
     } : null,
   };
 }
@@ -135,14 +178,22 @@ export function mapSettlementQuoteDto(dto: SettlementQuoteDto): SettlementQuote 
 export function mapSettlementRequestDto(dto: SettlementRequestDto): SettlementRequest {
   return {
     id: dto.settlement_id,
+    savingsAccountId: dto.sb_account_id ?? null,
+    penaltyRateOverride: dto.penalty_rate_override ?? null,
+    renewalId: dto.renewal_id ?? null,
+    renewalAmount: dto.renewal_amount ?? null,
+    renewalRate: dto.renewal_roi ?? null,
+    renewedMaturityDate: apiDateToIso(dto.renewed_maturity_date) ?? "",
+    renewedMaturityAmount: dto.renewed_maturity_amount ?? null,
+    payoutAmount: dto.payout_amount ?? null,
     accountId: dto.account_id,
     accountNumber: text(dto.account_no),
     customerName: text(dto.holder_name),
     branchName: text(dto.branch_name),
     status: REQUEST_STATUSES.get(dto.status_cd) ?? "draft",
-    settlementType: SETTLEMENT_TYPES.get(dto.settlement_type_cd ?? 0) ?? "maturity",
-    settlementDate: text(dto.settlement_date),
-    reason: REASONS.get(dto.reason_cd ?? 0) ?? "other",
+    settlementType: SETTLEMENT_TYPES.get(dto.settlement_type_cd ?? 0) ?? (dto.renewal_id != null ? "renewal" : "maturity"),
+    settlementDate: apiDateToIso(dto.settlement_date) ?? "",
+    reason: REASONS.get(dto.reason_cd ?? 0) ?? "",
     remarks: text(dto.remarks),
     paymentMode: PAY_MODES.get(dto.pay_mode_cd ?? 0) ?? "",
     beneficiaryAccount: text(dto.beneficiary_account),
@@ -153,7 +204,7 @@ export function mapSettlementRequestDto(dto: SettlementRequestDto): SettlementRe
     rejectionReason: text(dto.rejection_reason),
     receiptRef: text(dto.receipt_no),
     netPayable: dto.net_payable ?? null,
-    quote: mapSettlementQuoteDto(dto),
+    quote: [dto.principal_amount, dto.interest_amount, dto.overdue_interest, dto.interest_recovery, dto.penalty_amount, dto.tds_amount, dto.other_deductions, dto.net_payable].every((value) => value != null) ? mapSettlementQuoteDto(dto) : null,
   };
 }
 
@@ -176,17 +227,12 @@ export function mapSettlementSaveToFields(values: SettlementSaveValues): Record<
     account_id: values.accountId,
     status_cd: values.submit ? REQUEST_STATUS_CD.pending : REQUEST_STATUS_CD.draft,
     settlement_type_cd: SETTLEMENT_TYPE_CD[values.settlementType],
-    settlement_date: values.settlementDate,
+    settlement_date: isoDateToApi(values.settlementDate) ?? undefined,
     reason_cd: REASON_CD[values.reason],
     remarks: values.remarks || undefined,
     pay_mode_cd: values.paymentMode ? PAY_MODE_CD[values.paymentMode] : undefined,
     sb_account_id: values.paymentMode === "savings" ? values.sbAccountId : undefined,
-    beneficiary_account: values.paymentMode === "neft" ? values.beneficiaryAccount : undefined,
-    beneficiary_name: values.beneficiaryName || undefined,
-    ifsc: values.paymentMode === "neft" ? values.ifsc : undefined,
-    cheque_ref: values.paymentMode === "cheque" ? values.chequeRef : undefined,
     net_payable: values.netPayable,
-    quote_id: values.quoteId || undefined,
   };
   return Object.fromEntries(
     Object.entries(fields).flatMap(([key, value]) => (value == null || value === "" ? [] : [[key, String(value)]])),

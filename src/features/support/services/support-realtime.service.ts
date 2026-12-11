@@ -2,12 +2,11 @@ import "server-only";
 
 import { api } from "@/lib/api/client";
 import { endpoints, joinApiUrl } from "@/lib/api/endpoints";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, mapStatusToApiErrorCode } from "@/lib/api/errors";
 import { getSessionUser } from "@/lib/auth/session";
 import { getSupportApiConfig, supportClientListHeaders } from "@/lib/config/support-api";
 import { mapSupportRealtime, supportAuthEndpoint } from "@/features/support/mappers/support-ticket.mapper";
 import { readSupportClientToken } from "@/features/support/services/support-client-token";
-import type { SupportRealtimeConfig } from "@/features/support/types/support-ticket.types";
 import { TICKET_NUMBER_PATTERN } from "@/features/support/types/support-ticket.types";
 
 const CUSTOMER_CHANNEL = /^private-customer\.[A-Za-z0-9._-]{1,120}$/;
@@ -19,25 +18,6 @@ function supportCall(headers: HeadersInit) {
     baseUrl: getSupportApiConfig().url,
     headers,
   };
-}
-
-/** Direct Reverb listener. Apache proxies the socket on the API port, so the browser must not open this. */
-const DIRECT_REVERB_PORT = 8094;
-
-/** API host and port, used only when the realtime payload still points at the direct Reverb port. */
-function socketFromApiUrl(apiUrl: string): Pick<SupportRealtimeConfig, "host" | "port" | "scheme"> | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(apiUrl);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  const scheme = parsed.protocol === "https:" ? "https" : "http";
-  const portNumber = parsed.port ? Number(parsed.port) : scheme === "https" ? 443 : 80;
-  const host = parsed.hostname.toLowerCase();
-  if (!host || !Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) return null;
-  return { host, port: portNumber, scheme };
 }
 
 async function requireClient() {
@@ -54,8 +34,8 @@ async function requireClient() {
   return client;
 }
 
-/** Customer websocket settings. Null when this user has not raised a ticket yet. */
-export async function getSupportRealtime(number?: string | null): Promise<SupportRealtimeConfig | null> {
+/** Return the upstream error status; expose only public fields from successful configuration. */
+export async function getSupportRealtime(number?: string | null, signal?: AbortSignal): Promise<{ status: number; body: unknown }> {
   const ticketNumber = number?.trim().toUpperCase() ?? "";
   if (ticketNumber && !TICKET_NUMBER_PATTERN.test(ticketNumber)) {
     throw new ApiError({
@@ -67,31 +47,36 @@ export async function getSupportRealtime(number?: string | null): Promise<Suppor
 
   const user = await getSessionUser();
   const client = await requireClient();
-  if (!user || !client) return null;
-  const phone = (user.userPhone || user.userMob || client.phone).trim();
-  if (!phone) return null;
+  if (!user || !client) return { status: 401, body: { success: false, message: "Support session required", data: null } };
+  const phone = client.phone.trim();
+  if (!phone) return { status: 503, body: { success: false, message: "Support phone unavailable", data: null } };
 
-  const config = getSupportApiConfig();
-  const data = await api.get<unknown>(endpoints.supportTicket.realtime, {
-    ...supportCall(supportClientListHeaders(config, client.token)),
-    expectEnvelope: true,
-    searchParams: {
-      phone,
-      number: ticketNumber || undefined,
-    },
-  });
-  const mapped = mapSupportRealtime(data);
-  if (!mapped || mapped.port !== DIRECT_REVERB_PORT) return mapped;
-  const socket = socketFromApiUrl(config.url);
-  if (!socket || socket.port === DIRECT_REVERB_PORT) return null;
-  return { ...mapped, host: socket.host, port: socket.port, scheme: socket.scheme };
+  let config: ReturnType<typeof getSupportApiConfig>;
+  try { config = getSupportApiConfig(); }
+  catch { return { status: 503, body: { success: false, message: "Support configuration unavailable", data: null } }; }
+  const url = new URL(joinApiUrl(config.url, endpoints.supportTicket.realtime));
+  url.searchParams.set("phone", phone);
+  if (ticketNumber) url.searchParams.set("number", ticketNumber);
+  let response: Response;
+  try {
+    response = await fetch(url, { headers: supportClientListHeaders(config, client.token), cache: "no-store", redirect: "error", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000) });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return { status: 502, body: { success: false, message: "Support backend unreachable", data: null } };
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) return { status: response.status, body: body ?? { success: false, message: "Support request failed", data: null } };
+  const envelope = body && typeof body === "object" ? body as Record<string, unknown> : {};
+  const mapped = envelope.success === true ? mapSupportRealtime(envelope.data) : null;
+  if (!mapped) return { status: 503, body: { success: false, message: "Realtime configuration unavailable", data: null } };
+  return { status: response.status, body: { success: true, message: typeof envelope.message === "string" ? envelope.message : "Realtime ready", data: mapped } };
 }
 
 /**
  * Private-channel auth for Echo. The support API returns `{ auth }` here,
  * not the usual success envelope. Phone comes from the sealed client token.
  */
-export async function authorizeSupportRealtime(input: unknown): Promise<{ auth: string }> {
+export async function authorizeSupportRealtime(input: unknown, signal?: AbortSignal): Promise<{ auth: string }> {
   const record =
     typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
   const socketId = typeof record.socket_id === "string" ? record.socket_id.trim() : "";
@@ -108,8 +93,8 @@ export async function authorizeSupportRealtime(input: unknown): Promise<{ auth: 
   if (!client) {
     throw new ApiError({
       message: "Sign in is required.",
-      status: 403,
-      code: "FORBIDDEN",
+      status: 401,
+      code: "UNAUTHORIZED",
     });
   }
 
@@ -118,6 +103,7 @@ export async function authorizeSupportRealtime(input: unknown): Promise<{ auth: 
   const settings = await api.get<unknown>(endpoints.supportTicket.realtime, {
     ...supportCall(headers),
     expectEnvelope: true,
+    signal,
     searchParams: { phone: client.phone || undefined },
   });
   const authUrl =
@@ -135,13 +121,15 @@ export async function authorizeSupportRealtime(input: unknown): Promise<{ auth: 
       phone: client.phone,
     }),
     cache: "no-store",
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
+    redirect: "error",
   });
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     throw new ApiError({
       message: "You do not have access to this action.",
-      status: response.status === 401 ? 403 : response.status,
-      code: "FORBIDDEN",
+      status: response.status,
+      code: mapStatusToApiErrorCode(response.status),
     });
   }
   const body = typeof payload === "object" && payload !== null ? (payload as Record<string, unknown>) : {};

@@ -1,4 +1,5 @@
 import "server-only";
+import { requireVerifiedFinancialWrites } from "@/lib/api/verified-financial-writes";
 
 import { api } from "@/lib/api/client";
 import { financeApprovalEndpoints as approval } from "@/lib/api/finance-approval-endpoints";
@@ -167,6 +168,8 @@ export async function actOnFinanceApproval(
     const parsed = financeApprovalActionSchema.safeParse(input);
     if (!parsed.success) throw validationError(parsed.error);
     const action: FinanceApprovalActionInput = parsed.data;
+    if (action.itemType === "td_settlement") await requireVerifiedFinancialWrites("td_settlement_writes");
+    if (action.itemType === "savings_transaction") await requireVerifiedFinancialWrites("savings_transaction_writes");
     if ((page === "membership" && action.itemType !== "share_subscription") ||
         (page === "deposit" && action.itemType === "share_subscription")) {
       throw failedResponse(null, "Invalid approval type for this queue");

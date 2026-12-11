@@ -67,6 +67,7 @@ function parseRow(row: unknown): AcctLedger | null {
 /** Laravel: GET /api/AcctLedgerList */
 export async function listAcctLedgers(
   query: AcctLedgerListQuery = {},
+  signal?: AbortSignal,
 ): Promise<AcctLedgerListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -75,6 +76,7 @@ export async function listAcctLedgers(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           page: query.page ?? 1,
           per_page: clampPerPage(query.perPage),
@@ -83,6 +85,7 @@ export async function listAcctLedgers(
           keyword: query.keyword,
           ledger_type: query.ledgerType,
           categ_name: query.categName,
+          categ_id: query.categId,
           is_active: query.isActive,
         },
       },

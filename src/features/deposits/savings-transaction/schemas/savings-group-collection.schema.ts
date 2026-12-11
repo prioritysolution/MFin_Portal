@@ -86,6 +86,9 @@ export const groupCollectionInputSchema = z.object({
     amount: z.string().regex(/^\d{1,8}(?:\.\d{1,2})?$/).refine((value) => Number(value) > 0),
   })).min(1).max(200),
 }).superRefine(({ transactionType, mode, utrNo, items, transDate, effectDate }, ctx) => {
+  if (transactionType === 2 && mode !== "CA") {
+    ctx.addIssue({ code: "custom", path: ["mode"], message: "Group withdrawals only accept Cash (CA)." });
+  }
   if (transactionType === 1 && mode && mode !== "CA" && mode !== "OL") {
     ctx.addIssue({ code: "custom", path: ["mode"], message: "Group deposits only accept Cash (CA) or Bank Transfer (OL)." });
   }

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { Check, ChevronLeft, ChevronRight, Search, Users } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Search, Users, X } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -10,16 +10,23 @@ import { Modal } from "@/components/ui/Modal";
 import { TextField } from "@/components/ui/Form";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { meetsSearchThreshold } from "@/components/shared/search";
+import {
+  DEFAULT_SEARCH_DEBOUNCE_MS,
+  isAbortError,
+  useAbortableRequest,
+  useDebouncedValue,
+} from "@/hooks";
 import {
   fetchSavingsCustomers,
   isSavingsTransactionClientError,
-} from "../services/savings-transaction-client";
+} from "@/features/deposits/savings-transaction/services/savings-transaction-client";
 import type {
   SavingsCustomer,
   SavingsCustomerAccount,
-} from "../types/savings-transaction.types";
+} from "@/features/deposits/savings-transaction/types/savings-transaction.types";
 
-type AccountPickerModalProps = {
+export type SavingsAccountPickerModalProps = {
   open: boolean;
   selectedAccountId: number | null;
   initialKeyword?: string;
@@ -28,89 +35,126 @@ type AccountPickerModalProps = {
 };
 
 const PAGE_SIZE = 20;
+const MIN_CHARS = 2;
 
-export function AccountPickerModal({
+function isExactAccountToken(term: string): boolean {
+  const trimmed = term.trim();
+  if (!trimmed) return false;
+  return /^#?\d+$/.test(trimmed) || /^[A-Za-z0-9/-]*\d+[A-Za-z0-9/-]*$/.test(trimmed);
+}
+
+export function SavingsAccountPickerModal({
   open,
   selectedAccountId,
   initialKeyword = "",
   onClose,
   onSelect,
-}: AccountPickerModalProps) {
+}: SavingsAccountPickerModalProps) {
   const t = useTranslations("deposits.savingsTransaction");
+  const tUi = useTranslations("ui");
   const format = useFormatter();
 
   const trimmedInitial = initialKeyword.trim();
   const [draft, setDraft] = useState(trimmedInitial);
-  const [query, setQuery] = useState({ keyword: trimmedInitial, page: 1 });
-  const [customers, setCustomers] = useState<SavingsCustomer[]>([]);
+  const [page, setPage] = useState(1);
+  const [explicitKeyword, setExplicitKeyword] = useState<string | null>(null);
   const [holder, setHolder] = useState<SavingsCustomer | null>(null);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [seenOpen, setSeenOpen] = useState(open);
+  const [resultState, setResultState] = useState<{
+    key: string;
+    customers: SavingsCustomer[];
+    total: number;
+    error: string | null;
+  }>({ key: "", customers: [], total: 0, error: null });
+
+  const { abort, run } = useAbortableRequest();
 
   if (open !== seenOpen) {
     setSeenOpen(open);
     if (open) {
       setDraft(trimmedInitial);
       setHolder(null);
-      setQuery((current) =>
-        current.keyword === trimmedInitial && current.page === 1
-          ? current
-          : { keyword: trimmedInitial, page: 1 },
-      );
+      setPage(1);
+      setExplicitKeyword(null);
     }
   }
 
-  const load = useCallback(
-    async (keyword: string, page: number, signal: AbortSignal) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const result = await fetchSavingsCustomers({
-          keyword: keyword || undefined,
+  const debouncedDraft = useDebouncedValue(
+    draft.trim(),
+    DEFAULT_SEARCH_DEBOUNCE_MS,
+  );
+  const effectiveKeyword =
+    explicitKeyword !== null && explicitKeyword === draft.trim()
+      ? explicitKeyword
+      : debouncedDraft;
+
+  const [seenKeyword, setSeenKeyword] = useState(effectiveKeyword);
+  if (effectiveKeyword !== seenKeyword) {
+    setSeenKeyword(effectiveKeyword);
+    setPage(1);
+  }
+
+  const canQuery =
+    open &&
+    !holder &&
+    (effectiveKeyword
+      ? meetsSearchThreshold(effectiveKeyword, MIN_CHARS, isExactAccountToken)
+      : explicitKeyword === "");
+
+  const requestKey = canQuery ? `${effectiveKeyword}#${page}` : "";
+
+  useEffect(() => {
+    if (!open || !requestKey) {
+      abort();
+      return;
+    }
+
+    let active = true;
+    void run((signal) =>
+      fetchSavingsCustomers(
+        {
+          keyword: effectiveKeyword || undefined,
           page,
           perPage: PAGE_SIZE,
-        }, signal);
-        if (signal.aborted) return;
-        setCustomers(result.items);
-        setTotal(result.meta?.total ?? result.items.length);
-      } catch (err) {
-        if (signal.aborted) return;
-        setCustomers([]);
-        setTotal(0);
-        setError(isSavingsTransactionClientError(err) ? err.message : t("picker.loadError"));
-      } finally {
-        if (!signal.aborted) setLoading(false);
-      }
-    },
-    [t],
-  );
+        },
+        signal,
+      ),
+    )
+      .then((outcome) => {
+        if (!active || outcome.status === "aborted") return;
+        setResultState({
+          key: requestKey,
+          customers: outcome.data.items,
+          total: outcome.data.meta?.total ?? outcome.data.items.length,
+          error: null,
+        });
+      })
+      .catch((err: unknown) => {
+        if (!active || isAbortError(err)) return;
+        setResultState({
+          key: requestKey,
+          customers: [],
+          total: 0,
+          error: isSavingsTransactionClientError(err) ? err.message : t("picker.loadError"),
+        });
+      });
 
-  useEffect(() => {
-    if (!open || holder) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void load(query.keyword, query.page, controller.signal);
-    }, 0);
     return () => {
-      controller.abort();
-      window.clearTimeout(timer);
+      active = false;
+      abort();
     };
-  }, [open, holder, query, load]);
-
-  useEffect(() => {
-    if (!open || holder) return;
-    const keyword = draft.trim();
-    if (keyword === query.keyword) return;
-    const timer = window.setTimeout(() => setQuery({ keyword, page: 1 }), 350);
-    return () => window.clearTimeout(timer);
-  }, [draft, open, holder, query.keyword]);
+  }, [abort, effectiveKeyword, open, page, requestKey, run, t]);
 
   function submitSearch(event?: FormEvent) {
     event?.preventDefault();
+    event?.stopPropagation();
+    const keyword = draft.trim();
+    if (keyword && !meetsSearchThreshold(keyword, MIN_CHARS, isExactAccountToken)) {
+      return;
+    }
     setHolder(null);
-    setQuery({ keyword: draft.trim(), page: 1 });
+    setPage(1);
+    setExplicitKeyword(keyword);
   }
 
   function chooseCustomer(customer: SavingsCustomer) {
@@ -121,11 +165,17 @@ export function AccountPickerModal({
     setHolder(customer);
   }
 
+  const loading = Boolean(requestKey) && resultState.key !== requestKey;
+  const hasLoaded = Boolean(requestKey) && resultState.key === requestKey;
+  const customers = requestKey ? resultState.customers : [];
+  const total = requestKey ? resultState.total : 0;
+  const error = hasLoaded ? resultState.error : null;
+
   const money = (value: number | null) =>
     value == null ? "—" : format.number(value, { style: "currency", currency: "INR" });
 
-  const from = total === 0 ? 0 : (query.page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(total, (query.page - 1) * PAGE_SIZE + customers.length);
+  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(total, (page - 1) * PAGE_SIZE + customers.length);
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
@@ -209,9 +259,28 @@ export function AccountPickerModal({
                 <TextField
                   label={t("picker.filter")}
                   value={draft}
-                  onChange={setDraft}
+                  onChange={(next) => {
+                    setDraft(next);
+                    setExplicitKeyword(null);
+                  }}
                   placeholder={t("form.accountPlaceholder")}
                   autoFocus
+                  trailing={
+                    draft ? (
+                      <button
+                        type="button"
+                        aria-label={tUi("selectClear")}
+                        onClick={() => {
+                          setDraft("");
+                          setExplicitKeyword(null);
+                          setPage(1);
+                        }}
+                        className="rounded-md p-1 text-muted hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    ) : undefined
+                  }
                 />
               </div>
               <Button type="submit" icon={Search} loading={loading} className="w-full sm:w-auto">
@@ -219,9 +288,23 @@ export function AccountPickerModal({
               </Button>
             </form>
 
+            {draft.trim().length > 0 &&
+            !meetsSearchThreshold(draft, MIN_CHARS, isExactAccountToken) ? (
+              <p className="text-xs text-muted">
+                {tUi("searchMinChars", { count: MIN_CHARS })}
+              </p>
+            ) : null}
+
             {error ? <Alert tone="error">{error}</Alert> : null}
 
-            {loading && customers.length === 0 ? (
+            {!canQuery && !hasLoaded && !loading ? (
+              <EmptyState
+                className="rounded-xl border border-dashed border-border"
+                icon={<Search className="h-5 w-5" aria-hidden="true" />}
+                title={tUi("searchPromptTitle")}
+                message={tUi("searchPromptMessage", { count: MIN_CHARS })}
+              />
+            ) : loading && customers.length === 0 ? (
               <div className="space-y-2" aria-label={t("picker.loading")}>
                 <Skeleton className="h-14 w-full" />
                 <Skeleton className="h-14 w-full" />
@@ -335,8 +418,8 @@ export function AccountPickerModal({
                     size="sm"
                     variant="secondary"
                     icon={ChevronLeft}
-                    disabled={loading || query.page <= 1}
-                    onClick={() => setQuery((current) => ({ ...current, page: current.page - 1 }))}
+                    disabled={loading || page <= 1}
+                    onClick={() => setPage((current) => current - 1)}
                   >
                     {t("picker.previous")}
                   </Button>
@@ -345,8 +428,8 @@ export function AccountPickerModal({
                     size="sm"
                     variant="secondary"
                     icon={ChevronRight}
-                    disabled={loading || query.page >= lastPage}
-                    onClick={() => setQuery((current) => ({ ...current, page: current.page + 1 }))}
+                    disabled={loading || page >= lastPage}
+                    onClick={() => setPage((current) => current + 1)}
                   >
                     {t("picker.next")}
                   </Button>

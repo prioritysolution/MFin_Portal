@@ -1,9 +1,11 @@
 import "server-only";
+import { requireVerifiedFinancialWrites } from "@/lib/api/verified-financial-writes";
 
 import { api } from "@/lib/api/client";
 import { endpoints } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
 import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
+import { apiDateToIso, isoDateToApi } from "@/lib/date-format";
 import { legacyRecordId, sameRecordCode, type RecordRef } from "@/lib/navigation/record-code";
 import type { LaravelResponse, LaravelSuccessResponse } from "@/types/api";
 import { settlementAccountCode } from "../fd-settlement.routes";
@@ -118,15 +120,21 @@ function parseRequest(row: unknown): SettlementRequest {
 /** Laravel: GET /api/TdSettlementAccountList */
 export async function listSettlementAccounts(
   query: SettlementAccountQuery,
+  signal?: AbortSignal,
 ): Promise<ListResult<SettlementAccount>> {
   return withToken(async (token) => {
     const payload = await api.get<LaravelResponse<unknown>>(endpoints.tdSettlement.accountList, {
       accessToken: token,
+      signal,
       expectEnvelope: false,
       searchParams: {
         page: query.page ?? 1,
         per_page: clampPerPage(query.perPage),
         scheme_type: query.scheme,
+        section: query.section,
+        prod_type_cd: query.productTypeCd,
+        scheme_id: query.schemeId,
+        cust_type_cd: query.customerTypeCd,
         keyword: query.keyword,
         branch_id: query.branchId,
         account_status: accountStatusParam(query.status),
@@ -145,6 +153,7 @@ export async function listSettlementAccounts(
 export async function getSettlementAccount(
   accountId: number,
   scope: Scope,
+  signal?: AbortSignal,
 ): Promise<SettlementAccountDetail> {
   if (!Number.isInteger(accountId) || accountId <= 0) {
     throw new ApiError({ message: "Deposit account not found", status: 404, code: "NOT_FOUND" });
@@ -152,6 +161,7 @@ export async function getSettlementAccount(
   return withToken(async (token) => {
     const payload = await api.get<LaravelResponse<unknown>>(endpoints.tdSettlement.accountGet, {
       accessToken: token,
+      signal,
       expectEnvelope: false,
       searchParams: { account_id: accountId, branch_id: scope.branchId },
     });
@@ -159,6 +169,10 @@ export async function getSettlementAccount(
     const parsed = settlementAccountDetailDtoSchema.safeParse(data);
     if (!parsed.success) throw unexpected("Deposit account response was unexpected");
     const account = mapSettlementAccountDto(parsed.data.account);
+    account.defaultSettlementDate = apiDateToIso(parsed.data.default_settlement_date ?? parsed.data.account.default_settlement_date) ?? "";
+    account.serverDatetime = parsed.data.server_datetime ?? parsed.data.account.server_datetime ?? "";
+    account.canOverridePenaltyRate = parsed.data.can_override_penalty_rate === true;
+    account.canSettleDuringLock = parsed.data.can_settle_during_lock === true;
     if (scope.branchId != null && account.branchId !== scope.branchId) {
       throw new ApiError({ message: "Forbidden", status: 403, code: "FORBIDDEN" });
     }
@@ -186,25 +200,43 @@ export async function resolveSettlementAccountRef(
 }
 
 /** Laravel: GET /api/TdSettlementCalculate */
-export async function calculateSettlement(input: unknown, scope: Scope): Promise<SettlementQuote> {
+export async function calculateSettlement(input: unknown, scope: Scope, signal?: AbortSignal): Promise<SettlementQuote> {
+  await requireVerifiedFinancialWrites("td_settlement_writes");
   const validated = settlementCalculateSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
+  if (validated.data.settlementType === "renewal") throw new ApiError({ status: 503, code: "SERVER", message: "Renewal calculations are unavailable until the current tenant contract is verified." });
   return withToken(async (token) => {
     const payload = await api.get<LaravelResponse<unknown>>(endpoints.tdSettlement.calculate, {
       accessToken: token,
+      signal,
       expectEnvelope: false,
       searchParams: {
         account_id: validated.data.accountId,
         settlement_type_cd: SETTLEMENT_TYPE_CD[validated.data.settlementType],
-        settlement_date: validated.data.settlementDate,
+        settlement_date: isoDateToApi(validated.data.settlementDate) ?? validated.data.settlementDate,
+        penalty_rate_override: validated.data.penaltyRateOverride,
         branch_id: scope.branchId,
       },
     });
     const { data } = ensureSuccess(payload, "Settlement could not be calculated");
     const parsed = settlementQuoteDtoSchema.safeParse(data);
+    if (parsed.success && [parsed.data.principal_amount, parsed.data.interest_amount, parsed.data.overdue_interest, parsed.data.penalty_amount, parsed.data.interest_recovery, parsed.data.tds_amount, parsed.data.other_deductions, parsed.data.net_payable].some((value) => value == null)) throw unexpected("Settlement quote amounts were incomplete");
     const quote = parsed.success ? mapSettlementQuoteDto(parsed.data) : null;
     if (!quote) throw unexpected("Calculation response was unexpected");
-    if (validated.data.settlementType === "premature" && quote.quoteId.startsWith("Q2-") && (!quote.chargeContext?.slabId || !quote.chargeContext.bandId || !quote.chargeContext.revision)) throw unexpected("Settlement charge context was incomplete");
+    if (quote.settlementDate && validated.data.settlementDate && quote.settlementDate !== validated.data.settlementDate) throw unexpected("Settlement quote date does not match the request");
+    if (parsed.success && parsed.data.settlement_type_cd != null && parsed.data.settlement_type_cd !== SETTLEMENT_TYPE_CD[validated.data.settlementType]) throw unexpected("Settlement quote type does not match the request");
+    if (!quote.quoteId) throw unexpected("Settlement quote identifier was missing");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(quote.settlementDate)) throw unexpected("Settlement quote date was missing");
+    if (validated.data.settlementType === "renewal" && (
+      !quote.renewal ||
+      quote.renewal.principal <= 0 ||
+      quote.renewal.payout < 0 ||
+      quote.settlementType !== "renewal" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(quote.settlementDate)
+    )) {
+      throw unexpected("Renewal quote was incomplete");
+    }
+    if (quote.chargeContext?.bandId != null && (!quote.chargeContext.slabId || !quote.chargeContext.revision)) throw unexpected("Settlement charge context was incomplete");
     return quote;
   });
 }
@@ -212,10 +244,12 @@ export async function calculateSettlement(input: unknown, scope: Scope): Promise
 /** Laravel: GET /api/TdSettlementList */
 export async function listSettlementRequests(
   query: SettlementRequestQuery,
+  signal?: AbortSignal,
 ): Promise<ListResult<SettlementRequest>> {
   return withToken(async (token) => {
     const payload = await api.get<LaravelResponse<unknown>>(endpoints.tdSettlement.list, {
       accessToken: token,
+      signal,
       expectEnvelope: false,
       searchParams: {
         page: query.page ?? 1,
@@ -239,8 +273,12 @@ export async function saveSettlement(
   document: File | null,
   scope: Scope,
 ): Promise<{ item: SettlementRequest; message: string }> {
+  await requireVerifiedFinancialWrites("td_settlement_writes");
   const validated = settlementSaveSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
+  if (validated.data.settlementType === "renewal" || validated.data.penaltyRateOverride != null || document || (validated.data.paymentMode && validated.data.paymentMode !== "cash" && validated.data.paymentMode !== "savings")) {
+    throw new ApiError({ status: 422, code: "VALIDATION", message: "This settlement write contract supports only cash or savings payouts, without renewal, penalty overrides or documents." });
+  }
   return withToken(async (token) => {
     const body = new FormData();
     for (const [key, value] of Object.entries(mapSettlementSaveToFields(validated.data))) {
@@ -262,6 +300,7 @@ export async function runSettlementAction(
   input: unknown,
   scope: Scope,
 ): Promise<{ item: SettlementRequest; message: string }> {
+  await requireVerifiedFinancialWrites("td_settlement_writes");
   const validated = settlementActionSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
   const action = validated.data;
@@ -278,7 +317,7 @@ export async function runSettlementAction(
             endpoints.tdSettlement.approve,
             {
               settlement_id: action.settlementId,
-              approve: action.action === "approve" ? 1 : 0,
+              approve: action.action === "approve",
               remarks: action.action === "reject" ? action.reason : undefined,
               ...branch,
             },

@@ -2,7 +2,12 @@
  * Browser-safe Staff helpers — BFF only, never Laravel token.
  */
 
-import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import {
+  bffGet,
+  bffMutate,
+  MASTER_CACHE_PREFIX,
+  MASTER_CACHE_TTL,
+} from "@/lib/client";
 import type {
   Staff,
   StaffCreateInput,
@@ -83,72 +88,51 @@ function listQueryKey(query: StaffListQuery): string {
 
 export async function fetchStaffList(
   query: StaffListQuery = {},
+  signal?: AbortSignal,
 ): Promise<StaffListResult> {
   const qs = listQueryKey(query);
-  return dedupeRequest(
-    `master:staff:${qs}`,
-    async () => {
-      const response = await fetch(
-        `/api/master/staff${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-        },
-      );
-      return parseEnvelope<StaffListResult>(response);
+  return bffGet<StaffListResult>(
+    `/api/master/staff${qs === "default" ? "" : `?${qs}`}`,
+    {
+      signal,
+      dedupeKey: `master:staff:${qs}`,
+      ttlMs: MASTER_CACHE_TTL.staff,
+      scope: "master",
+      clone: true,
     },
-    0,
   );
 }
 
-export async function fetchStaffLookups(): Promise<StaffLookups> {
-  return dedupeRequest(
-    "master:staff:lookups",
-    async () => {
-      const response = await fetch("/api/master/staff/lookups", {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        credentials: "same-origin",
-      });
-      return parseEnvelope<StaffLookups>(response);
-    },
-    0,
-  );
+export async function fetchStaffLookups(
+  signal?: AbortSignal,
+): Promise<StaffLookups> {
+  return bffGet<StaffLookups>("/api/master/staff/lookups", {
+    signal,
+    dedupeKey: "master:staff:lookups",
+    ttlMs: MASTER_CACHE_TTL.staff,
+    scope: "master",
+    clone: true,
+  });
 }
 
 export async function createStaff(
   input: StaffCreateInput,
 ): Promise<StaffMutationResult> {
-  const response = await fetch("/api/master/staff", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({ action: "create", ...input }),
-  });
-  const data = await parseEnvelope<StaffMutationResult>(response);
-  clearDedupe();
-  return data;
+  return bffMutate<StaffMutationResult>(
+    "/api/master/staff",
+    { action: "create", ...input },
+    { invalidateKeys: [MASTER_CACHE_PREFIX.staff] },
+  );
 }
 
 export async function updateStaff(
   input: StaffUpdateInput,
 ): Promise<StaffMutationResult> {
-  const response = await fetch("/api/master/staff", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({ action: "update", ...input }),
-  });
-  const data = await parseEnvelope<StaffMutationResult>(response);
-  clearDedupe();
-  return data;
+  return bffMutate<StaffMutationResult>(
+    "/api/master/staff",
+    { action: "update", ...input },
+    { invalidateKeys: [MASTER_CACHE_PREFIX.staff] },
+  );
 }
 
 export async function fetchStaff(staffId: number): Promise<Staff | null> {
@@ -162,14 +146,11 @@ export async function fetchStaff(staffId: number): Promise<Staff | null> {
 }
 
 export async function setStaffFieldStatus(staffId: number, isFieldStaff: boolean): Promise<void> {
-  const response = await fetch("/api/master/staff/field-status", {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify({ staffId, isFieldStaff }),
-  });
-  await parseEnvelope<{ staffId: number; isFieldStaff: boolean }>(response);
-  clearDedupe();
+  await bffMutate<{ staffId: number; isFieldStaff: boolean }>(
+    "/api/master/staff/field-status",
+    { staffId, isFieldStaff },
+    { invalidateKeys: [MASTER_CACHE_PREFIX.staff] },
+  );
 }
 
 export type StaffModuleOption = { moduleId: number; moduleKey: string; moduleName: string };

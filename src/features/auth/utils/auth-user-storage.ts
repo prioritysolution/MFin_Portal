@@ -7,7 +7,27 @@ function canUseStorage(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
+function userScopeSignature(user: Partial<AuthUser> | null): string {
+  if (!user || typeof user.userId !== "number" || typeof user.orgId !== "number") {
+    return "";
+  }
+  return JSON.stringify([
+    user.orgId,
+    user.userId,
+    user.branchId,
+    user.roleId,
+    user.isAdmin,
+    user.isHead,
+    user.roles,
+  ]);
+}
+
 export function storeAuthUser(user: AuthUser): void {
+  const prevSig = userScopeSignature(getStoredAuthUser());
+  const nextSig = userScopeSignature(user);
+  if (prevSig !== nextSig) {
+    clearDedupe();
+  }
   if (!canUseStorage()) return;
   try {
     window.localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(user));

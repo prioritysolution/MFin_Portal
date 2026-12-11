@@ -3,7 +3,11 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
-import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import {
+  bffGet,
+  bffMutate,
+  MASTER_CACHE_PREFIX,
+} from "@/lib/client";
 import type {
   AcctLedger,
   AcctLedgerCreateInput,
@@ -18,41 +22,6 @@ export type AcctLedgerClientError = {
   code?: string;
   details?: unknown;
 };
-
-type Envelope<T> = {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  errors?: unknown;
-};
-
-async function parseEnvelope<T>(response: Response): Promise<T> {
-  let payload: Envelope<T> = {};
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: AcctLedgerClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 422
-            ? "VALIDATION"
-            : response.status === 404
-              ? "NOT_FOUND"
-              : "UNEXPECTED",
-    };
-    throw error;
-  }
-
-  return payload.data as T;
-}
 
 export function isAcctLedgerClientError(
   value: unknown,
@@ -75,62 +44,43 @@ function listQueryKey(query: AcctLedgerListQuery): string {
   if (query.keyword) params.set("keyword", query.keyword);
   if (query.ledgerType) params.set("ledger_type", query.ledgerType);
   if (query.categName) params.set("categ_name", query.categName);
+  if (query.categId != null) params.set("categ_id", String(query.categId));
   if (query.isActive != null) params.set("is_active", String(query.isActive));
   return params.toString() || "default";
 }
 
 export async function fetchAcctLedgerList(
   query: AcctLedgerListQuery = {},
+  signal?: AbortSignal,
 ): Promise<AcctLedgerListResult> {
   const qs = listQueryKey(query);
-  return dedupeRequest(
-    `master:acct-ledger:${qs}`,
-    async () => {
-      const response = await fetch(
-        `${endpoints.bff.acctLedger}${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        },
-      );
-      return parseEnvelope<AcctLedgerListResult>(response);
+  return bffGet<AcctLedgerListResult>(
+    `${endpoints.bff.acctLedger}${qs === "default" ? "" : `?${qs}`}`,
+    {
+      signal,
+      dedupeKey: `master:acct-ledger:${qs}`,
+      ttlMs: 0,
+      scope: "master",
     },
-    0,
   );
 }
 
 export async function createAcctLedger(
   input: AcctLedgerCreateInput,
 ): Promise<AcctLedger> {
-  const response = await fetch(endpoints.bff.acctLedger, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({ action: "create", ...input }),
-  });
-  const data = await parseEnvelope<AcctLedger>(response);
-  clearDedupe();
-  return data;
+  return bffMutate<AcctLedger>(
+    endpoints.bff.acctLedger,
+    { action: "create", ...input },
+    { invalidateKeys: [MASTER_CACHE_PREFIX.acctLedger] },
+  );
 }
 
 export async function updateAcctLedger(
   input: AcctLedgerUpdateInput,
 ): Promise<AcctLedger> {
-  const response = await fetch(endpoints.bff.acctLedger, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({ action: "update", ...input }),
-  });
-  const data = await parseEnvelope<AcctLedger>(response);
-  clearDedupe();
-  return data;
+  return bffMutate<AcctLedger>(
+    endpoints.bff.acctLedger,
+    { action: "update", ...input },
+    { invalidateKeys: [MASTER_CACHE_PREFIX.acctLedger] },
+  );
 }

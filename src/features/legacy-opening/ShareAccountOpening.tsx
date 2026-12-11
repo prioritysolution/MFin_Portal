@@ -6,7 +6,7 @@ import { DateField, TextField } from "@/components/ui/Form";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { BatchFormActions } from "./BatchFormActions";
 import { CollapsibleOpeningCard } from "./CollapsibleOpeningCard";
-import { OpeningCustomerField } from "./OpeningCustomerField";
+import { OpeningCustomerSearchField } from "@/features/lookups";
 import { OpeningDraftTable } from "./OpeningDraftTable";
 import { initialShareEntry, shareAmountPaise, type ShareEntry } from "./share.form";
 import { saveDraft } from "./services/opening-deposit-client";
@@ -192,7 +192,7 @@ export function ShareAccountOpening({
               <h3 id="share-basic" className="text-sm font-semibold text-foreground">
                 {tCommon("basicDetails")}
               </h3>
-              <OpeningCustomerField
+              <OpeningCustomerSearchField
                 label={tFields("customerNo")}
                 type={2}
                 value={form.member}

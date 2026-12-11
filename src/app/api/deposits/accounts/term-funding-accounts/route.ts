@@ -43,7 +43,7 @@ export async function GET(request: Request) {
         custIdPrimary,
         branchId,
         instAmount,
-      });
+      }, request.signal);
 
       return NextResponse.json({
         success: true,

@@ -1,12 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { Search, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { showToast } from "@/components/ui/toast";
 import { SAVINGS_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
-import { AccountPickerModal } from "@/features/deposits/savings-transaction/components/AccountPickerModal";
 import type { SavingsCustomerAccount } from "@/features/deposits/savings-transaction/types/savings-transaction.types";
+
+const AccountPickerModal = dynamic(
+  () => import("@/features/lookups").then((mod) => mod.SavingsAccountPickerModal),
+  { ssr: false },
+);
 import {
   initialChargeAmounts,
   isDefaultSelected,
@@ -28,46 +33,54 @@ export function SingleChargePanel({ chargeDate }: SingleChargePanelProps) {
   const { t, money, date } = useChargeFormat();
   const [account, setAccount] = useState<SavingsCustomerAccount | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [rows, setRows] = useState<ChargeRow[]>([]);
-  const [amounts, setAmounts] = useState<ChargeAmountMap>({});
-  const [selected, setSelected] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [pickerOpened, setPickerOpened] = useState(false);
+  const [calcState, setCalcState] = useState<{
+    key: string;
+    rows: ChargeRow[];
+    amounts: ChargeAmountMap;
+    selected: string[];
+    error: string | null;
+  }>({ key: "", rows: [], amounts: {}, selected: [], error: null });
   const [reloadKey, setReloadKey] = useState(0);
   const flow = useChargePost("single", chargeDate, () => setReloadKey((key) => key + 1));
 
+  const requestKey = account && chargeDate ? `${account.accountId}:${chargeDate}:${reloadKey}` : "";
+
   useEffect(() => {
-    if (!account || !chargeDate) {
-      setRows([]);
-      setAmounts({});
-      setSelected([]);
-      return;
-    }
+    if (!requestKey || !account) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setRows([]);
-    setSelected([]);
     fetchChargeCalculation({ mode: "single", accountId: account.accountId, chargeDate }, reloadKey)
       .then((result) => {
         if (cancelled) return;
-        setRows(result.items);
-        setAmounts(initialChargeAmounts(result.items));
-        setSelected(result.items.filter(isDefaultSelected).map((row) => row.rowKey));
+        setCalcState({
+          key: requestKey,
+          rows: result.items,
+          amounts: initialChargeAmounts(result.items),
+          selected: result.items.filter(isDefaultSelected).map((row) => row.rowKey),
+          error: null,
+        });
       })
       .catch((reason: unknown) => {
         if (cancelled) return;
-        setRows([]);
-        setSelected([]);
-        setError(isChargeClientError(reason) ? reason.message : t("loadFailed"));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        setCalcState({
+          key: requestKey,
+          rows: [],
+          amounts: {},
+          selected: [],
+          error: isChargeClientError(reason) ? reason.message : t("loadFailed"),
+        });
       });
     return () => {
       cancelled = true;
     };
-  }, [account, chargeDate, reloadKey, t]);
+  }, [account, chargeDate, reloadKey, requestKey, t]);
+
+  const settled = Boolean(requestKey) && calcState.key === requestKey;
+  const loading = Boolean(requestKey) && !settled;
+  const rows = useMemo(() => (settled ? calcState.rows : []), [calcState.rows, settled]);
+  const amounts = useMemo(() => (settled ? calcState.amounts : {}), [calcState.amounts, settled]);
+  const selected = useMemo(() => (settled ? calcState.selected : []), [calcState.selected, settled]);
+  const error = settled ? calcState.error : null;
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const selectedRows = useMemo(() => rows.filter((row) => selectedSet.has(row.rowKey)), [rows, selectedSet]);
@@ -114,7 +127,7 @@ export function SingleChargePanel({ chargeDate }: SingleChargePanelProps) {
             </div>
           )}
           <div className="flex shrink-0 gap-2">
-            <Button type="button" icon={Search} onClick={() => setPickerOpen(true)}>
+            <Button type="button" icon={Search} onClick={() => { setPickerOpened(true); setPickerOpen(true); }}>
               {account ? t("single.change") : t("single.choose")}
             </Button>
             {account ? (
@@ -124,7 +137,6 @@ export function SingleChargePanel({ chargeDate }: SingleChargePanelProps) {
                 icon={X}
                 onClick={() => {
                   setAccount(null);
-                  setError(null);
                   flow.setRemarks("");
                 }}
               >
@@ -140,9 +152,16 @@ export function SingleChargePanel({ chargeDate }: SingleChargePanelProps) {
           <ChargeRowsTable
             rows={rows}
             amounts={amounts}
-            onAmountChange={(key, value) => setAmounts((current) => ({ ...current, [key]: value }))}
+            onAmountChange={(key, value) =>
+              setCalcState((current) => ({
+                ...current,
+                amounts: { ...current.amounts, [key]: value },
+              }))
+            }
             selectedKeys={selected}
-            onSelectionChange={setSelected}
+            onSelectionChange={(nextSelected) =>
+              setCalcState((current) => ({ ...current, selected: nextSelected }))
+            }
             shortAccountIds={short}
             showAccount={false}
             title={t("single.tableTitle")}
@@ -170,12 +189,14 @@ export function SingleChargePanel({ chargeDate }: SingleChargePanelProps) {
         </>
       ) : null}
 
-      <AccountPickerModal
-        open={pickerOpen}
-        selectedAccountId={account?.accountId ?? null}
-        onClose={() => setPickerOpen(false)}
-        onSelect={choose}
-      />
+      {(pickerOpen || pickerOpened) ? (
+        <AccountPickerModal
+          open={pickerOpen}
+          selectedAccountId={account?.accountId ?? null}
+          onClose={() => setPickerOpen(false)}
+          onSelect={choose}
+        />
+      ) : null}
       <ChargePostConfirm
         open={flow.confirmOpen}
         rows={selectedRows}

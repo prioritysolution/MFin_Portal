@@ -3,7 +3,9 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
-import { dedupeRequest } from "@/lib/client/request-dedupe";
+import { bffGet } from "@/lib/client";
+import type { PaginationMeta } from "@/types/api";
+import { dedupeRequest, MASTER_CACHE_TTL } from "@/lib/client";
 import { SAVINGS_DEPOSIT_TYPE } from "../deposit-account.constants";
 import { compressSignatoryImage } from "./compress-signatory-image";
 import type { TermQuote, TermQuoteRequest } from "../term-quote";
@@ -157,6 +159,7 @@ function listQueryKey(query: DepositAccountListQuery): string {
   if (query.fromDate) params.set("from_date", query.fromDate);
   if (query.toDate) params.set("to_date", query.toDate);
   if (query.search) params.set("search", query.search);
+  if (query.exactAccountNo) params.set("exact_account_no", query.exactAccountNo);
   if (query.allTypes) params.set("all_types", "1");
   return params.toString() || "default";
 }
@@ -166,20 +169,24 @@ export async function fetchDepositAccounts(
   signal?: AbortSignal,
 ): Promise<DepositAccountListResult> {
   const qs = listQueryKey(query);
-  const load = async () => {
-      const response = await fetch(
-        `${endpoints.bff.depositAccounts}${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-          signal,
-        },
-      );
-      return parseEnvelope<DepositAccountListResult>(response);
-    };
-  return signal ? load() : dedupeRequest(`deposits:accounts:${qs}`, load, 0);
+  const load = async (requestSignal?: AbortSignal) => {
+    const response = await fetch(
+      `${endpoints.bff.depositAccounts}${qs === "default" ? "" : `?${qs}`}`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: requestSignal,
+      },
+    );
+    return parseEnvelope<DepositAccountListResult>(response);
+  };
+  return dedupeRequest(
+    `deposits:accounts:${qs}`,
+    (upstreamSignal) => load(upstreamSignal),
+    { signal, ttlMs: 0, scope: "auth" },
+  );
 }
 
 async function postAccount<T>(body: unknown): Promise<T> {
@@ -220,6 +227,7 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 
 export async function fetchDepositProducts(
   query: DepositProductQuery = {},
+  signal?: AbortSignal,
 ): Promise<DepositProductType[]> {
   const params = new URLSearchParams();
   params.set("deposit_type_cd", String(query.depositTypeCd ?? SAVINGS_DEPOSIT_TYPE));
@@ -228,8 +236,19 @@ export async function fetchDepositProducts(
   const qs = params.toString();
   return dedupeRequest(
     `deposits:products:${qs}`,
-    () => getJson<DepositProductType[]>(`${endpoints.bff.depositAccountProducts}?${qs}`, AbortSignal.timeout(20000)),
-    0,
+    (upstreamSignal) =>
+      getJson<DepositProductType[]>(
+        `${endpoints.bff.depositAccountProducts}?${qs}`,
+        typeof AbortSignal.any === "function"
+          ? AbortSignal.any([upstreamSignal, AbortSignal.timeout(20_000)])
+          : upstreamSignal,
+      ),
+    {
+      signal,
+      ttlMs: MASTER_CACHE_TTL.depositProducts,
+      scope: "master",
+      clone: true,
+    },
   );
 }
 
@@ -277,12 +296,13 @@ export async function closeDepositAccount(
 
 export async function fetchDepositNominees(
   accountId: number,
+  signal?: AbortSignal,
 ): Promise<DepositNominee[]> {
   const params = new URLSearchParams();
   params.set("account_id", String(accountId));
   return dedupeRequest(
     `deposits:nominees:${accountId}`,
-    async () => {
+    async (upstreamSignal) => {
       const response = await fetch(
         `${endpoints.bff.depositAccountNominees}?${params.toString()}`,
         {
@@ -290,11 +310,12 @@ export async function fetchDepositNominees(
           headers: { Accept: "application/json" },
           credentials: "same-origin",
           cache: "no-store",
+          signal: upstreamSignal,
         },
       );
       return parseEnvelope<DepositNominee[]>(response);
     },
-    0,
+    { signal, ttlMs: 0, scope: "auth" },
   );
 }
 
@@ -331,12 +352,13 @@ export async function changeDepositNomineeStatus(
 
 export async function fetchDepositSignatories(
   accountId: number,
+  signal?: AbortSignal,
 ): Promise<DepositSignatory[]> {
   const params = new URLSearchParams();
   params.set("account_id", String(accountId));
   return dedupeRequest(
     `deposits:signatories:${accountId}`,
-    async () => {
+    async (upstreamSignal) => {
       const response = await fetch(
         `${endpoints.bff.depositAccountSignatories}?${params.toString()}`,
         {
@@ -344,11 +366,12 @@ export async function fetchDepositSignatories(
           headers: { Accept: "application/json" },
           credentials: "same-origin",
           cache: "no-store",
+          signal: upstreamSignal,
         },
       );
       return parseEnvelope<DepositSignatory[]>(response);
     },
-    0,
+    { signal, ttlMs: 0, scope: "auth" },
   );
 }
 
@@ -418,7 +441,7 @@ export async function fetchDepositCustomers(
   if (query.page != null) params.set("page", String(query.page));
   if (query.perPage != null) params.set("per_page", String(query.perPage));
   const qs = params.toString();
-  const load = async () => {
+  const load = async (requestSignal?: AbortSignal) => {
     const response = await fetch(
       `${endpoints.bff.depositAccountCustomers}?${qs}`,
       {
@@ -426,31 +449,60 @@ export async function fetchDepositCustomers(
         headers: { Accept: "application/json" },
         credentials: "same-origin",
         cache: "no-store",
-        signal,
+        signal: requestSignal,
       },
     );
     return parseEnvelope<DepositCustomer[]>(response);
   };
-  return signal ? load() : dedupeRequest(`deposits:customers:${qs}`, load, 0);
+  return dedupeRequest(
+    `deposits:customers:${qs}`,
+    (upstreamSignal) => load(upstreamSignal),
+    { signal, ttlMs: 0, scope: "auth" },
+  );
+}
+
+/** Paginated variant; the original array-returning API remains available. */
+export async function fetchDepositCustomersPage(
+  query: DepositCustomerQuery,
+  signal?: AbortSignal,
+): Promise<{ items: DepositCustomer[]; meta: PaginationMeta | null; exactLookupSupported?: boolean }> {
+  const params = new URLSearchParams({ kind: query.kind, include_meta: "1" });
+  if (query.keyword) params.set("keyword", query.keyword);
+  if (query.exactCode) params.set("exact_code", query.exactCode);
+  if (query.customerId != null) params.set("customer_id", String(query.customerId));
+  if (query.branchId != null) params.set("branch_id", String(query.branchId));
+  if (query.page != null) params.set("page", String(query.page));
+  if (query.perPage != null) params.set("per_page", String(query.perPage));
+  const result = await bffGet<{ items: DepositCustomer[]; meta: PaginationMeta | null; exactLookupSupported?: boolean } | DepositCustomer[]>(`${endpoints.bff.depositAccountCustomers}?${params}`, {
+    signal, dedupeKey: `deposits:customers-page:${params}`, ttlMs: 0, scope: "auth",
+  });
+  return Array.isArray(result) ? { items: result, meta: null } : result;
 }
 
 export async function fetchDepositProductSchemes(
   depositTypeCd = 1,
+  signal?: AbortSignal,
 ): Promise<DepositProductSchemeGroup[]> {
   return dedupeRequest(
     `deposits:product-schemes:${depositTypeCd}`,
-    async () => {
+    async (upstreamSignal) => {
       const response = await fetch(
         `${endpoints.bff.depositProductSchemes}?deposit_type_cd=${depositTypeCd}`,
         {
           method: "GET",
           headers: { Accept: "application/json" },
           credentials: "same-origin",
+          signal: upstreamSignal,
         },
       );
       return parseEnvelope<DepositProductSchemeGroup[]>(response);
     },
-    0,
+    {
+      signal,
+      ttlMs: MASTER_CACHE_TTL.depositSchemes,
+      scope: "master",
+      clone: true,
+    },
   );
 }
 
@@ -464,7 +516,7 @@ export async function fetchTermFundingAccounts(
   params.set("branch_id", String(query.branchId));
   if (query.instAmount?.trim()) params.set("inst_amount", query.instAmount.trim());
   const qs = params.toString();
-  const load = async () => {
+  const load = async (requestSignal?: AbortSignal) => {
     const response = await fetch(
       `${endpoints.bff.termDepositFundingAccounts}?${qs}`,
       {
@@ -472,12 +524,16 @@ export async function fetchTermFundingAccounts(
         headers: { Accept: "application/json" },
         credentials: "same-origin",
         cache: "no-store",
-        signal,
+        signal: requestSignal,
       },
     );
     return parseEnvelope<TermFundingAccount[]>(response);
   };
-  return signal ? load() : dedupeRequest(`deposits:term-funding:${qs}`, load, 0);
+  return dedupeRequest(
+    `deposits:term-funding:${qs}`,
+    (upstreamSignal) => load(upstreamSignal),
+    { signal, ttlMs: 0, scope: "auth" },
+  );
 }
 
 export async function syncTermDepositSchedule(accountId: number): Promise<void> {

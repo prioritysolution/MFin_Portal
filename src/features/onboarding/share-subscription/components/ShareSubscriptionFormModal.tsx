@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Search, Send } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -21,7 +22,12 @@ import {
   isShareSubscriptionClientError,
 } from "../services/share-subscription-client";
 import type { ShareHolding, ShareSubscription } from "../types/share-subscription.types";
-import { SubscriberPickerModal, type Subscriber } from "./SubscriberPickerModal";
+import type { SubscriberItem } from "@/features/lookups";
+
+const SubscriberPickerModal = dynamic(
+  () => import("@/features/lookups").then((mod) => mod.SubscriberPickerModal),
+  { ssr: false },
+);
 
 type ShareSubscriptionFormModalProps = {
   open: boolean;
@@ -45,12 +51,15 @@ export function ShareSubscriptionFormModal({
   const formId = useId();
 
   const [custTypeCd, setCustTypeCd] = useState(String(CUST_TYPE_INDIVIDUAL));
-  const [subscribers, setSubscribers] = useState<Subscriber[]>([]);
+  const [subscribers, setSubscribers] = useState<SubscriberItem[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerOpened, setPickerOpened] = useState(false);
   const [customerId, setCustomerId] = useState("");
-  const [holding, setHolding] = useState<ShareHolding | null>(null);
-  const [holdingLoading, setHoldingLoading] = useState(false);
-  const [holdingError, setHoldingError] = useState<string | null>(null);
+  const [holdingState, setHoldingState] = useState<{
+    key: string;
+    holding: ShareHolding | null;
+    error: string | null;
+  }>({ key: "", holding: null, error: null });
   const [subscriptionDate, setSubscriptionDate] = useState(today);
   const [shares, setShares] = useState("");
   const [paid, setPaid] = useState("");
@@ -60,25 +69,33 @@ export function ShareSubscriptionFormModal({
   const [remarks, setRemarks] = useState("");
   const [formError, setFormError] = useToastText();
   const [saving, setSaving] = useState(false);
+  const [seenOpen, setSeenOpen] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    setCustTypeCd(String(CUST_TYPE_INDIVIDUAL));
-    setSubscribers([]);
-    setCustomerId("");
-    setHolding(null);
-    setHoldingLoading(false);
-    setHoldingError(null);
-    setSubscriptionDate(today);
-    setShares("");
-    setPaid("");
-    setPaidTouched(false);
-    setPaymentModeCd(String(PAYMENT_MODE_CASH));
-    setRefNo("");
-    setRemarks("");
-    setFormError(null);
-    setPickerOpen(false);
-  }, [open, setFormError, today]);
+  if (open !== seenOpen) {
+    setSeenOpen(open);
+    if (open) {
+      setCustTypeCd(String(CUST_TYPE_INDIVIDUAL));
+      setSubscribers([]);
+      setCustomerId("");
+      setHoldingState({ key: "", holding: null, error: null });
+      setSubscriptionDate(today);
+      setShares("");
+      setPaid("");
+      setPaidTouched(false);
+      setPaymentModeCd(String(PAYMENT_MODE_CASH));
+      setRefNo("");
+      setRemarks("");
+      setFormError(null);
+      setPickerOpen(false);
+    }
+  }
+
+  const holdingKey = open && customerId ? `${custTypeCd}:${customerId}` : "";
+  const holding =
+    holdingKey && holdingState.key === holdingKey ? holdingState.holding : null;
+  const holdingError =
+    holdingKey && holdingState.key === holdingKey ? holdingState.error : null;
+  const holdingLoading = Boolean(holdingKey) && holdingState.key !== holdingKey;
 
   const selected = subscribers.find((item) => String(item.id) === customerId) ?? null;
   const shareCount = wholeNumber(shares);
@@ -96,32 +113,28 @@ export function ShareSubscriptionFormModal({
     [format],
   );
 
-  const loadHolding = useCallback(
-    async (typeCd: number, id: number) => {
-      setHoldingLoading(true);
-      setHoldingError(null);
-      try {
-        setHolding(await fetchShareHolding({ custTypeCd: typeCd, customerId: id }));
-      } catch (error) {
-        setHolding(null);
-        setHoldingError(
-          isShareSubscriptionClientError(error) ? error.message : t("form.holdingError"),
-        );
-      } finally {
-        setHoldingLoading(false);
-      }
-    },
-    [t],
-  );
-
   useEffect(() => {
-    if (!open || !customerId) {
-      setHolding(null);
-      setHoldingError(null);
-      return;
-    }
-    void loadHolding(Number(custTypeCd), Number(customerId));
-  }, [custTypeCd, customerId, loadHolding, open]);
+    if (!holdingKey || !customerId) return;
+    let cancelled = false;
+    fetchShareHolding({ custTypeCd: Number(custTypeCd), customerId: Number(customerId) })
+      .then((result) => {
+        if (!cancelled) {
+          setHoldingState({ key: holdingKey, holding: result, error: null });
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setHoldingState({
+            key: holdingKey,
+            holding: null,
+            error: isShareSubscriptionClientError(error) ? error.message : t("form.holdingError"),
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [custTypeCd, customerId, holdingKey, t]);
 
   function resetSubscriber() {
     setSubscribers([]);
@@ -129,7 +142,7 @@ export function ShareSubscriptionFormModal({
     setFormError(null);
   }
 
-  function pickSubscriber(item: Subscriber) {
+  function pickSubscriber(item: SubscriberItem) {
     setSubscribers([item]);
     setCustomerId(String(item.id));
     setPaidTouched(false);
@@ -296,10 +309,14 @@ export function ShareSubscriptionFormModal({
                 readOnly
                 placeholder={t("form.subscriberEmpty")}
                 inputClassName="cursor-pointer"
-                onClick={() => setPickerOpen(true)}
+                onClick={() => {
+                  setPickerOpened(true);
+                  setPickerOpen(true);
+                }}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter" && event.key !== " ") return;
                   event.preventDefault();
+                  setPickerOpened(true);
                   setPickerOpen(true);
                 }}
               />
@@ -310,7 +327,10 @@ export function ShareSubscriptionFormModal({
               icon={Search}
               className="w-full sm:w-auto"
               disabled={!custTypeCd}
-              onClick={() => setPickerOpen(true)}
+              onClick={() => {
+                setPickerOpened(true);
+                setPickerOpen(true);
+              }}
             >
               {t("form.searchButton")}
             </Button>
@@ -445,13 +465,16 @@ export function ShareSubscriptionFormModal({
         </form>
       </Modal>
 
-      <SubscriberPickerModal
-        open={pickerOpen}
-        custTypeCd={Number(custTypeCd)}
-        selectedId={customerId ? Number(customerId) : null}
-        onClose={() => setPickerOpen(false)}
-        onSelect={pickSubscriber}
-      />
+      {(pickerOpen || pickerOpened) ? (
+        <SubscriberPickerModal
+          open={pickerOpen}
+          custTypeCd={Number(custTypeCd)}
+          selectedId={customerId ? Number(customerId) : null}
+          showBranchFilter
+          onClose={() => setPickerOpen(false)}
+          onSelect={pickSubscriber}
+        />
+      ) : null}
     </>
   );
 }

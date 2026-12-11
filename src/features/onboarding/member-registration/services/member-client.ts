@@ -30,8 +30,6 @@ export function isMemberClientError(value: unknown): value is MemberClientError 
   return typeof value === "object" && value !== null && "status" in value && "message" in value;
 }
 
-let directoryAbort: AbortController | null = null;
-
 export async function fetchMembers(
   query: MemberListQuery,
   options?: { generation?: number; replace?: boolean; signal?: AbortSignal },
@@ -42,6 +40,7 @@ export async function fetchMembers(
     per_page: query.perPage,
     member_id: query.memberId,
     keyword: query.keyword,
+    exact_code: query.exactCode,
     branch_id: query.branchId,
     center_id: query.centerId,
     group_id: query.groupId,
@@ -51,28 +50,28 @@ export async function fetchMembers(
   })) {
     if (value != null && value !== "") params.set(key, String(value));
   }
-  const key = `${params.toString()}#${options?.generation ?? 0}`;
-  const load = async () => {
-    const controller = new AbortController();
-    if (options?.replace) {
-      directoryAbort?.abort();
-      directoryAbort = controller;
-    }
-    return parse<MemberListResult>(
+  const key = `members:list:${params.toString()}#${options?.generation ?? 0}`;
+  const load = async (signal?: AbortSignal) =>
+    parse<MemberListResult>(
       await fetch(`${endpoints.bff.memberRegistration}?${params}`, {
         credentials: "same-origin",
         headers: { Accept: "application/json" },
         cache: "no-store",
-        signal: options?.signal ?? controller.signal,
+        signal,
       }),
     );
-  };
-  return options?.signal ? load() : dedupeRequest(key, load, 0);
+  // Shared in-flight dedupe with independent per-subscriber AbortSignal support.
+  return dedupeRequest(key, (upstreamSignal) => load(upstreamSignal), {
+    signal: options?.signal,
+    ttlMs: 0,
+    scope: "auth",
+  });
 }
 
 export async function fetchMemberNominees(
   memberId: number,
   includeInactive = false,
+  signal?: AbortSignal,
 ): Promise<MemberNomineeRecord[]> {
   const params = new URLSearchParams({ member_id: String(memberId) });
   if (includeInactive) params.set("include_inactive", "1");
@@ -81,6 +80,7 @@ export async function fetchMemberNominees(
       credentials: "same-origin",
       headers: { Accept: "application/json" },
       cache: "no-store",
+      signal,
     }),
   );
 }

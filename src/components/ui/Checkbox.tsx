@@ -6,6 +6,7 @@ type CheckboxProps = {
   /** Inline form checkbox vs stacked list row. */
   variant?: "box" | "row";
   className?: string;
+  "aria-label"?: string;
 };
 
 export function Checkbox({
@@ -15,6 +16,7 @@ export function Checkbox({
   disabled = false,
   variant = "box",
   className = "",
+  "aria-label": ariaLabel,
 }: CheckboxProps) {
   if (variant === "row") {
     return (
@@ -27,10 +29,11 @@ export function Checkbox({
           type="checkbox"
           checked={checked}
           disabled={disabled}
+          aria-label={ariaLabel}
           onChange={(event) => onChange(event.target.checked)}
           className="mt-0.5 h-4 w-4 shrink-0 rounded border-border text-brand focus:ring-brand/30"
         />
-        <span>{label}</span>
+        {label ? <span>{label}</span> : null}
       </label>
     );
   }
@@ -45,10 +48,11 @@ export function Checkbox({
         type="checkbox"
         checked={checked}
         disabled={disabled}
+        aria-label={ariaLabel}
         onChange={(event) => onChange(event.target.checked)}
         className="h-4 w-4 rounded border-border text-brand focus:ring-brand/30"
       />
-      {label}
+      {label || null}
     </label>
   );
 }

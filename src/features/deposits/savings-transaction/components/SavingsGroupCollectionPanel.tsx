@@ -39,6 +39,7 @@ function fieldErrors(details: unknown) {
 
 export function SavingsGroupCollectionPanel({
   transactionType,
+  writesEnabled,
   depositModeOptions,
   group,
   members,
@@ -50,6 +51,7 @@ export function SavingsGroupCollectionPanel({
   onSaved,
 }: {
   transactionType: GroupCollectionType;
+  writesEnabled: boolean;
   depositModeOptions?: { value: DepositTransMode; label: string }[];
   group: Group | null;
   onGroupChange: (group: Group | null) => void;
@@ -109,7 +111,7 @@ export function SavingsGroupCollectionPanel({
   const [error, setError] = useState("");
   const entryLocked = busy || unconfirmed != null;
   const groupModeOptions = withdrawal
-    ? TRANS_MODES.map((value) => ({ value, label: t(`modes.${value}`) }))
+    ? [{ value: "CA" as const, label: t("modes.CA") }]
     : (depositModeOptions ?? [
         { value: "CA" as const, label: t("modes.CA") },
         { value: "OL" as const, label: t("modes.OL") },
@@ -117,7 +119,6 @@ export function SavingsGroupCollectionPanel({
   const selectedModeValid = groupModeOptions.some((option) => option.value === mode);
 
   useEffect(() => {
-    if (withdrawal) return;
     if (!groupModeOptions.some((option) => option.value === mode)) {
       const next = groupModeOptions[0]?.value;
       if (next !== mode) setMode(next);
@@ -242,7 +243,7 @@ export function SavingsGroupCollectionPanel({
 
   function prepare(event: FormEvent) {
     event.preventDefault();
-    if (!groupId || entryLocked || loadingMembers || memberError) return;
+    if (!writesEnabled || !groupId || entryLocked || loadingMembers || memberError) return;
     setError("");
     setUtrError("");
     if (entered.length < 1 || entered.length > MAX_ROWS) {
@@ -294,7 +295,7 @@ export function SavingsGroupCollectionPanel({
   }
 
   async function save(draft: Draft) {
-    if (submitting.current) return;
+    if (!writesEnabled || submitting.current) return;
     submitting.current = true;
     setBusy(true);
     onLockChange(true);
@@ -420,7 +421,7 @@ export function SavingsGroupCollectionPanel({
             minHeight={!group || filteredMembers.length === 0 ? "0px" : undefined}
             maxVisibleRows={!group || filteredMembers.length === 0 ? undefined : 8} />
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <SelectField label={t("form.mode")} value={selectedModeValid && mode ? mode : ""} clearable={false} disabled={!group || entryLocked}
+            <SelectField label={t("form.mode")} value={selectedModeValid && mode ? mode : ""} clearable={false} disabled={withdrawal || !group || entryLocked}
               options={groupModeOptions}
               onChange={(value) => {
                 const nextMode = TRANS_MODES.find((code) => code === value);
@@ -467,13 +468,13 @@ export function SavingsGroupCollectionPanel({
           {unconfirmed ? (
             <Alert tone="warning" className="flex flex-wrap items-center justify-between gap-2">
               <span>{t("bulk.retrySame")}</span>
-              <Button type="button" size="sm" variant="secondary" loading={busy}
+              <Button type="button" size="sm" variant="secondary" loading={busy} disabled={!writesEnabled}
                 onClick={() => void save(unconfirmed)}>{t("bulk.retryBatch")}</Button>
             </Alert>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
             <p className="text-sm font-medium" aria-live="polite">{t("bulk.total", { count: entered.length, amount: money(total) })}</p>
-            <Button type="submit" icon={Send} loading={busy} disabled={!group || entryLocked || loadingMembers || Boolean(memberError) || entered.length === 0 || !selectedModeValid}>
+            <Button type="submit" icon={Send} loading={busy} disabled={!writesEnabled || !group || entryLocked || loadingMembers || Boolean(memberError) || entered.length === 0 || !selectedModeValid}>
               {submitLabel}
             </Button>
           </div>

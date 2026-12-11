@@ -128,6 +128,7 @@ function extractItemsAndTotal<T>(data: unknown, meta: unknown): { items: T[]; to
 
 export async function fetchBorrowerLookup(
   query: LoanBorrowerLookupQuery = {},
+  signal?: AbortSignal,
 ): Promise<{ items: LoanBorrowerLookupItem[]; total: number }> {
   const params = new URLSearchParams();
   if (query.keyword) params.set("keyword", query.keyword);
@@ -140,7 +141,11 @@ export async function fetchBorrowerLookup(
   if (query.per_page != null) params.set("per_page", String(query.per_page));
 
   const url = `${endpoints.bff.loanBorrowerLookup}${params.toString() ? `?${params.toString()}` : ""}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  const res = await fetch(url, {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    signal,
+  });
   const { data, meta } = await parseRawEnvelope(res);
 
   return extractItemsAndTotal<LoanBorrowerLookupItem>(data, meta);

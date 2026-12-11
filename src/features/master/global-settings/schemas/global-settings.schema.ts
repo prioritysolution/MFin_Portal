@@ -5,6 +5,10 @@ import {
   type GlobalSetting,
 } from "@/features/master/global-settings/types/global-settings.types";
 
+export function isEditableGlobalSetting(id: number): boolean {
+  return (id >= 1 && id <= 9) || id === 13 || id === 14 || id === 15;
+}
+
 export const globalSettingDtoSchema = z.object({
   id: z.coerce.number().int().positive(),
   purpose: z
@@ -37,6 +41,10 @@ export const globalSettingUpdateInputSchema = z
       ),
   })
   .superRefine((input, ctx) => {
+    if (!isEditableGlobalSetting(input.id)) ctx.addIssue({ code: "custom", path: ["id"], message: "This setting is read-only" });
+    if (input.id === 1 && ![1, 2, 3, 4].includes(input.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Select a supported language" });
+    if ((input.id === 13 || input.id === 15) && input.value > 100) ctx.addIssue({ code: "custom", path: ["value"], message: "Percentage must be between 0 and 100" });
+    if (input.id === 14 && ![1, 2, 3].includes(input.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Select a premature interest method" });
     if (
       (input.id === 3 || input.id === 4) &&
       input.value > GLOBAL_SETTING_GROUP_LIMIT_MAX
@@ -59,6 +67,8 @@ export const globalSettingUpdateInputSchema = z
 export type GlobalSettingValidationReason =
   | "invalidInt"
   | "invalidLanguage"
+  | "settlementRate"
+  | "settlementMethod"
   | "groupMax127"
   | "groupMinExceedsMax"
   | "shareFacePositive"
@@ -82,10 +92,13 @@ export function validateGlobalSettingValue(
   if (id === 1) {
     if (allowedLanguageValues && allowedLanguageValues.size > 0) {
       if (!allowedLanguageValues.has(value)) return "invalidLanguage";
-    } else if (value < 1) {
+    } else if (![1, 2, 3, 4].includes(value)) {
       return "invalidLanguage";
     }
   }
+
+  if ((id === 13 || id === 15) && value > 100) return "settlementRate";
+  if (id === 14 && ![1, 2, 3].includes(value)) return "settlementMethod";
 
   if (id === 3 || id === 4) {
     if (value > GLOBAL_SETTING_GROUP_LIMIT_MAX) return "groupMax127";

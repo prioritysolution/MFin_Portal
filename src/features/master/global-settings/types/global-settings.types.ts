@@ -1,4 +1,4 @@
-/** Global Settings (`mst_settings_global` IDs 1–9). */
+/** Global Settings; writable IDs are 1–9 and 13–15. */
 
 export const GLOBAL_SETTING_MAX_INT32 = 2_147_483_647;
 export const GLOBAL_SETTING_GROUP_LIMIT_MAX = 127;

@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { FormField, SelectField } from "@/components/ui/Form";
-import { DepositAccountCustomerPicker } from "./DepositAccountCustomerPicker";
+import { DepositCustomerField } from "@/features/lookups";
 import { fetchGroupSignatoryMembers } from "../services/deposit-account-client";
 import {
   emptySignatory,
@@ -24,6 +24,7 @@ type DepositAccountSignatoryStepProps = {
   branchId: number | null;
   authorisedEmpty: boolean;
   maxSignatories: number;
+  savingsWorkspace?: boolean;
   isSingle: boolean;
   errors: Record<string, string>;
   onChange: (drafts: SignatoryDraft[]) => void;
@@ -38,6 +39,7 @@ export function DepositAccountSignatoryStep({
   branchId,
   authorisedEmpty,
   maxSignatories,
+  savingsWorkspace = false,
   isSingle,
   errors,
   onChange,
@@ -109,7 +111,7 @@ export function DepositAccountSignatoryStep({
       {errors.signatories ? <Alert tone="error">{errors.signatories}</Alert> : null}
       {groupError ? <Alert tone="error">{t("form.signatories.loadMembersError")}</Alert> : null}
       {drafts.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-surface-muted/40 px-3.5 py-2">
+        <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2 ${savingsWorkspace ? "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40" : "border-dashed border-border bg-surface-muted/40"}`}>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             <span className="inline-flex items-center gap-2">
               <PenLine className="h-4 w-4 shrink-0 text-brand" aria-hidden />
@@ -444,7 +446,7 @@ function SignatoryBlock({
       >
         {mode === "members" && !saved ? (
           <div className="sm:col-span-2">
-            <DepositAccountCustomerPicker
+            <DepositCustomerField
               kind="member"
               label={t("form.signatories.member")}
               required

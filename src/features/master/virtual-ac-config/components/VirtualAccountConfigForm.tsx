@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/Switch";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { PageFormSkeleton } from "@/components/shared/skeletons/PageFormSkeleton";
 import { CheckboxField, FormField, SelectField, TextField } from "@/components/ui/Form";
+import { DEFAULT_SEARCH_DEBOUNCE_MS, isAbortError } from "@/hooks";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
 import type { Branch } from "@/features/master/branch/types/branch.types";
 import { emptyConfiguration, emptyMapping, type Configuration, type Mapping } from "../services/virtual-account.types";
@@ -73,30 +74,60 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
   const [purposes, setPurposes] = useState<{ value: string; label: string; disabled?: boolean }[]>([]);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [mappingsReloaded, setMappingsReloaded] = useState<number | null>(null);
   const [reload, setReload] = useState(0);
   const [saving, setSaving] = useState(false);
   const [removeQr, setRemoveQr] = useState(false);
   const [savedQrPreview, setSavedQrPreview] = useState<string | null>(null);
   const [qrLoading, setQrLoading] = useState(false);
 
+  const mappingsLoading = tab === "mapping" && mappingsReloaded !== reload;
+  const isMappingOpen = mapping !== null;
+
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     setLoading(true); setLoadError("");
-    Promise.all([listVirtualBank("banks"), listVirtualBank("configs"), listVirtualBank("mappings"), fetchApplOptions(53, true)])
-      .then(([bankRows, configRows, mappingRows, options]) => {
-        if (cancelled) return;
+    Promise.all([
+      listVirtualBank("banks", controller.signal),
+      listVirtualBank("configs", controller.signal),
+      fetchApplOptions(53, true, controller.signal),
+    ])
+      .then(([bankRows, configRows, options]) => {
+        if (controller.signal.aborted) return;
         setBanks(bankRows.map((row) => ({ value: textValue(row.bank_id), label: textValue(row.bank_name) })));
         setPurposes(options.map((option) => ({ value: String(option.optCode), label: option.optDescription, disabled: !option.isActive })));
         setConfigs(configRows.map(configurationFromRow));
-        setMappings(mappingRows.map((row: Row) => ({ id: Number(row.id), virtualId: textValue(row.virtual_id), orgBranchId: textValue(row.org_branch_id), isActive: boolValue(row.is_active), configLabel: textValue(row.config_name), branchLabel: [textValue(row.branch_code), textValue(row.branch_name)].filter(Boolean).join(" · ") })));
         setLoading(false);
-      }).catch((err: unknown) => { if (!cancelled) { setLoadError(err instanceof Error ? err.message : t("loadFailure")); setLoading(false); } });
-    return () => { cancelled = true; };
+      }).catch((err: unknown) => {
+        if (!controller.signal.aborted && !isAbortError(err)) {
+          setLoadError(err instanceof Error ? err.message : t("loadFailure"));
+          setLoading(false);
+        }
+      });
+    return () => { controller.abort(); };
   }, [reload, t]);
 
   useEffect(() => {
+    if (tab !== "mapping" || mappingsReloaded === reload) return;
+    const controller = new AbortController();
+    listVirtualBank("mappings", controller.signal)
+      .then((mappingRows) => {
+        if (controller.signal.aborted) return;
+        setMappings(mappingRows.map((row: Row) => ({ id: Number(row.id), virtualId: textValue(row.virtual_id), orgBranchId: textValue(row.org_branch_id), isActive: boolValue(row.is_active), configLabel: textValue(row.config_name), branchLabel: [textValue(row.branch_code), textValue(row.branch_name)].filter(Boolean).join(" · ") })));
+        setMappingsReloaded(reload);
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted && !isAbortError(err)) {
+          setLoadError(err instanceof Error ? err.message : t("loadFailure"));
+          setMappingsReloaded(reload);
+        }
+      });
+    return () => { controller.abort(); };
+  }, [mappingsReloaded, reload, t, tab]);
+
+  useEffect(() => {
     setSavedQrPreview(null);
-    if (!config.id || !config.hasQrImage || removeQr || config.qrImageFile) { setQrLoading(false); return; }
+    if (tab !== "configurations" || !config.id || !config.hasQrImage || removeQr || config.qrImageFile) { setQrLoading(false); return; }
     const controller = new AbortController();
     let url: string | null = null;
     setQrLoading(true);
@@ -106,20 +137,20 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
       .catch(() => {})
       .finally(() => { if (!controller.signal.aborted) setQrLoading(false); });
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [config.id, config.hasQrImage, config.qrImageFile, removeQr]);
+  }, [tab, config.id, config.hasQrImage, config.qrImageFile, removeQr]);
 
   useEffect(() => {
     const code = config.ifscCode.trim().toUpperCase();
-    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(code)) return;
+    if (tab !== "configurations" || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(code)) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setIfscResult({ code, status: "loading" });
       fetchIfscDetails(code, controller.signal)
         .then((data) => { if (!controller.signal.aborted) setIfscResult({ code, status: data ? "found" : "notFound", data: data ?? undefined }); })
         .catch(() => { if (!controller.signal.aborted) setIfscResult({ code, status: "error" }); });
-    }, 400);
+    }, DEFAULT_SEARCH_DEBOUNCE_MS);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [config.ifscCode, ifscRetry]);
+  }, [tab, config.ifscCode, ifscRetry]);
 
   useEffect(() => {
     if (!config?.qrImageFile) { setQrPreview(null); return; }
@@ -129,28 +160,34 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
   }, [config?.qrImageFile]);
 
   useEffect(() => {
-    if (tab !== "mapping") return;
-    let cancelled = false;
+    if (tab !== "mapping" || !isMappingOpen) return;
+    const controller = new AbortController();
     async function loadBranches() {
       setBranchState("loading");
       try {
         const items: Branch[] = [];
         let page = 1;
         while (true) {
-          const result = await fetchBranchList({ page, perPage: 200, isActive: 1 });
+          const result = await fetchBranchList(
+            { page, perPage: 200, isActive: 1 },
+            controller.signal,
+          );
           items.push(...result.items);
           if (!result.meta?.hasMore) break;
           if (result.items.length === 0) throw new Error("Incomplete branch list");
           page += 1;
         }
-        if (!cancelled) { setBranches(items); setBranchState("ready"); }
-      } catch {
-        if (!cancelled) { setBranches([]); setBranchState("error"); }
+        if (!controller.signal.aborted) { setBranches(items); setBranchState("ready"); }
+      } catch (err) {
+        if (!controller.signal.aborted && !isAbortError(err)) {
+          setBranches([]);
+          setBranchState("error");
+        }
       }
     }
     void loadBranches();
-    return () => { cancelled = true; };
-  }, [tab, branchReload]);
+    return () => { controller.abort(); };
+  }, [tab, isMappingOpen, branchReload]);
 
   const bankName = (id: string) => banks.find((item) => item.value === id)?.label || configs.find((item) => item.bankId === id)?.bankLabel || id;
   const branchName = (id: string) => {
@@ -228,7 +265,7 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
     <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
       {!canEdit && <Alert>{t("readOnlyNotice")}</Alert>}
       {loadError && <div className="flex items-center gap-2"><Alert tone="error">{loadError}</Alert><Button variant="secondary" size="sm" onClick={() => setReload((value) => value + 1)}>{common("retry")}</Button></div>}
-      <SectionTabs<Tab> label={t("title")} activeId={tab} onChange={(next) => { editRequest.current++; setEditingId(null); setOriginalConfig(null); setVisibleSecrets({}); setClearSecrets({}); setConfig(emptyConfiguration()); setTab(next); setError(""); }} tabs={[
+      <SectionTabs<Tab> label={t("title")} activeId={tab} onChange={(next) => { setVisibleSecrets({}); setTab(next); setError(""); }} tabs={[
         { id: "configurations", title: t("configurations"), description: t("configurationsHint"), icon: Building2 },
         { id: "mapping", title: t("mapping"), description: t("mappingHint"), icon: Link2 },
       ]} />
@@ -316,7 +353,7 @@ export function VirtualAccountConfigForm({ canEdit }: { canEdit: boolean }) {
           </form>
         </Card>}
       </> : <>
-        <DataTable data={mappings} columns={mappingColumns} loading={loading} getRowKey={(row) => String(row.id)} title={t("mapping")} description={t("mappingHint")} emptyTitle={t("noMappings")} emptyMessage={t("noMappingsHint")} actions={canEdit ? <Button icon={Plus} disabled={loading || Boolean(loadError)} onClick={() => { setMapping(emptyMapping()); setError(""); }}>{t("addMapping")}</Button> : undefined} rowActions={canEdit ? { render: (row) => <Button variant="ghost" size="sm" icon={Pencil} disabled={Boolean(loadError)} onClick={() => { setMapping({ ...row }); setError(""); }}>{t("edit")}</Button> } : undefined} />
+        <DataTable data={mappings} columns={mappingColumns} loading={loading || mappingsLoading} getRowKey={(row) => String(row.id)} title={t("mapping")} description={t("mappingHint")} emptyTitle={t("noMappings")} emptyMessage={t("noMappingsHint")} actions={canEdit ? <Button icon={Plus} disabled={loading || mappingsLoading || Boolean(loadError)} onClick={() => { setMapping(emptyMapping()); setError(""); }}>{t("addMapping")}</Button> : undefined} rowActions={canEdit ? { render: (row) => <Button variant="ghost" size="sm" icon={Pencil} disabled={Boolean(loadError)} onClick={() => { setMapping({ ...row }); setError(""); }}>{t("edit")}</Button> } : undefined} />
         {mapping && <Modal open onClose={() => { if (!saving) { setMapping(null); setError(""); } }} title={t(mapping.id ? "editMapping" : "addMapping")} subtitle={t("mappingHint")} size="md" footer={<><Button variant="secondary" disabled={saving} onClick={() => { setMapping(null); setError(""); }}>{common("cancel")}</Button><Button type="submit" form="virtual-mapping-form" icon={Save} loading={saving}>{t("saveMapping")}</Button></>}>
           <form id="virtual-mapping-form" onSubmit={saveMapping} noValidate className="space-y-4">
             {error && <Alert tone="error">{error}</Alert>}

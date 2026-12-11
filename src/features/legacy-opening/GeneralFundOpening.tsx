@@ -6,7 +6,7 @@ import { DateField, TextField } from "@/components/ui/Form";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { BatchFormActions } from "./BatchFormActions";
 import { CollapsibleOpeningCard } from "./CollapsibleOpeningCard";
-import { OpeningCustomerField } from "./OpeningCustomerField";
+import { OpeningCustomerSearchField } from "@/features/lookups";
 import { OpeningDraftTable } from "./OpeningDraftTable";
 import { initialGeneralFundEntry, type GeneralFundEntry } from "./general-fund.form";
 import { saveDraft } from "./services/opening-deposit-client";
@@ -222,7 +222,7 @@ export function GeneralFundOpening({
               <h3 id="gf-basic" className="text-sm font-semibold text-foreground">
                 {tCommon("basicDetails")}
               </h3>
-              <OpeningCustomerField
+              <OpeningCustomerSearchField
                 label={tFields("customerNo")}
                 type={2}
                 value={form.member}

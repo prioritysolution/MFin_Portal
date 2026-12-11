@@ -144,12 +144,16 @@ function assertSuccess<T>(payload: LaravelResponse<T>): asserts payload is Extra
   }
 }
 
-export async function listMemberships(query: MembershipListQuery = {}): Promise<MembershipListResult> {
+export async function listMemberships(
+  query: MembershipListQuery = {},
+  signal?: AbortSignal,
+): Promise<MembershipListResult> {
   return run(async (accessToken) => {
     const perPage = Math.min(200, Math.max(1, query.perPage ?? 50));
     const payload = await api.get<LaravelResponse<Raw[]>>(endpoints.memberGroup.list, {
       accessToken,
       expectEnvelope: false,
+      signal,
       searchParams: {
         page: query.page ?? 1,
         per_page: perPage,

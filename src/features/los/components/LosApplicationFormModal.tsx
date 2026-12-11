@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { AlertCircle, Info, Plus, Save, Send, Trash2, UserPlus, Users, User } from "lucide-react";
+import { DEFAULT_SEARCH_DEBOUNCE_MS, isAbortError } from "@/hooks";
 import { Alert } from "@/components/ui/Alert";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { Button } from "@/components/ui/Button";
@@ -273,25 +274,47 @@ export function LosApplicationFormModal({
       .catch(() => setStaff([]));
   }, [branchId]);
 
-  // Search & load borrowers
+  // Search & load borrowers (300ms debounced, min 2 chars or numeric ID, abortable)
   useEffect(() => {
     if (!open || custTypeCd !== 2 || isEdit) {
       setBorrowerCandidates([]);
+      setLoadingLookups(false);
       return;
     }
-    const timer = setTimeout(() => {
+    const term = borrowerSearch.trim();
+    if (!term || (term.length < 2 && !/^#?\d+$/.test(term))) {
+      setBorrowerCandidates([]);
+      setLoadingLookups(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
       setLoadingLookups(true);
-      fetchBorrowerLookup({
-        keyword: borrowerSearch.trim() || undefined,
-        branch_id: branchId ? Number(branchId) : undefined,
-        eligible_only: false, // show all so we can display eligibility status
-        per_page: 8,
-      })
-        .then((res) => setBorrowerCandidates(res.items))
-        .catch(() => setBorrowerCandidates([]))
-        .finally(() => setLoadingLookups(false));
-    }, 250);
-    return () => clearTimeout(timer);
+      fetchBorrowerLookup(
+        {
+          keyword: term,
+          branch_id: branchId ? Number(branchId) : undefined,
+          eligible_only: false, // show all so we can display eligibility status
+          per_page: 8,
+        },
+        controller.signal,
+      )
+        .then((res) => {
+          if (!controller.signal.aborted) setBorrowerCandidates(res.items);
+        })
+        .catch((caught: unknown) => {
+          if (!controller.signal.aborted && !isAbortError(caught)) {
+            setBorrowerCandidates([]);
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoadingLookups(false);
+        });
+    }, DEFAULT_SEARCH_DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [borrowerSearch, branchId, custTypeCd, open, isEdit]);
 
   const selectedSchemeObj = schemes.find((s) => s.value === schemeId);

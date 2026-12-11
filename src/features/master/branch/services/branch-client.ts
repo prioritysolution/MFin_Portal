@@ -2,7 +2,12 @@
  * Browser-safe Branch helpers — BFF only, never Laravel token.
  */
 
-import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import {
+  bffGet,
+  bffMutate,
+  MASTER_CACHE_PREFIX,
+  MASTER_CACHE_TTL,
+} from "@/lib/client";
 import type {
   Branch,
   BranchCreateInput,
@@ -19,41 +24,6 @@ export type BranchClientError = {
   code?: string;
   details?: unknown;
 };
-
-type Envelope<T> = {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  errors?: unknown;
-};
-
-async function parseEnvelope<T>(response: Response): Promise<T> {
-  let payload: Envelope<T> = {};
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: BranchClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 422
-            ? "VALIDATION"
-            : response.status === 404
-              ? "NOT_FOUND"
-              : "UNEXPECTED",
-    };
-    throw error;
-  }
-
-  return payload.data as T;
-}
 
 export function isBranchClientError(value: unknown): value is BranchClientError {
   return (
@@ -78,32 +48,30 @@ function listQueryKey(query: BranchListQuery): string {
 
 export async function fetchBranchList(
   query: BranchListQuery = {},
+  signal?: AbortSignal,
 ): Promise<BranchListResult> {
   const qs = listQueryKey(query);
-  return structuredClone(await dedupeRequest(
-    `master:branch:${qs}`,
-    async () => {
-      const response = await fetch(
-        `/api/master/branch${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-        },
-      );
-      return parseEnvelope<BranchListResult>(response);
+  return bffGet<BranchListResult>(
+    `/api/master/branch${qs === "default" ? "" : `?${qs}`}`,
+    {
+      signal,
+      dedupeKey: `master:branch:${qs}`,
+      ttlMs: MASTER_CACHE_TTL.branch,
+      scope: "master",
+      clone: true,
     },
-    5_000,
-  ));
+  );
 }
 
 export async function fetchHeadOfficeExists(): Promise<boolean> {
-  const response = await fetch("/api/master/branch?head_office_exists=1", {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    credentials: "same-origin",
-  });
-  const result = await parseEnvelope<{ exists: boolean }>(response);
+  const result = await bffGet<{ exists: boolean }>(
+    "/api/master/branch?head_office_exists=1",
+    {
+      dedupeKey: "master:branch:head-office-exists",
+      ttlMs: MASTER_CACHE_TTL.branch,
+      scope: "master",
+    },
+  );
   if (typeof result?.exists !== "boolean") {
     throw { status: 500, message: "Unable to check head office status" } satisfies BranchClientError;
   }
@@ -113,35 +81,21 @@ export async function fetchHeadOfficeExists(): Promise<boolean> {
 export async function createBranch(
   input: BranchCreateInput,
 ): Promise<BranchMutationResult> {
-  const response = await fetch("/api/master/branch", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({ action: "create", ...input }),
-  });
-  const data = await parseEnvelope<BranchMutationResult>(response);
-  clearDedupe();
-  return data;
+  return bffMutate<BranchMutationResult>(
+    "/api/master/branch",
+    { action: "create", ...input },
+    { invalidateKeys: [MASTER_CACHE_PREFIX.branch] },
+  );
 }
 
 export async function updateBranch(
   input: BranchUpdateInput,
 ): Promise<BranchMutationResult> {
-  const response = await fetch("/api/master/branch", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({ action: "update", ...input }),
-  });
-  const data = await parseEnvelope<BranchMutationResult>(response);
-  clearDedupe();
-  return data;
+  return bffMutate<BranchMutationResult>(
+    "/api/master/branch",
+    { action: "update", ...input },
+    { invalidateKeys: [MASTER_CACHE_PREFIX.branch] },
+  );
 }
 
 export async function fetchBranch(branchId: number): Promise<Branch | null> {

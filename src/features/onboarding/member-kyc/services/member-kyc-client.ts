@@ -42,21 +42,26 @@ export async function fetchMemberKyc(query: MemberKycListQuery, signal?: AbortSi
     verify_status: query.verifyStatus,
     is_active: query.isActive == null ? undefined : query.isActive ? 1 : 0,
     keyword: query.keyword,
+    include_status_counts: query.includeStatusCounts ? 1 : undefined,
   })) {
     if (value != null && value !== "") params.set(key, String(value));
   }
-  const load = async () => {
+  const load = async (requestSignal?: AbortSignal) => {
     const result = await parse<MemberKycListResult>(
       await fetch(`${endpoints.bff.memberKyc}?${params}`, {
         credentials: "same-origin",
         headers: { Accept: "application/json" },
         cache: "no-store",
-        signal,
+        signal: requestSignal,
       }),
     );
     return result.data;
   };
-  return signal ? load() : dedupeRequest(`member-kyc:${params}`, load, 0);
+  return dedupeRequest(
+    `member-kyc:${params}`,
+    (upstreamSignal) => load(upstreamSignal),
+    { signal, ttlMs: 0, scope: "auth" },
+  );
 }
 
 export async function addMemberKyc(input: KycAddInput): Promise<{ message: string; items: MemberKycDocument[] }> {

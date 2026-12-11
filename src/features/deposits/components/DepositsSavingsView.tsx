@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import { useRouter } from "@/i18n/navigation";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
+import { DEFAULT_SEARCH_DEBOUNCE_MS } from "@/hooks";
 import { DepositAccountFilters } from "@/features/deposits/savings/components/DepositAccountFilters";
 import { DepositAccountTable } from "@/features/deposits/savings/components/DepositAccountTable";
 import { useDepositAccountActions } from "@/features/deposits/savings/components/useDepositAccountActions";
@@ -31,7 +32,7 @@ import type {
 
 const DepositAccountViewModal = dynamic(() => import("@/features/deposits/savings/components/DepositAccountViewModal").then((mod) => mod.DepositAccountViewModal));
 
-const SEARCH_DEBOUNCE_MS = 350;
+const SEARCH_DEBOUNCE_MS = DEFAULT_SEARCH_DEBOUNCE_MS;
 
 type DepositsSavingsViewProps = {
   isHead: boolean;

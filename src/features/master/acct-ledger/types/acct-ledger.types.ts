@@ -50,6 +50,7 @@ export type AcctLedgerListQuery = {
   keyword?: string;
   ledgerType?: string;
   categName?: string;
+  categId?: number;
   /** 1 / 0 — maps to `is_active` / `status` */
   isActive?: number;
 };
@@ -71,6 +72,7 @@ export type PaginationMeta = {
 };
 
 export type AcctLedgerListResult = {
+  categoryIdFilterSupported?: boolean;
   items: AcctLedger[];
   meta: PaginationMeta | null;
 };

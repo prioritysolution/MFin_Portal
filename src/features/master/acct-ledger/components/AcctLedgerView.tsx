@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { DEFAULT_SEARCH_DEBOUNCE_MS, isAbortError } from "@/hooks";
 import { Plus } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { ModulePageShell } from "@/components/shared/ModulePageShell";
@@ -45,7 +46,7 @@ const DEFAULT_FILTERS: AcctLedgerFilterValues = {
   isActive: "",
 };
 
-const SEARCH_DEBOUNCE_MS = 350;
+const SEARCH_DEBOUNCE_MS = DEFAULT_SEARCH_DEBOUNCE_MS;
 
 function filtersEqual(
   a: AcctLedgerFilterValues,
@@ -132,32 +133,35 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
   }, [formOpen, ledgerTypes, router]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     async function loadCategories() {
       try {
         const options: AcctLedgerMainHeadOption[] = [];
         let pageNo = 1;
         let lastPage = 1;
         do {
-          const result = await fetchAcctCategoryList({ page: pageNo, perPage: 200 });
+          const result = await fetchAcctCategoryList(
+            { page: pageNo, perPage: 200 },
+            controller.signal,
+          );
           options.push(...result.items.map((item) => ({ value: String(item.categId), label: item.categName })));
           if (!result.meta && result.items.length === 200) throw new Error("Category pagination missing");
           lastPage = result.meta?.lastPage ?? 1;
           pageNo += 1;
         } while (pageNo <= lastPage);
-        if (!cancelled) { setCategories(options); setCategoryOptionsError(false); }
+        if (!controller.signal.aborted) { setCategories(options); setCategoryOptionsError(false); }
       } catch (err) {
-        if (cancelled) return;
+        if (controller.signal.aborted || isAbortError(err)) return;
         setCategoryOptionsError(true);
         if (isAcctCategoryClientError(err) && err.status === 401) router.replace("/login");
       }
     }
     void loadCategories();
-    return () => { cancelled = true; };
+    return () => { controller.abort(); };
   }, [router]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     async function loadFilterHeads() {
       setFilterHeadsLoading(true);
       setFilterHeadsError(false);
@@ -167,42 +171,45 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
         let pageNo = 1;
         let lastPage = 1;
         do {
-          const result = await fetchAcctHeadList({ page: pageNo, perPage: 200, categId: filters.categId ? Number(filters.categId) : undefined });
+          const result = await fetchAcctHeadList(
+            { page: pageNo, perPage: 200, categId: filters.categId ? Number(filters.categId) : undefined },
+            controller.signal,
+          );
           options.push(...result.items.map((item) => ({ value: String(item.mainhdId), label: item.mainhdCode ? `${item.mainhdName} (${item.mainhdCode})` : item.mainhdName })));
           if (!result.meta && result.items.length === 200) throw new Error("Main head pagination missing");
           lastPage = result.meta?.lastPage ?? 1;
           pageNo += 1;
         } while (pageNo <= lastPage);
-        if (!cancelled) setFilterMainHeads(options);
+        if (!controller.signal.aborted) setFilterMainHeads(options);
       } catch (err) {
-        if (cancelled) return;
+        if (controller.signal.aborted || isAbortError(err)) return;
         setFilterHeadsError(true);
         if (isAcctHeadClientError(err) && err.status === 401) router.replace("/login");
       } finally {
-        if (!cancelled) setFilterHeadsLoading(false);
+        if (!controller.signal.aborted) setFilterHeadsLoading(false);
       }
     }
     void loadFilterHeads();
-    return () => { cancelled = true; };
+    return () => { controller.abort(); };
   }, [filters.categId, router]);
 
   useEffect(() => {
-    let cancelled = false;
-    void fetchApplOptions(52, true).then((options) => {
-      if (!cancelled) {
+    const controller = new AbortController();
+    void fetchApplOptions(52, true, controller.signal).then((options) => {
+      if (!controller.signal.aborted) {
         setLedgerTypes(options.map((option) => ({ value: String(option.optCode), label: option.optDescription, disabled: !option.isActive })));
         setLedgerTypesError(false);
       }
     }).catch((err) => {
-      if (cancelled) return;
+      if (controller.signal.aborted || isAbortError(err)) return;
       setLedgerTypesError(true);
       if (isApplOptionsClientError(err) && err.status === 401) router.replace("/login");
     });
-    return () => { cancelled = true; };
+    return () => { controller.abort(); };
   }, [router]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
 
     async function loadMainHeads() {
       try {
@@ -210,8 +217,11 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
         let page = 1;
         let lastPage = 1;
         do {
-          const result = await fetchAcctHeadList({ page, perPage: 200, isActive: 1 });
-          if (cancelled) return;
+          const result = await fetchAcctHeadList(
+            { page, perPage: 200, isActive: 1 },
+            controller.signal,
+          );
+          if (controller.signal.aborted) return;
           heads.push(...result.items);
           if (!result.meta && result.items.length === 200) {
             throw new Error("Main head pagination missing");
@@ -222,7 +232,7 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
         setMainHeads(heads);
         setMainHeadsError(false);
       } catch (err) {
-        if (cancelled) return;
+        if (controller.signal.aborted || isAbortError(err)) return;
         setMainHeadsError(true);
         if (isAcctHeadClientError(err) && err.status === 401) {
           router.replace("/login");
@@ -232,7 +242,7 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
 
     void loadMainHeads();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [router]);
 
@@ -247,7 +257,7 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
   }, [filters, appliedFilters]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
 
     async function load() {
       setLoading(true);
@@ -268,35 +278,49 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
             Number.isFinite(mainhdId) && mainhdId > 0 ? mainhdId : undefined,
           ledgerType: appliedFilters.ledgerType.trim() || undefined,
           categName: serverCategName,
+          categId: appliedFilters.categId ? Number(appliedFilters.categId) : undefined,
           isActive:
             appliedFilters.isActive === ""
               ? undefined
               : Number(appliedFilters.isActive),
         };
         if (appliedFilters.categId && !serverCategName) {
+          const direct = await fetchAcctLedgerList({ ...query, page, perPage: pageSize }, controller.signal);
+          if (controller.signal.aborted) return;
+          if (direct.categoryIdFilterSupported) {
+            setItems(direct.items);
+            setMeta(direct.meta);
+            return;
+          }
           const matches: AcctLedger[] = [];
           let pageNo = 1;
           let lastPage = 1;
           do {
-            const result = await fetchAcctLedgerList({ ...query, page: pageNo, perPage: 200 });
-            if (cancelled) return;
+            const result = await fetchAcctLedgerList(
+              { ...query, page: pageNo, perPage: 200 },
+              controller.signal,
+            );
+            if (controller.signal.aborted) return;
             matches.push(...result.items.filter((item) => item.categId === Number(appliedFilters.categId)));
             if (!result.meta && result.items.length === 200) throw new Error("Ledger pagination missing");
             lastPage = result.meta?.lastPage ?? 1;
             pageNo += 1;
           } while (pageNo <= lastPage);
-          if (cancelled) return;
+          if (controller.signal.aborted) return;
           const total = matches.length;
           setItems(matches.slice((page - 1) * pageSize, page * pageSize));
           setMeta({ total, page, perPage: pageSize, lastPage: Math.max(1, Math.ceil(total / pageSize)), hasMore: page * pageSize < total });
           return;
         }
-        const result = await fetchAcctLedgerList({ ...query, page, perPage: pageSize });
-        if (cancelled) return;
+        const result = await fetchAcctLedgerList(
+          { ...query, page, perPage: pageSize },
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
         setItems(result.items);
         setMeta(result.meta);
       } catch (err) {
-        if (cancelled) return;
+        if (controller.signal.aborted || isAbortError(err)) return;
         if (isAcctLedgerClientError(err) && err.status === 401) {
           router.replace("/login");
           return;
@@ -308,13 +332,13 @@ export function AcctLedgerView({ embedded = false }: AcctLedgerViewProps = {}) {
         setItems([]);
         setMeta(null);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     void load();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [appliedFilters, categories, page, pageSize, reloadKey, router, tErrors]);
 

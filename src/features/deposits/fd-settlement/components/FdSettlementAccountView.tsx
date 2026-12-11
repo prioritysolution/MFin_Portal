@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -26,25 +26,31 @@ import type {
 } from "../types/fd-settlement.types";
 import { SettlementDetailView } from "./SettlementDetailView";
 import { SettlementWorkspace, type SettlementSaveRequest } from "./SettlementWorkspace";
+import { Fact, Panel, useSettlementFormat } from "./SettlementPanels";
 
 const RejectSettlementModal = dynamic(() => import("./SettlementModals").then((mod) => mod.RejectSettlementModal));
 const SettlementReceiptModal = dynamic(() => import("./SettlementModals").then((mod) => mod.SettlementReceiptModal));
 
 type FdSettlementAccountViewProps = {
   accountId: number;
+  renewal?: boolean;
+  writesEnabled: boolean;
+  onBack?: () => void;
 };
 
 function isEditable(request: SettlementRequest | null): boolean {
   return request == null || request.status === "draft" || request.status === "rejected";
 }
 
-export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewProps) {
+export function FdSettlementAccountView({ accountId, renewal = false, onBack, writesEnabled }: FdSettlementAccountViewProps) {
   const t = useTranslations("deposits.fdSettlement");
+  const { money, dateLabel } = useSettlementFormat();
   const router = useRouter();
   const [detail, setDetail] = useState<SettlementAccountDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const actionInFlight = useRef(false);
   const [actionError, setActionError] = useToastText();
   const [successMessage, setSuccessMessage] = useToastText();
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -52,12 +58,14 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
   const [settlementDialogsOpened, setSettlementDialogsOpened] = useState(false);
   useEffect(() => { if (rejectOpen || receipt) setSettlementDialogsOpened(true); }, [rejectOpen, receipt]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setLoadError(null);
     try {
-      setDetail(await fetchSettlementAccount(accountId));
+      const result = await fetchSettlementAccount(accountId, signal);
+      if (!signal?.aborted) setDetail(result);
     } catch (error) {
+      if (signal?.aborted) return;
       setDetail(null);
       setLoadError(
         isFdSettlementClientError(error)
@@ -65,16 +73,19 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
           : { status: 500, message: t("notices.loadFailed") },
       );
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [accountId, t]);
 
   useEffect(() => {
-    void load();
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
   }, [load]);
 
   function leave() {
-    router.push("/deposits/fd-settlement");
+    if (onBack) onBack();
+    else router.push("/deposits/fd-settlement");
   }
 
   const account = detail?.account ?? null;
@@ -83,29 +94,32 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
 
   async function save({ draft, quote, document, submit }: SettlementSaveRequest) {
     if (!account || !draft.settlementType || !draft.reason) return;
+    const settlementType = quote?.settlementType ?? draft.settlementType;
+    const paymentMode = settlementType === "renewal" && !quote?.renewal?.payout ? undefined : draft.paymentMode || undefined;
     const result = await saveSettlement(
       {
         settlementId: openRequest?.id,
         accountId: account.id,
         submit,
-        settlementType: draft.settlementType,
-        settlementDate: draft.settlementDate,
+        settlementType,
+        settlementDate: quote?.settlementDate || draft.settlementDate,
         reason: draft.reason,
         remarks: draft.remarks.trim(),
-        paymentMode: draft.paymentMode || undefined,
-        sbAccountId: draft.paymentMode === "savings" ? account.linkedAccount?.accountId : undefined,
+        paymentMode,
+        sbAccountId: paymentMode === "savings" && draft.savingsAccountId ? Number(draft.savingsAccountId) : undefined,
         beneficiaryAccount: draft.beneficiaryAccount.trim(),
-        beneficiaryName: draft.beneficiaryName.trim(),
+        beneficiaryName: paymentMode ? draft.beneficiaryName.trim() : undefined,
         ifsc: draft.ifsc.trim(),
         chequeRef: draft.chequeRef.trim(),
         netPayable: quote?.netPayable,
         quoteId: quote?.quoteId || undefined,
+        penaltyRateOverride: settlementType === "premature" && draft.penaltyRateOverride !== "" ? Number(draft.penaltyRateOverride) : undefined,
       },
       document,
     );
     if (submit) {
+      setDetail((current) => current ? { ...current, openRequest: result.item } : current);
       showToast(t("notices.submitted"));
-      router.push("/deposits/fd-settlement?tab=pending");
       return;
     }
     setDetail((current) => (current ? { ...current, openRequest: result.item } : current));
@@ -113,18 +127,21 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
   }
 
   async function act(input: SettlementActionInput, notice: string) {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true);
     setActionError(null);
     try {
       const result = await runSettlementAction(input);
       setRejectOpen(false);
-      setSuccessMessage(notice);
+      setSuccessMessage(input.action === "post" && result.item.settlementType === "renewal" ? t("renewed") : notice);
       await load();
       if (input.action === "post") setReceipt(result.item);
     } catch (error) {
-      const fields = isFdSettlementClientError(error) ? (error.errors as { fieldErrors?: Record<string, string[]> } | null)?.fieldErrors ?? {} : {};
-      setActionError(input.action === "post" && fields.net_payable ? t("staleCheckerQuote") : isFdSettlementClientError(error) ? error.message : t("notices.actionFailed"));
+      const fields = isFdSettlementClientError(error) ? (error.details as { fieldErrors?: Record<string, string[]> } | null)?.fieldErrors ?? {} : {};
+      setActionError(input.action === "post" && (fields.net_payable || fields.quote_id) ? t("staleCheckerQuote") : isFdSettlementClientError(error) ? error.message : t("notices.actionFailed"));
     } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   }
@@ -140,7 +157,7 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
       <PageHeader
         leading={<Button variant="ghost" icon={ArrowLeft} tooltip={t("actions.back")} aria-label={t("actions.back")} onClick={leave} />}
         title={t("title")}
-        description={account?.accountNumber || t("description")}
+        description={account ? [account.accountNumber, account.schemeName || account.productName, account.branchName, t(`statuses.${account.status}`)].filter(Boolean).join(" · ") : t("description")}
       />
 
       {loading && !detail ? <LoadingState variant="form" fields={8} showChecks={false} /> : null}
@@ -153,7 +170,19 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
         )
       ) : null}
 
-      {account && !account.eligible ? (
+      {account && settledRequest?.settlementType === "renewal" && settledRequest.status === "settled" && (
+        <Panel title={t("renewed")} trailing={<Button type="button" size="sm" variant="secondary" onClick={() => setReceipt(settledRequest)}>{t("actions.receipt")}</Button>}>
+          <div className="grid gap-2 rounded-lg border border-brand/20 bg-brand-soft px-3 py-2.5 md:grid-cols-2">
+            <Fact label={t("renewalPrincipal")} value={money(settledRequest.renewalAmount)} />
+            <Fact label={t("renewalPayout")} value={money(settledRequest.payoutAmount)} />
+            <Fact label={t("workspace.maturity")} value={dateLabel(settledRequest.renewedMaturityDate)} />
+            <Fact label={t("maturityAmount")} value={money(settledRequest.renewedMaturityAmount)} />
+            {settledRequest.renewalRate != null && <Fact label={t("workspace.rate")} value={t("workspace.rateValue", { rate: settledRequest.renewalRate })} />}
+          </div>
+        </Panel>
+      )}
+
+      {account && (!account.eligible || account.status === "closed" || account.status === "settled") ? (
         <SettlementDetailView
           account={account}
           request={settledRequest ?? openRequest}
@@ -162,17 +191,16 @@ export function FdSettlementAccountView({ accountId }: FdSettlementAccountViewPr
         />
       ) : null}
 
-      {account && account.eligible ? (
+      {account && account.eligible && account.status !== "closed" && account.status !== "settled" ? (
         <SettlementWorkspace
           key={workspaceKey}
           account={account}
+          renewal={renewal}
           request={openRequest}
           busy={busy}
+          writesEnabled={writesEnabled}
           onBack={leave}
           onSave={save}
-          onApprove={() => {
-            if (openRequest) void act({ action: "approve", settlementId: openRequest.id }, t("notices.approved"));
-          }}
           onReject={() => {
             setActionError(null);
             setRejectOpen(true);

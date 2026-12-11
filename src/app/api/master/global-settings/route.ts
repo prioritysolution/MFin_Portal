@@ -12,14 +12,14 @@ export async function GET(request: Request) {
     await requireSessionUser();
     const { searchParams } = new URL(request.url);
     if (searchParams.get("resource") === "languages") {
-      const languages = await listGlobalSettingLanguages();
+      const languages = await listGlobalSettingLanguages(request.signal);
       return NextResponse.json({
         success: true,
         message: "Languages retrieved successfully",
         data: languages,
       });
     }
-    const settings = await listGlobalSettings();
+    const settings = await listGlobalSettings(request.signal);
     return NextResponse.json({
       success: true,
       message: "Global settings retrieved successfully",

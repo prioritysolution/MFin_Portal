@@ -66,6 +66,7 @@ function parseCenterRow(row: unknown): Center | null {
 /** Laravel: GET /api/CenterList */
 export async function listCenters(
   query: CenterListQuery = {},
+  signal?: AbortSignal,
 ): Promise<CenterListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -74,6 +75,7 @@ export async function listCenters(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           page: query.page ?? 1,
           per_page: clampPerPage(query.perPage),

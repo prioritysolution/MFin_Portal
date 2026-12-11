@@ -57,7 +57,7 @@ export async function GET(request: Request) {
       perPage: readOptionalNumber(searchParams.get("per_page")),
       view: view === "settled" ? "settled" : "pending",
       branchId: resolveBranchFilter(user, readOptionalNumber(searchParams.get("branch_id"))),
-    });
+    }, request.signal);
     return NextResponse.json({ success: true, message: "Settlements retrieved", data: result });
   } catch (error) {
     return toBffErrorResponse(error);
@@ -72,7 +72,9 @@ export async function POST(request: Request) {
     const user = await requireSessionUser();
     const form = await request.formData();
     const document = await readDocument(form.get("document"));
-    const result = await saveSettlement(readPayload(form.get("payload")), document, {
+    const payload = readPayload(form.get("payload"));
+    if (payload && typeof payload === "object" && "penaltyRateOverride" in payload && (payload as { penaltyRateOverride?: unknown }).penaltyRateOverride != null && !user.isAdmin) throw new ApiError({ message: "Forbidden", status: 403, code: "FORBIDDEN" });
+    const result = await saveSettlement(payload, document, {
       branchId: resolveBranchFilter(user, undefined),
     });
     return NextResponse.json({ success: true, message: result.message, data: result.item });

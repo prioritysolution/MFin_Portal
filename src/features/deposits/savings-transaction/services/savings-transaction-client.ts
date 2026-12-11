@@ -59,21 +59,25 @@ async function groupCollectionRequest<T>(url: string, init?: RequestInit): Promi
 
 export function fetchGroupCollectionMembers(groupId: number, signal?: AbortSignal) {
   const url = `${endpoints.bff.savingsGroupCollection}?group_id=${groupId}`;
-  if (signal) return groupCollectionRequest<GroupCollectionMember[]>(url, { signal });
   return dedupeRequest(
     `deposits:savings-group-members:${groupId}`,
-    () => groupCollectionRequest<GroupCollectionMember[]>(url),
-    0,
+    (upstreamSignal) =>
+      groupCollectionRequest<GroupCollectionMember[]>(url, {
+        signal: upstreamSignal,
+      }),
+    { signal, ttlMs: 0, scope: "auth" },
   );
 }
 
 export function fetchGroupCollectionBatch(batchId: number, signal?: AbortSignal) {
   const url = `${endpoints.bff.savingsGroupCollection}?batch_id=${batchId}`;
-  if (signal) return groupCollectionRequest<GroupCollectionBatch>(url, { signal });
   return dedupeRequest(
     `deposits:savings-group-batch:${batchId}`,
-    () => groupCollectionRequest<GroupCollectionBatch>(url),
-    0,
+    (upstreamSignal) =>
+      groupCollectionRequest<GroupCollectionBatch>(url, {
+        signal: upstreamSignal,
+      }),
+    { signal, ttlMs: 0, scope: "auth" },
   );
 }
 
@@ -92,11 +96,13 @@ export function fetchGroupCollectionBatches(query: GroupCollectionBatchListQuery
   }
   const qs = params.toString();
   const url = `${endpoints.bff.savingsGroupCollection}/batches?${qs}`;
-  if (signal) return groupCollectionRequest<GroupCollectionBatchList>(url, { signal });
   return dedupeRequest(
     `deposits:savings-group-batches:${qs}`,
-    () => groupCollectionRequest<GroupCollectionBatchList>(url),
-    0,
+    (upstreamSignal) =>
+      groupCollectionRequest<GroupCollectionBatchList>(url, {
+        signal: upstreamSignal,
+      }),
+    { signal, ttlMs: 0, scope: "auth" },
   );
 }
 
@@ -166,7 +172,7 @@ export async function fetchSavingsTransactions(
   signal?: AbortSignal,
 ): Promise<SavingsTransactionListResult> {
   const qs = queryString(query);
-  const load = async () => {
+  const load = async (requestSignal?: AbortSignal) => {
     const response = await fetch(
       `${endpoints.bff.savingsTransactions}${qs}`,
       {
@@ -174,13 +180,17 @@ export async function fetchSavingsTransactions(
         headers: { Accept: "application/json" },
         credentials: "same-origin",
         cache: "no-store",
-        signal,
+        signal: requestSignal,
       },
     );
     const payload = await readEnvelope<SavingsTransactionListResult>(response);
     return payload.data ?? { items: [], meta: null };
   };
-  return signal ? load() : dedupeRequest(`deposits:savings-transactions:${qs}`, load, 0);
+  return dedupeRequest(
+    `deposits:savings-transactions:${qs}`,
+    (upstreamSignal) => load(upstreamSignal),
+    { signal, ttlMs: 0, scope: "auth" },
+  );
 }
 
 export async function addSavingsTransaction(
@@ -201,29 +211,49 @@ export async function addSavingsTransaction(
 
 export async function fetchSavingsCustomers(query: {
   keyword?: string;
+  exactAccountNo?: string;
   page?: number;
   perPage?: number;
 } = {}, signal?: AbortSignal): Promise<SavingsCustomerListResult> {
   const params = new URLSearchParams();
   if (query.keyword) params.set("keyword", query.keyword);
+  if (query.exactAccountNo) params.set("exact_account_no", query.exactAccountNo);
   if (query.page != null) params.set("page", String(query.page));
   params.set("per_page", String(query.perPage ?? 20));
   const text = params.toString();
-  const response = await fetch(
-    `${endpoints.bff.savingsTransactionCustomers}${text ? `?${text}` : ""}`,
-    { method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin", signal },
+  return dedupeRequest(
+    `deposits:savings-customers:${text}`,
+    async (upstreamSignal) => {
+      const response = await fetch(
+        `${endpoints.bff.savingsTransactionCustomers}${text ? `?${text}` : ""}`,
+        {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: upstreamSignal,
+        },
+      );
+      const payload = await readEnvelope<SavingsCustomerListResult>(response);
+      return payload.data ?? { items: [], meta: null };
+    },
+    { signal, ttlMs: 0, scope: "auth" },
   );
-  const payload = await readEnvelope<SavingsCustomerListResult>(response);
-  return payload.data ?? { items: [], meta: null };
 }
 
 export async function fetchSavingsAccountBalance(
   accountId: number,
+  signal?: AbortSignal,
 ): Promise<SavingsAccountBalance> {
   const params = new URLSearchParams({ account_id: String(accountId) });
   const response = await fetch(
     `${endpoints.bff.savingsTransactionBalance}?${params.toString()}`,
-    { method: "GET", headers: { Accept: "application/json" }, credentials: "same-origin" },
+    {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin",
+      signal,
+    },
   );
   const payload = await readEnvelope<SavingsAccountBalance>(response);
   if (!payload.data) {

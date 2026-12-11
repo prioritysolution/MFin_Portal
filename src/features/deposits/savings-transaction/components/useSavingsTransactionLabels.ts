@@ -32,7 +32,7 @@ export function useSavingsTransactionLabels() {
         row.transModeDesc ||
         (TRANS_MODES.includes(row.transMode as TransMode)
           ? t(`modes.${row.transMode as TransMode}`)
-          : row.transMode),
+          : row.transMode || (row.transModeCd != null ? `#${row.transModeCd}` : "—")),
       balance: (row: SavingsTransaction) =>
         row.statusCd === STATUS_PENDING ? t("form.sentForApproval") : money(row.balanceAfter),
       status: (row: SavingsTransaction) =>

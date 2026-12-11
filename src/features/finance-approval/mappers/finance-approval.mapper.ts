@@ -36,6 +36,8 @@ export function mapFinanceApprovalItem(dto: ItemDto): FinanceApprovalItem {
     requestedByName: dto.requested_by_name,
     requestedAt: dto.requested_at,
     canApprove: dto.can_approve,
+    ...(dto.can_reject != null ? { canReject: dto.can_reject } : {}),
+    settlementTypeCode: dto.settlement_type_cd ?? null,
     paymentModeCode: dto.payment_mode_cd ?? openingObj?.payment_mode_cd ?? null,
     utrNo: dto.utr_no ?? (openingObj?.utr_no?.trim() || null),
     openingTransactionRef: openingRef,

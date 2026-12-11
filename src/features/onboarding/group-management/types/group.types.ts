@@ -63,6 +63,7 @@ export type Group = {
 };
 
 export type GroupListQuery = {
+  exactCode?: string;
   page?: number;
   perPage?: number;
   groupId?: number;
@@ -75,6 +76,7 @@ export type GroupListQuery = {
 };
 
 export type GroupListResult = {
+  exactLookupSupported?: boolean;
   items: Group[];
   meta: {
     total: number;

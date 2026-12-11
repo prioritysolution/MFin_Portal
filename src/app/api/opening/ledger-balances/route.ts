@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   try {
     await requireSessionUser();
     const params = Object.fromEntries(new URL(request.url).searchParams);
-    const data = await listOpeningLedgerBalances(params);
+    const data = await listOpeningLedgerBalances(params, request.signal);
     return NextResponse.json({ success: true, data });
   } catch (error) {
     return toBffErrorResponse(error);

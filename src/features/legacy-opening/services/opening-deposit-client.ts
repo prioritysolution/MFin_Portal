@@ -4,7 +4,7 @@ import { downloadWorkbook } from "./opening-download";
 import type { OpeningCustomer, OpeningDraft, OpeningDraftInput } from "./opening-deposit.schemas";
 
 type Meta = { total: number; page: number; per_page: number; last_page: number; has_more?: boolean; opening_balance_total?: string };
-export type OpeningList<T> = { data: T[]; meta: Meta };
+export type OpeningList<T> = { data: T[]; meta: Meta; exactLookupSupported?: boolean };
 async function request<T>(url: string, init?: RequestInit, savingDraft = false): Promise<T> {
   const response = await fetch(url, { credentials: "same-origin", cache: "no-store", ...init });
   const body = await response.json().catch(() => null);
@@ -22,10 +22,18 @@ export function fetchDrafts(type: 1 | 2 | 3 | 4 | 5, page: number, perPage: numb
   const url = `${endpoints.bff.openingDeposits}?${params}`;
   return dedupeRequest(`opening-drafts:${params}:${generation}`, () => request<OpeningList<OpeningDraft>>(url), 0);
 }
-export function fetchOpeningCustomers(type: 1 | 2, keyword: string, page: number, branchId?: number, signal?: AbortSignal) {
-  const params = new URLSearchParams({ cust_type_cd: String(type), keyword, page: String(page), per_page: "20" });
+export function fetchOpeningCustomers(type: 1 | 2, keyword: string, page: number, branchId?: number, signal?: AbortSignal, exact = false) {
+  const params = new URLSearchParams({ cust_type_cd: String(type), [exact ? "exact_code" : "keyword"]: keyword, page: String(page), per_page: "20" });
   if (branchId != null) params.set("branch_id", String(branchId));
-  return request<OpeningList<OpeningCustomer>>(`${endpoints.bff.openingDepositCustomers}?${params}`, { signal });
+  return dedupeRequest(
+    `opening-customers:${params}`,
+    (upstreamSignal) =>
+      request<OpeningList<OpeningCustomer>>(
+        `${endpoints.bff.openingDepositCustomers}?${params}`,
+        { signal: upstreamSignal },
+      ),
+    { signal, ttlMs: 0, scope: "auth" },
+  );
 }
 async function post<T>(action: string, data: object) {
   return request<T>(endpoints.bff.openingDeposits, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify({ action, ...data }) }, action === "save");

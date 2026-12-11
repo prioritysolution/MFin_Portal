@@ -43,3 +43,19 @@ export {
   SidebarNavSkeleton,
   DashboardSkeleton,
 } from "./skeletons";
+
+export {
+  AsyncSearchField,
+  SearchPickerModal,
+  SearchResultList,
+  defaultIsExactLookupQuery,
+  meetsSearchThreshold,
+  type AsyncSearchFieldProps,
+  type ExactLookupOutcome,
+  type SearchFilterDef,
+  type SearchItemRenderContext,
+  type SearchItemRenderer,
+  type SearchPageResult,
+  type SearchPickerModalProps,
+  type SearchResultItem,
+} from "./search";

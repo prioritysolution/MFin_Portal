@@ -3,7 +3,12 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
-import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import {
+  bffGet,
+  bffMutate,
+  MASTER_CACHE_PREFIX,
+  MASTER_CACHE_TTL,
+} from "@/lib/client";
 import type {
   AcctCategory,
   AcctCategoryCreateInput,
@@ -18,41 +23,6 @@ export type AcctCategoryClientError = {
   code?: string;
   details?: unknown;
 };
-
-type Envelope<T> = {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  errors?: unknown;
-};
-
-async function parseEnvelope<T>(response: Response): Promise<T> {
-  let payload: Envelope<T> = {};
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: AcctCategoryClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 422
-            ? "VALIDATION"
-            : response.status === 404
-              ? "NOT_FOUND"
-              : "UNEXPECTED",
-    };
-    throw error;
-  }
-
-  return payload.data as T;
-}
 
 export function isAcctCategoryClientError(
   value: unknown,
@@ -78,56 +48,47 @@ function listQueryKey(query: AcctCategoryListQuery): string {
 
 export async function fetchAcctCategoryList(
   query: AcctCategoryListQuery = {},
+  signal?: AbortSignal,
 ): Promise<AcctCategoryListResult> {
   const qs = listQueryKey(query);
-  return dedupeRequest(
-    `master:acct-category:${qs}`,
-    async () => {
-      const response = await fetch(
-        `${endpoints.bff.acctCategory}${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        },
-      );
-      return parseEnvelope<AcctCategoryListResult>(response);
+  return bffGet<AcctCategoryListResult>(
+    `${endpoints.bff.acctCategory}${qs === "default" ? "" : `?${qs}`}`,
+    {
+      signal,
+      dedupeKey: `master:acct-category:${qs}`,
+      ttlMs: MASTER_CACHE_TTL.acctCategory,
+      scope: "master",
+      clone: true,
     },
-    0,
   );
 }
 
 export async function createAcctCategory(
   input: AcctCategoryCreateInput,
 ): Promise<AcctCategory> {
-  const response = await fetch(endpoints.bff.acctCategory, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
+  return bffMutate<AcctCategory>(
+    endpoints.bff.acctCategory,
+    { action: "create", ...input },
+    {
+      invalidateKeys: [
+        MASTER_CACHE_PREFIX.acctCategory,
+        MASTER_CACHE_PREFIX.acctHead,
+      ],
     },
-    credentials: "same-origin",
-    body: JSON.stringify({ action: "create", ...input }),
-  });
-  const data = await parseEnvelope<AcctCategory>(response);
-  clearDedupe();
-  return data;
+  );
 }
 
 export async function updateAcctCategory(
   input: AcctCategoryUpdateInput,
 ): Promise<AcctCategory> {
-  const response = await fetch(endpoints.bff.acctCategory, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
+  return bffMutate<AcctCategory>(
+    endpoints.bff.acctCategory,
+    { action: "update", ...input },
+    {
+      invalidateKeys: [
+        MASTER_CACHE_PREFIX.acctCategory,
+        MASTER_CACHE_PREFIX.acctHead,
+      ],
     },
-    credentials: "same-origin",
-    body: JSON.stringify({ action: "update", ...input }),
-  });
-  const data = await parseEnvelope<AcctCategory>(response);
-  clearDedupe();
-  return data;
+  );
 }

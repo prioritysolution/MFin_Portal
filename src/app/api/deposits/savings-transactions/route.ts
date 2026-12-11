@@ -55,7 +55,7 @@ export async function GET(request: Request) {
       search:
         readOptionalText(searchParams.get("search")) ??
         readOptionalText(searchParams.get("keyword")),
-    });
+    }, request.signal);
     return NextResponse.json({
       success: true,
       message: "Transactions retrieved successfully",
@@ -83,8 +83,8 @@ export async function POST(request: Request) {
       if (!Number.isInteger(transId) || transId <= 0) {
         return NextResponse.json({ success: false, message: "A valid transaction is required" }, { status: 422 });
       }
-      // Skip listSavingsTransactions preflight for non-admins: SavingsTransactionList
-      // restricts non-admins to their own created_by rows, whereas makers cannot approve own rows.
+      // The list is creator-scoped for non-admins, so it cannot establish checker access.
+      // Laravel checks approval permissions and record scope for every decision.
       if (user.isAdmin) {
         const result = await listSavingsTransactions({ transId, branchId, perPage: 1 });
         if (!result.items.some((item) => item.transId === transId)) {

@@ -3,7 +3,12 @@
  * Calls Next.js BFF only — never Laravel and never the Bearer token.
  */
 
-import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import {
+  bffGet,
+  bffMutate,
+  MASTER_CACHE_PREFIX,
+  MASTER_CACHE_TTL,
+} from "@/lib/client";
 import type {
   Organization,
   OrganizationUpdateInput,
@@ -18,41 +23,6 @@ export type OrganizationClientError = {
   details?: unknown;
 };
 
-type Envelope<T> = {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  errors?: unknown;
-};
-
-async function parseEnvelope<T>(response: Response): Promise<T> {
-  let payload: Envelope<T> = {};
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: OrganizationClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 422
-            ? "VALIDATION"
-            : response.status === 404
-              ? "NOT_FOUND"
-              : "UNEXPECTED",
-    };
-    throw error;
-  }
-
-  return payload.data as T;
-}
-
 export function isOrganizationClientError(
   value: unknown,
 ): value is OrganizationClientError {
@@ -65,36 +35,29 @@ export function isOrganizationClientError(
   );
 }
 
-export async function fetchOrganization(): Promise<Organization> {
-  return dedupeRequest("master:organization", async () => {
-    const response = await fetch("/api/master/organization", {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      credentials: "same-origin",
-    });
-    return parseEnvelope<Organization>(response);
+export async function fetchOrganization(
+  signal?: AbortSignal,
+): Promise<Organization> {
+  return bffGet<Organization>("/api/master/organization", {
+    signal,
+    dedupeKey: MASTER_CACHE_PREFIX.organization,
+    ttlMs: MASTER_CACHE_TTL.organization,
+    scope: "master",
+    clone: true,
   });
 }
 
 export async function saveOrganization(
   input: OrganizationUpdateInput,
 ): Promise<Organization> {
-  const response = await fetch("/api/master/organization", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify(input),
+  return bffMutate<Organization>("/api/master/organization", input, {
+    invalidateKeys: [MASTER_CACHE_PREFIX.organization],
   });
-  const data = await parseEnvelope<Organization>(response);
-  clearDedupe("master:organization");
-  return data;
 }
 
 export async function fetchStates(
   query: StateListQuery = {},
+  signal?: AbortSignal,
 ): Promise<StateListResult> {
   const params = new URLSearchParams();
   if (query.page != null) params.set("page", String(query.page));
@@ -105,15 +68,11 @@ export async function fetchStates(
   const qs = params.toString();
   const key = `master:states:${qs || "default"}`;
 
-  return dedupeRequest(key, async () => {
-    const response = await fetch(
-      `/api/master/states${qs ? `?${qs}` : ""}`,
-      {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        credentials: "same-origin",
-      },
-    );
-    return parseEnvelope<StateListResult>(response);
+  return bffGet<StateListResult>(`/api/master/states${qs ? `?${qs}` : ""}`, {
+    signal,
+    dedupeKey: key,
+    ttlMs: MASTER_CACHE_TTL.states,
+    scope: "master",
+    clone: true,
   });
 }

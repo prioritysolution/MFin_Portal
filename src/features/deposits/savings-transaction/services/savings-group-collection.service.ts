@@ -1,4 +1,5 @@
 import "server-only";
+import { requireVerifiedFinancialWrites } from "@/lib/api/verified-financial-writes";
 
 import { z } from "zod";
 import { api } from "@/lib/api/client";
@@ -68,6 +69,7 @@ export async function getDepositApprovalBatchDetails(batchId: number) {
 }
 
 async function postBatchDecision(endpoint: string, body: unknown) {
+  await requireVerifiedFinancialWrites("savings_transaction_writes");
   const raw =
     body && typeof body === "object" ? (body as Record<string, unknown>) : null;
   const normalized = raw
@@ -164,6 +166,7 @@ export async function listGroupCollectionBatches(input: unknown, signal?: AbortS
 }
 
 export async function submitGroupCollectionBatch(body: unknown) {
+  await requireVerifiedFinancialWrites("savings_transaction_writes");
   const parsed = groupCollectionInputSchema.safeParse(body);
   if (!parsed.success) {
     throw new ApiError({

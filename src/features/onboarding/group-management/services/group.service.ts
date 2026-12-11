@@ -137,16 +137,22 @@ async function run<T>(callback: (accessToken: string) => Promise<T>): Promise<T>
   }
 }
 
-export async function listGroups(query: GroupListQuery = {}): Promise<GroupListResult> {
+export async function listGroups(
+  query: GroupListQuery = {},
+  signal?: AbortSignal,
+): Promise<GroupListResult> {
   return run(async (accessToken) => {
     const payload = await api.get<LaravelResponse<RawGroup[]>>(endpoints.group.list, {
       accessToken,
       expectEnvelope: false,
+      signal,
       searchParams: {
         page: query.page ?? 1,
         per_page: query.perPage ?? 50,
         group_id: query.groupId,
         keyword: query.keyword,
+        exact_code: query.exactCode,
+        match_mode: query.exactCode ? "exact" : undefined,
         branch_id: query.branchId,
         center_id: query.centerId,
         fo_id: query.foId,
@@ -154,12 +160,21 @@ export async function listGroups(query: GroupListQuery = {}): Promise<GroupListR
         status_cd: query.statusCd,
       },
     });
+    if (payload?.success !== true || !Array.isArray(payload.data)) {
+      throw new ApiError({ message: "Unexpected group list response", status: 502, code: "UNEXPECTED" });
+    }
+    if (query.exactCode && !payload.meta) {
+      throw new ApiError({ message: "Exact group lookup pagination is unavailable", status: 502, code: "UNEXPECTED" });
+    }
     const items = Array.isArray(payload?.data)
       ? payload.data.flatMap((row) => {
           const group = mapGroup(row);
           return group ? [group] : [];
         })
       : [];
+    if (query.exactCode && items.length !== payload.data.length) {
+      throw new ApiError({ message: "Unexpected exact group lookup response", status: 502, code: "UNEXPECTED" });
+    }
     const rawMeta = payload?.success === true ? payload.meta : undefined;
     const total = numberValue(rawMeta ?? {}, "total") ?? items.length;
     const page = numberValue(rawMeta ?? {}, "page") ?? query.page ?? 1;

@@ -13,6 +13,7 @@ import type { KycVerifyStatus } from "@/features/onboarding/member-kyc/types/mem
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { ApiError } from "@/lib/api/errors";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
+import { hasApiCapability } from "@/lib/api/server-capabilities";
 
 function optionalNumber(value: unknown): number | undefined {
   if (value == null || value === "") return undefined;
@@ -42,17 +43,22 @@ export async function GET(request: Request) {
     const branchId = resolveBranchFilter(user, optionalNumber(params.get("branch_id")));
     const active = params.get("is_active");
     const verify = optionalNumber(params.get("verify_status"));
-    const result = await listMemberKyc({
-      page: optionalNumber(params.get("page")),
-      perPage: optionalNumber(params.get("per_page")),
-      memberKycId: optionalNumber(params.get("member_kyc_id")),
-      memberId: optionalNumber(params.get("member_id")),
-      branchId,
-      docTypeCd: optionalNumber(params.get("doc_type_cd")),
-      verifyStatus: verify === 0 || verify === 1 || verify === 2 ? verify : undefined,
-      isActive: active == null || active === "" ? undefined : active === "1" || active === "true",
-      keyword: params.get("keyword")?.trim() || undefined,
-    });
+    const result = await listMemberKyc(
+      {
+        page: optionalNumber(params.get("page")),
+        perPage: optionalNumber(params.get("per_page")),
+        memberKycId: optionalNumber(params.get("member_kyc_id")),
+        memberId: optionalNumber(params.get("member_id")),
+        branchId,
+        docTypeCd: optionalNumber(params.get("doc_type_cd")),
+        verifyStatus: verify === 0 || verify === 1 || verify === 2 ? verify : undefined,
+        isActive: active == null || active === "" ? undefined : active === "1" || active === "true",
+        keyword: params.get("keyword")?.trim() || undefined,
+        includeStatusCounts: params.get("include_status_counts") === "1" && hasApiCapability(user, "kyc_counts"),
+      },
+      false,
+      request.signal,
+    );
     return NextResponse.json({
       success: true,
       message: "Member KYC documents retrieved successfully",

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { BadgeIndianRupee, Banknote, BookOpen, Coins, HandHeart, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -12,13 +13,36 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
 import { initialEntry, type BatchEntry } from "./regular-deposit.form";
-import { TermDepositOpening } from "./TermDepositOpening";
-import { ShareAccountOpening } from "./ShareAccountOpening";
-import { GeneralFundOpening } from "./GeneralFundOpening";
-import { LoanAccountOpening } from "./OtherAccountOpenings";
-import { ThriftFundOpening } from "./ThriftFundOpening";
-import { GeneralLedgerOpening } from "./GeneralLedgerOpening";
-import { OpeningCustomerField } from "./OpeningCustomerField";
+
+const OpeningTabFallback = () => <LoadingState variant="list" />;
+const TermDepositOpening = dynamic(
+  () => import("./TermDepositOpening").then((mod) => mod.TermDepositOpening),
+  { loading: OpeningTabFallback, ssr: false },
+);
+const ShareAccountOpening = dynamic(
+  () => import("./ShareAccountOpening").then((mod) => mod.ShareAccountOpening),
+  { loading: OpeningTabFallback, ssr: false },
+);
+const GeneralFundOpening = dynamic(
+  () => import("./GeneralFundOpening").then((mod) => mod.GeneralFundOpening),
+  { loading: OpeningTabFallback, ssr: false },
+);
+const ThriftFundOpening = dynamic(
+  () => import("./ThriftFundOpening").then((mod) => mod.ThriftFundOpening),
+  { loading: OpeningTabFallback, ssr: false },
+);
+const LoanAccountOpening = dynamic(
+  () => import("./OtherAccountOpenings").then((mod) => mod.LoanAccountOpening),
+  { loading: OpeningTabFallback, ssr: false },
+);
+const GeneralLedgerOpening = dynamic(
+  () => import("./GeneralLedgerOpening").then((mod) => mod.GeneralLedgerOpening),
+  { loading: OpeningTabFallback, ssr: false },
+);
+import {
+  FinancialYearSelector,
+  OpeningCustomerSearchField,
+} from "@/features/lookups";
 import { OpeningCustomerType } from "./OpeningCustomerType";
 import { OpeningDraftTable } from "./OpeningDraftTable";
 import { saveDraft } from "./services/opening-deposit-client";
@@ -35,7 +59,6 @@ import {
   SAVINGS_DEPOSIT_TYPE,
 } from "@/features/deposits/savings/deposit-account.constants";
 import { fetchApplOptionsBatch, type ApplOption } from "@/features/master/appl-options";
-import { FinancialYearField } from "./FinancialYearField";
 import type { FinYear } from "@/features/master/fin-year";
 import { formatDateDMY } from "@/lib/date-format";
 import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
@@ -116,6 +139,10 @@ export function OpeningView() {
   const [optionsStatus, setOptionsStatus] = useState<"loading" | "ready" | "error">("loading");
   const [optionsReload, setOptionsReload] = useState(0);
   const [tabRestored, setTabRestored] = useState(false);
+  type OpeningViewKey = "sb" | "fd" | "share" | "gf" | "tf" | "loan" | "gl";
+  const [visitedTabs, setVisitedTabs] = useState<Partial<Record<OpeningViewKey, boolean>>>({});
+  const sbOptionsLoadedRef = useRef<number | null>(null);
+  const sbSchemesLoadedRef = useRef<number | null>(null);
   const [finYearId, setFinYearId] = useState<string>("");
   const [finYears, setFinYears] = useState<FinYear[]>([]);
   const selectedFinYear = finYears.find((y) => String(y.yearId) === finYearId);
@@ -145,11 +172,20 @@ export function OpeningView() {
     setFinYearId(active ? String(active.yearId) : "");
   };
 
+  const activeViewKey: OpeningViewKey =
+    tab === "deposit" ? (form.type === "FD" ? "fd" : "sb") : tab;
+  const mountedTabs: Partial<Record<OpeningViewKey, boolean>> = tabRestored
+    ? { ...visitedTabs, [activeViewKey]: true }
+    : visitedTabs;
+
   useEffect(() => {
-    let cancelled = false;
-    fetchApplOptionsBatch([OPT_CUST_TYPE, OPT_OP_MODE])
+    if (!tabRestored || !mountedTabs.sb) return;
+    if (sbOptionsLoadedRef.current === optionsReload) return;
+    const controller = new AbortController();
+    fetchApplOptionsBatch([OPT_CUST_TYPE, OPT_OP_MODE], false, controller.signal)
       .then((options) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
+        sbOptionsLoadedRef.current = optionsReload;
         setCustomerTypes(
           (options[OPT_CUST_TYPE] ?? []).filter(
             (option) =>
@@ -161,18 +197,21 @@ export function OpeningView() {
         setOptionsStatus("ready");
       })
       .catch(() => {
-        if (!cancelled) setOptionsStatus("error");
+        if (!controller.signal.aborted) setOptionsStatus("error");
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [optionsReload]);
+  }, [mountedTabs.sb, optionsReload, tabRestored]);
 
   useEffect(() => {
-    let cancelled = false;
-    fetchDepositProductSchemes(SAVINGS_DEPOSIT_TYPE)
+    if (!tabRestored || !mountedTabs.sb) return;
+    if (sbSchemesLoadedRef.current === schemeReload) return;
+    const controller = new AbortController();
+    fetchDepositProductSchemes(SAVINGS_DEPOSIT_TYPE, controller.signal)
       .then((groups) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
+        sbSchemesLoadedRef.current = schemeReload;
         setSchemes(
           groups.flatMap((group) =>
             group.schemes
@@ -189,26 +228,33 @@ export function OpeningView() {
         setSchemeStatus("ready");
       })
       .catch(() => {
-        if (!cancelled) setSchemeStatus("error");
+        if (!controller.signal.aborted) setSchemeStatus("error");
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [schemeReload]);
+  }, [mountedTabs.sb, schemeReload, tabRestored]);
 
   useEffect(() => {
-    try {
-      const saved = window.sessionStorage.getItem(TAB_STORAGE_KEY);
-      if (saved === "deposit-fd") {
-        setTab("deposit");
-        setForm((current) => ({ ...current, type: "FD", scheme: "" }));
-      } else if (saved && TAB_IDS.some((item) => item === saved)) {
-        setTab(saved as Tab);
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const saved = window.sessionStorage.getItem(TAB_STORAGE_KEY);
+        if (saved === "deposit-fd") {
+          setTab("deposit");
+          setForm((current) => ({ ...current, type: "FD", scheme: "" }));
+        } else if (saved && TAB_IDS.some((item) => item === saved)) {
+          setTab(saved as Tab);
+        }
+      } catch {
+        /* Fall back to the default tab if storage is unavailable. */
       }
-    } catch {
-      /* Fall back to the default tab if storage is unavailable. */
-    }
-    setTabRestored(true);
+      setTabRestored(true);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -246,17 +292,19 @@ export function OpeningView() {
         typeof values.remarks === "string" && values.remarks.length <= 100
           ? values.remarks
           : tCommon("defaultRemark");
-      setForm((current) =>
-        current.type !== "SB" ||
-        current.id ||
-        current.customerId ||
-        current.member ||
-        current.schemeId ||
-        current.balance ||
-        current.customerType !== initialEntry.customerType
-          ? current
-          : { ...current, customerType, schemeId, scheme: scheme.label, remarks },
-      );
+      queueMicrotask(() => {
+        setForm((current) =>
+          current.type !== "SB" ||
+          current.id ||
+          current.customerId ||
+          current.member ||
+          current.schemeId ||
+          current.balance ||
+          current.customerType !== initialEntry.customerType
+            ? current
+            : { ...current, customerType, schemeId, scheme: scheme.label, remarks },
+        );
+      });
     } catch {
       /* Ignore unavailable or invalid session data. */
     }
@@ -302,6 +350,13 @@ export function OpeningView() {
   };
 
   const changeTab = (next: Tab) => {
+    const nextKey: OpeningViewKey =
+      next === "deposit" ? (form.type === "FD" ? "fd" : "sb") : next;
+    setVisitedTabs((prev) => ({
+      ...prev,
+      [activeViewKey]: true,
+      [nextKey]: true,
+    }));
     setTab(next);
     rememberTab(next === "deposit" && form.type === "FD" ? "deposit-fd" : next);
   };
@@ -444,6 +499,12 @@ export function OpeningView() {
                       name="depositType"
                       checked={tab === "deposit" && form.type === option.type}
                       onChange={() => {
+                        const nextKey: OpeningViewKey = option.type === "FD" ? "fd" : "sb";
+                        setVisitedTabs((prev) => ({
+                          ...prev,
+                          [activeViewKey]: true,
+                          [nextKey]: true,
+                        }));
                         setTab("deposit");
                         setForm((current) => ({ ...current, type: option.type }));
                         rememberTab(option.type === "FD" ? "deposit-fd" : "deposit");
@@ -455,7 +516,7 @@ export function OpeningView() {
               </fieldset>
             )}
             <div className="w-full sm:ml-auto sm:w-64 sm:shrink-0">
-              <FinancialYearField
+              <FinancialYearSelector
                 value={finYearId}
                 onChange={setFinYearId}
                 onYearsLoaded={handleYearsLoaded}
@@ -471,15 +532,27 @@ export function OpeningView() {
           </div>
         </div>
       </Card>
-      <TermDepositOpening
-        visible={tab === "deposit" && form.type === "FD"}
-        selectedFinYear={selectedFinYear}
-      />
-      <ShareAccountOpening visible={tab === "share"} selectedFinYear={selectedFinYear} />
-      <GeneralFundOpening visible={tab === "gf"} selectedFinYear={selectedFinYear} />
-      <ThriftFundOpening visible={tab === "tf"} selectedFinYear={selectedFinYear} />
-      <LoanAccountOpening visible={tab === "loan"} selectedFinYear={selectedFinYear} />
-      <GeneralLedgerOpening visible={tab === "gl"} selectedFinYear={selectedFinYear} />
+      {mountedTabs.fd && (
+        <TermDepositOpening
+          visible={tab === "deposit" && form.type === "FD"}
+          selectedFinYear={selectedFinYear}
+        />
+      )}
+      {mountedTabs.share && (
+        <ShareAccountOpening visible={tab === "share"} selectedFinYear={selectedFinYear} />
+      )}
+      {mountedTabs.gf && (
+        <GeneralFundOpening visible={tab === "gf"} selectedFinYear={selectedFinYear} />
+      )}
+      {mountedTabs.tf && (
+        <ThriftFundOpening visible={tab === "tf"} selectedFinYear={selectedFinYear} />
+      )}
+      {mountedTabs.loan && (
+        <LoanAccountOpening visible={tab === "loan"} selectedFinYear={selectedFinYear} />
+      )}
+      {mountedTabs.gl && (
+        <GeneralLedgerOpening visible={tab === "gl"} selectedFinYear={selectedFinYear} />
+      )}
       <div className="space-y-5" hidden={tab !== "deposit" || form.type === "FD"}>
         <CollapsibleOpeningCard
           title={tSb("cardTitle")}
@@ -512,7 +585,7 @@ export function OpeningView() {
                   }))
                 }
               />
-              <OpeningCustomerField
+              <OpeningCustomerSearchField
                 label={form.customerType === "1" ? tFields("groupNo") : tFields("customerNo")}
                 type={form.customerType === "1" ? 1 : 2}
                 value={form.member}
@@ -583,7 +656,7 @@ export function OpeningView() {
               {form.operationMode && form.operationMode !== String(OP_MODE_SINGLE) ? (
                 <>
                   <div>
-                    <OpeningCustomerField
+                    <OpeningCustomerSearchField
                       label={tFields("jointMemberCode")}
                       type={2}
                       branchId={form.customerBranchId ?? undefined}

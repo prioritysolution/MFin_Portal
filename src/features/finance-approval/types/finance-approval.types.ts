@@ -43,6 +43,8 @@ export type FinanceApprovalItem = {
   requestedByName: string;
   requestedAt: string;
   canApprove: boolean;
+  canReject?: boolean;
+  settlementTypeCode?: number | null;
   paymentModeCode?: number | null;
   utrNo?: string | null;
   openingTransactionRef?: string | null;

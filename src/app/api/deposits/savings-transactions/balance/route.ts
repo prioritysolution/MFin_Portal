@@ -16,7 +16,7 @@ export async function GET(request: Request) {
       );
     }
     await assertDepositAccountInScope(accountId, resolveBranchFilter(user, undefined));
-    const data = await getSavingsAccountBalance(accountId);
+    const data = await getSavingsAccountBalance(accountId, request.signal);
     return NextResponse.json({ success: true, data });
   } catch (error) {
     return toBffErrorResponse(error);

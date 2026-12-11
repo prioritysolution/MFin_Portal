@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, FileDown, Pencil, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -16,11 +17,14 @@ import { fetchBranchList } from "@/features/master/branch/services/branch-client
 import type { Branch } from "@/features/master/branch/types/branch.types";
 import { fetchLoanSchemeSetups, type LoanSchemeSetup } from "@/features/master/loan-schemes";
 import { fetchMembers } from "@/features/onboarding/member-registration/services/member-client";
-import { OpeningCustomerField } from "./OpeningCustomerField";
+import { OpeningCustomerSearchField } from "@/features/lookups";
 import { OpeningCustomerType } from "./OpeningCustomerType";
 import { BatchFormActions } from "./BatchFormActions";
 import { CollapsibleOpeningCard } from "./CollapsibleOpeningCard";
-import { LoanFinalizeModal } from "./LoanFinalizeModal";
+const LoanFinalizeModal = dynamic(
+  () => import("./LoanFinalizeModal").then((mod) => mod.LoanFinalizeModal),
+  { ssr: false },
+);
 import {
   deleteLoanDrafts,
   downloadLoanDrafts,
@@ -217,6 +221,7 @@ export function LoanAccountOpening({
   const [error, setError] = useToastText();
   const [notice, setNotice] = useToastText();
   const restoredDefaults = useRef(false);
+  const optionsLoadedRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!visible || branches.length > 0) return;
@@ -271,11 +276,15 @@ export function LoanAccountOpening({
   }, [visible, form.guarantorId, form.guarantorName]);
 
   useEffect(() => {
-    if (!visible) return;
-    let cancelled = false;
+    if (!visible || optionsLoadedRef.current === optionReload) return;
+    const controller = new AbortController();
     async function load() {
       try {
-        const options = await fetchApplOptionsBatch([18, 22, 7, OPT_CUST_TYPE]);
+        const options = await fetchApplOptionsBatch(
+          [18, 22, 7, OPT_CUST_TYPE],
+          false,
+          controller.signal,
+        );
         const repay = options[18] ?? [],
           schedule = options[22] ?? [],
           term = options[7] ?? [],
@@ -283,7 +292,11 @@ export function LoanAccountOpening({
         const all: LoanSchemeSetup[] = [];
         let current = 1;
         while (true) {
-          const result = await fetchLoanSchemeSetups({ page: current, perPage: 200, isActive: 1 });
+          if (controller.signal.aborted) return;
+          const result = await fetchLoanSchemeSetups(
+            { page: current, perPage: 200, isActive: 1 },
+            controller.signal,
+          );
           all.push(...result.items.filter((item) => item.isActive));
           if (!result.meta && result.items.length === 200) {
             throw new Error("Loan scheme pagination is unavailable.");
@@ -291,7 +304,8 @@ export function LoanAccountOpening({
           if (!result.meta || current >= result.meta.lastPage || result.items.length === 0) break;
           current += 1;
         }
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
+          optionsLoadedRef.current = optionReload;
           setSchemes(all);
           setTypes(repay.filter((v) => v.isActive));
           setSchedules(schedule.filter((v) => v.isActive));
@@ -306,12 +320,12 @@ export function LoanAccountOpening({
           setOptionStatus("ready");
         }
       } catch {
-        if (!cancelled) setOptionStatus("error");
+        if (!controller.signal.aborted) setOptionStatus("error");
       }
     }
     void load();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [visible, optionReload]);
 
@@ -334,24 +348,26 @@ export function LoanAccountOpening({
       const tenure = stringValue("tenure", 5);
       const rate = stringValue("rate", 6);
       const remarks = stringValue("remarks", 100);
-      setForm((current) =>
-        current.id || current.customerId || current.member || current.schemeId
-          ? current
-          : {
-              ...current,
-              schemeId,
-              repayType: types.some((option) => String(option.optCode) === repayType)
-                ? repayType
-                : "",
-              schedule: schedules.some((option) => String(option.optCode) === schedule)
-                ? schedule
-                : "",
-              unit: units.some((option) => String(option.optCode) === unit) ? unit : "",
-              tenure: /^\d{0,5}$/.test(tenure) ? tenure : "",
-              rate: /^\d{1,3}(?:\.\d{1,2})?$/.test(rate) && Number(rate) <= 100 ? rate : "",
-              remarks,
-            },
-      );
+      queueMicrotask(() => {
+        setForm((current) =>
+          current.id || current.customerId || current.member || current.schemeId
+            ? current
+            : {
+                ...current,
+                schemeId,
+                repayType: types.some((option) => String(option.optCode) === repayType)
+                  ? repayType
+                  : "",
+                schedule: schedules.some((option) => String(option.optCode) === schedule)
+                  ? schedule
+                  : "",
+                unit: units.some((option) => String(option.optCode) === unit) ? unit : "",
+                tenure: /^\d{0,5}$/.test(tenure) ? tenure : "",
+                rate: /^\d{1,3}(?:\.\d{1,2})?$/.test(rate) && Number(rate) <= 100 ? rate : "",
+                remarks,
+              },
+        );
+      });
     } catch {
       /* Ignore unavailable or invalid session data. */
     }
@@ -360,25 +376,28 @@ export function LoanAccountOpening({
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    setLoading(true);
-    setListError("");
-    fetchLoans(page, pageSize, activeBranchId)
-      .then((result) => {
-        if (!cancelled) {
-          setRows(result.data);
-          setMeta(result.meta);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setRows([]);
-          setMeta(null);
-          setListError(err instanceof Error ? err.message : t("draftsLoadError"));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setLoading(true);
+      setListError("");
+      fetchLoans(page, pageSize, activeBranchId)
+        .then((result) => {
+          if (!cancelled) {
+            setRows(result.data);
+            setMeta(result.meta);
+          }
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) {
+            setRows([]);
+            setMeta(null);
+            setListError(err instanceof Error ? err.message : t("draftsLoadError"));
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    });
     return () => {
       cancelled = true;
     };
@@ -613,7 +632,7 @@ export function LoanAccountOpening({
     [rows, selected],
   );
 
-  const receivableMismatch = useMemo(() => {
+  const receivableMismatch = (() => {
     const disbPaise = parsePaise(form.disbursement);
     const emiPaise = parsePaise(form.emi);
     const tenureCount = /^\d+$/.test(form.tenure.trim()) ? Number(form.tenure.trim()) : null;
@@ -640,7 +659,7 @@ export function LoanAccountOpening({
       calculated: formatRupeesFromPaise(scheduleTotalPaise),
       difference: formatRupeesFromPaise(Math.abs(expectedTotalPaise - scheduleTotalPaise)),
     };
-  }, [form.disbursement, form.repayType, form.inttAmount, form.tenure, form.emi]);
+  })();
 
   const columns: DataTableColumn<LoanDraft>[] = [
     {
@@ -769,7 +788,7 @@ export function LoanAccountOpening({
                   {t("reselectCustomerNotice")}
                 </p>
               ) : (
-                <OpeningCustomerField
+                <OpeningCustomerSearchField
                   label={
                     form.customerType === CUST_TYPE_GROUP
                       ? tFields("groupNo")
@@ -983,7 +1002,7 @@ export function LoanAccountOpening({
               />
               <div className="space-y-4">
                 <div>
-                  <OpeningCustomerField
+                  <OpeningCustomerSearchField
                     label={t("guarantor")}
                     type={2}
                     branchId={form.customerBranchId ?? undefined}
