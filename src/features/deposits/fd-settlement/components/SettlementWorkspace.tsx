@@ -41,7 +41,6 @@ import {
 } from "./SettlementPanels";
 import type {
   PaymentMode,
-  ReasonCode,
   SettlementAccount,
   SettlementDraft,
   SettlementQuote,
@@ -68,13 +67,13 @@ type SettlementWorkspaceProps = {
   onReceipt: () => void;
 };
 
-function blankDraft(account: SettlementAccount, request: SettlementRequest | null, renewal: boolean): SettlementDraft {
+function blankDraft(account: SettlementAccount, request: SettlementRequest | null, renewal: boolean, legacyReason: string): SettlementDraft {
   return {
     savingsAccountId: String(request?.savingsAccountId ?? account.linkedAccount?.accountId ?? ""),
     penaltyRateOverride: request?.penaltyRateOverride == null ? "" : String(request.penaltyRateOverride),
     settlementType: request?.settlementType ?? (renewal && account.isRenewable ? "renewal" : account.defaultSettlementDate && account.maturityDate ? (account.defaultSettlementDate < account.maturityDate ? "premature" : "maturity") : ""),
     settlementDate: request?.settlementDate || account.defaultSettlementDate || "",
-    reason: request?.reason ?? "",
+    reason: request?.closeReason && !/^[123]$/.test(request.closeReason) ? request.closeReason : legacyReason,
     remarks: request?.remarks ?? "",
     paymentMode: request && ((request.status !== "draft" && request.status !== "rejected") || request.paymentMode === "cash" || request.paymentMode === "savings") ? request.paymentMode : "",
     beneficiaryAccount: request?.beneficiaryAccount || account.linkedAccount?.accountNo || "",
@@ -102,7 +101,8 @@ export function SettlementWorkspace({
   const { businessDay } = useBusinessDay();
   const { money, dateLabel } = useSettlementFormat();
   const locked = request != null && request.status !== "draft" && request.status !== "rejected";
-  const [draft, setDraft] = useState<SettlementDraft>(() => blankDraft(account, request, renewal));
+  const legacyReason = request?.reason ? t(`workspace.reasons.${request.reason}`) : "";
+  const [draft, setDraft] = useState<SettlementDraft>(() => blankDraft(account, request, renewal, legacyReason));
   const [quote, setQuote] = useState<SettlementQuote | null>(request?.quote ?? null);
   const [quoteReady, setQuoteReady] = useState(locked && request?.quote != null);
   const [quotedOnce, setQuotedOnce] = useState(request?.quote != null);
@@ -118,7 +118,7 @@ export function SettlementWorkspace({
   useEffect(() => () => calculationController.current?.abort(), []);
   const savingRef = useRef(false);
   const dateEdited = useRef(false);
-  const initialPreview = useRef({ accountId: account.id, draft: blankDraft(account, request, renewal), maturityDate: account.maturityDate, skip: Boolean(request) || !account.eligible || !writesEnabled || renewal });
+  const initialPreview = useRef({ accountId: account.id, draft: blankDraft(account, request, renewal, legacyReason), maturityDate: account.maturityDate, skip: Boolean(request) || !account.eligible || !writesEnabled || renewal });
   const previewStarted = useRef(false);
   const isRenewal = draft.settlementType === "renewal";
   const savingsAccounts = account.payoutSavingsAccounts;
@@ -219,10 +219,10 @@ export function SettlementWorkspace({
   }
 
   async function calculate() {
-    if (!writesEnabled || isRenewal) return;
+    if (!writesEnabled) return;
     const next: string[] = [];
     if (!draft.settlementType) next.push(t("validation.type"));
-    if ((!draft.settlementDate && !isRenewal) || (draft.settlementDate && maxDate && draft.settlementDate > maxDate)) next.push(t("validation.date"));
+    if (!draft.settlementDate || (maxDate && draft.settlementDate > maxDate)) next.push(t("validation.date"));
     if (isRenewal && draft.settlementDate && account.maturityDate && draft.settlementDate < account.maturityDate) next.push(t("renewalDateError"));
     showErrors(next);
     if (next.length > 0 || !draft.settlementType) return;
@@ -272,7 +272,7 @@ export function SettlementWorkspace({
   function validatePayout(): string[] {
     const next: string[] = [];
     if (!usableQuote) next.push(t("validation.quote"));
-    if (!draft.reason) next.push(t("validation.reason"));
+    if (!draft.reason.trim()) next.push(t("validation.reason"));
     if (payoutRequired) {
       if (!modeOptions.some((option) => option.value === draft.paymentMode)) next.push(t("validation.payment"));
       if (draft.paymentMode === "savings" && !savingsAccounts.some((entry) => String(entry.accountId) === draft.savingsAccountId)) next.push(t("validation.beneficiary"));
@@ -310,10 +310,6 @@ export function SettlementWorkspace({
     value,
     label: value === "renewal" ? t("renewalTab") : t(`workspace.types.${value}`),
   }));
-  const reasonOptions = (["customer", "financial", "other"] as const).map((value) => ({
-    value,
-    label: t(`workspace.reasons.${value}`),
-  }));
   const availableModes = account.paymentMethods.length
     ? account.paymentMethods
     : (Object.keys(PAY_MODE_CD) as PaymentMode[]).filter((mode) => paymentLabels[PAY_MODE_CD[mode]]);
@@ -338,7 +334,7 @@ export function SettlementWorkspace({
       </div>}
 
       <PageToast message={apiError} tone="error" />
-      {(!writesEnabled || isRenewal) && <Alert tone="warning">{t("writesUnavailable")}</Alert>}
+      {!writesEnabled && <Alert tone="warning">{t("writesUnavailable")}</Alert>}
       <PageToast message={request?.rejectionReason || null} tone="error" />
       {adminPostingRequired && <Alert tone="warning">{t("adminPostingRequired")}</Alert>}
 
@@ -378,14 +374,13 @@ export function SettlementWorkspace({
                   }, true);
                 }}
               />
-              <SelectField
+              <TextField
                 label={t("workspace.reason")}
                 value={draft.reason}
                 required
                 disabled={locked}
-                options={reasonOptions}
-                placeholder={t("workspace.choose")}
-                onChange={(value) => patch({ reason: value as ReasonCode }, true)}
+                maxLength={150}
+                onChange={(value) => patch({ reason: value })}
               />
             </div>
             <TextAreaField
@@ -394,7 +389,7 @@ export function SettlementWorkspace({
               disabled={locked}
               onChange={(value) => patch({ remarks: value })}
             />
-            {locked || !writesEnabled || isRenewal ? null : (
+            {locked || !writesEnabled ? null : (
               <Button type="button" size="sm" className="w-full sm:w-auto sm:self-end" icon={Calculator} onClick={calculate} loading={calculating}>
                 {calculating ? t("actions.calculating") : t("actions.calculate")}
               </Button>
@@ -513,7 +508,7 @@ export function SettlementWorkspace({
             <Button type="button" icon={ReceiptText} onClick={onReceipt}>{t("actions.receipt")}</Button>
           </>
         ) : null}
-        {!locked && writesEnabled && !isRenewal ? (
+        {!locked && writesEnabled ? (
           <>
             <Button type="button" variant="secondary" icon={X} onClick={requestLeave} disabled={saving != null}>{t("actions.cancel")}</Button>
             <Button
@@ -526,7 +521,7 @@ export function SettlementWorkspace({
                 const next: string[] = [];
                 if (!draft.settlementType) next.push(t("validation.type"));
                 if (!draft.settlementDate) next.push(t("validation.date"));
-                if (!draft.reason) next.push(t("validation.reason"));
+                if (!draft.reason.trim()) next.push(t("validation.reason"));
                 showErrors(next);
                 if (next.length === 0) void save(false);
               }}
@@ -544,7 +539,7 @@ export function SettlementWorkspace({
             </Button>
           </>
         ) : null}
-        {((!writesEnabled && request?.status !== "settled") || (isRenewal && !locked && writesEnabled)) && <Button type="button" variant="secondary" icon={ArrowLeft} onClick={onBack}>{t("actions.back")}</Button>}
+        {!writesEnabled && request?.status !== "settled" && <Button type="button" variant="secondary" icon={ArrowLeft} onClick={onBack}>{t("actions.back")}</Button>}
           </div>
         </div>
       </div>
@@ -569,6 +564,7 @@ export function SettlementWorkspace({
           <Fact label={t("review.customer")} value={account.customerName} />
           <Fact label={t("review.type")} value={draft.settlementType === "renewal" ? t("renewalTab") : draft.settlementType ? t(`workspace.types.${draft.settlementType}`) : t("dash")} />
           <Fact label={t("review.date")} value={dateLabel(draft.settlementDate)} />
+          <Fact label={t("workspace.reason")} value={draft.reason.trim() || t("dash")} />
           {!noPayout && <Fact label={t("review.mode")} value={draft.paymentMode ? paymentLabels[PAY_MODE_CD[draft.paymentMode]] ?? t(`workspace.modes.${draft.paymentMode}`) : t("dash")} />}
           {!noPayout && draft.paymentMode !== "cash" && <Fact label={t("review.beneficiary")} value={draft.beneficiaryAccount || t("dash")} />}
           {quote?.renewal && <>

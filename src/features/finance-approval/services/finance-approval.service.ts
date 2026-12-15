@@ -85,6 +85,7 @@ function failedResponse(
 export async function listFinanceApprovals(
   input: FinanceApprovalListQuery,
   page?: FinanceApprovalPage,
+  signal?: AbortSignal,
 ): Promise<FinanceApprovalListResult> {
   const parsedQuery = financeApprovalListQuerySchema.safeParse(input);
   if (!parsedQuery.success) throw validationError(parsedQuery.error);
@@ -98,6 +99,7 @@ export async function listFinanceApprovals(
       page ? queues[page].list : approval.list,
       {
         accessToken: token,
+        signal,
         expectEnvelope: false,
         searchParams: {
           item_type: !page || page === "deposit" ? query.itemType : undefined,

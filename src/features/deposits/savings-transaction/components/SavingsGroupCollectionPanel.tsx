@@ -111,7 +111,7 @@ export function SavingsGroupCollectionPanel({
   const [error, setError] = useState("");
   const entryLocked = busy || unconfirmed != null;
   const groupModeOptions = withdrawal
-    ? [{ value: "CA" as const, label: t("modes.CA") }]
+    ? TRANS_MODES.map((value) => ({ value, label: t(`modes.${value}`) }))
     : (depositModeOptions ?? [
         { value: "CA" as const, label: t("modes.CA") },
         { value: "OL" as const, label: t("modes.OL") },
@@ -421,7 +421,7 @@ export function SavingsGroupCollectionPanel({
             minHeight={!group || filteredMembers.length === 0 ? "0px" : undefined}
             maxVisibleRows={!group || filteredMembers.length === 0 ? undefined : 8} />
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <SelectField label={t("form.mode")} value={selectedModeValid && mode ? mode : ""} clearable={false} disabled={withdrawal || !group || entryLocked}
+            <SelectField label={t("form.mode")} value={selectedModeValid && mode ? mode : ""} clearable={false} disabled={!group || entryLocked}
               options={groupModeOptions}
               onChange={(value) => {
                 const nextMode = TRANS_MODES.find((code) => code === value);

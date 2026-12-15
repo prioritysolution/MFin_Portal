@@ -6,6 +6,7 @@ import { ApiError, toNetworkApiError, toTimeoutApiError } from "@/lib/api/errors
 import { requireAuthSession } from "@/lib/auth/bff-scope";
 import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
 import { env } from "@/lib/config/env";
+import { requireVerifiedFinancialWrites } from "@/lib/api/verified-financial-writes";
 import { approvalQueueEnvelopeSchema } from "../schemas/finance-approval.schema";
 import type { FinanceApprovalPage, VoucherApprovalPage } from "../types/finance-approval.types";
 
@@ -126,6 +127,22 @@ export async function proxyFinanceApproval(request: Request, path: ApprovalPath,
       }
       headers.set("Content-Type", "application/json");
       body = await request.text();
+      if (path === "deposit/action") {
+        let decision: unknown;
+        try {
+          decision = JSON.parse(body);
+        } catch {
+          throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid deposit approval decision" });
+        }
+        const itemType = decision && typeof decision === "object" && !Array.isArray(decision)
+          ? (decision as Record<string, unknown>).item_type
+          : undefined;
+        if (itemType !== "deposit_account" && itemType !== "savings_transaction" && itemType !== "td_settlement") {
+          throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid deposit approval item type" });
+        }
+        if (itemType === "savings_transaction") await requireVerifiedFinancialWrites("savings_transaction_writes");
+        if (itemType === "td_settlement") await requireVerifiedFinancialWrites("td_settlement_writes");
+      }
     }
 
     const timeout = AbortSignal.timeout(30_000);

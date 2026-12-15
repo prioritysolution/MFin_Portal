@@ -1,11 +1,48 @@
 import "server-only";
 import { ApiError } from "@/lib/api/errors";
-import { requireSessionUser } from "@/lib/auth/bff-scope";
-import { hasApiCapability } from "@/lib/api/server-capabilities";
+import { requireAuthSession } from "@/lib/auth/bff-scope";
+import { api } from "@/lib/api/client";
+import { endpoints } from "@/lib/api/endpoints";
 
-export async function requireVerifiedFinancialWrites(capability: "savings_transaction_writes" | "td_settlement_writes") {
-  const user = await requireSessionUser();
-  if (!hasApiCapability(user, capability)) {
+type FinancialCapability = "savings_transaction_writes" | "td_settlement_writes" | "rd_si_collections";
+
+export async function getFinancialCapabilities(signal?: AbortSignal): Promise<Record<FinancialCapability, boolean>> {
+  const session = await requireAuthSession();
+  const response = await api.get<unknown>(endpoints.auth.financialCapabilities, {
+    accessToken: session.token,
+    expectEnvelope: false,
+    signal,
+  });
+  const payload = response && typeof response === "object" ? response as Record<string, unknown> : null;
+  const data = payload?.data && typeof payload.data === "object" ? payload.data as Record<string, unknown> : null;
+  const capabilities = data?.capabilities && typeof data.capabilities === "object"
+    ? data.capabilities as Record<string, unknown>
+    : null;
+  const matches = payload?.success === true && typeof data?.orgId === "number" && data.orgId === session.user.orgId;
+  return {
+    savings_transaction_writes: matches && capabilities?.savings_transaction_writes === true,
+    td_settlement_writes: matches && capabilities?.td_settlement_writes === true,
+    rd_si_collections: matches && capabilities?.rd_si_collections === true,
+  };
+}
+
+export async function financialCapabilitiesForPage(): Promise<Record<FinancialCapability, boolean>> {
+  try {
+    return await getFinancialCapabilities();
+  } catch {
+    return { savings_transaction_writes: false, td_settlement_writes: false, rd_si_collections: false };
+  }
+}
+
+export async function requireVerifiedFinancialWrites(capability: FinancialCapability, signal?: AbortSignal) {
+  let enabled = false;
+  try {
+    enabled = (await getFinancialCapabilities(signal))[capability];
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (error instanceof ApiError && error.isUnauthorized) throw error;
+  }
+  if (!enabled) {
     throw new ApiError({ status: 503, code: "SERVER", message: "This financial action is unavailable until the tenant backend release is verified." });
   }
 }

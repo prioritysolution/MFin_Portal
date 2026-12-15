@@ -86,7 +86,7 @@ export async function POST(request: Request) {
       // The list is creator-scoped for non-admins, so it cannot establish checker access.
       // Laravel checks approval permissions and record scope for every decision.
       if (user.isAdmin) {
-        const result = await listSavingsTransactions({ transId, branchId, perPage: 1 });
+        const result = await listSavingsTransactions({ transId, branchId, perPage: 1 }, request.signal);
         if (!result.items.some((item) => item.transId === transId)) {
           return NextResponse.json({ success: false, message: "Transaction not found" }, { status: 404 });
         }
@@ -96,7 +96,7 @@ export async function POST(request: Request) {
       if (!Number.isInteger(accountId) || accountId <= 0) {
         return NextResponse.json({ success: false, message: "A valid account is required" }, { status: 422 });
       }
-      const result = await listDepositAccounts({ accountId, branchId, perPage: 1 });
+      const result = await listDepositAccounts({ accountId, branchId, perPage: 1 }, request.signal);
       const account = result.items.find((item) => item.accountId === accountId);
       if (!account) return NextResponse.json({ success: false, message: "Deposit account not found" }, { status: 404 });
       if (account.depositTypeCd !== 1 || account.isClosed) {

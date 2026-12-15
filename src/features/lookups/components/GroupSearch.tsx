@@ -28,6 +28,7 @@ export type GroupPickerModalProps = {
   branchId?: number;
   centerId?: number;
   statusCd?: GroupStatus;
+  includeInactiveGroups?: boolean;
   showBranchFilter?: boolean;
   showCenterFilter?: boolean;
   autoLoadOnOpen?: boolean;
@@ -43,7 +44,8 @@ export function GroupPickerModal({
   excludeIds,
   branchId: lockedBranchId,
   centerId: lockedCenterId,
-  statusCd = 1,
+  statusCd,
+  includeInactiveGroups = false,
   showBranchFilter = false,
   showCenterFilter = false,
   autoLoadOnOpen = false,
@@ -131,9 +133,9 @@ export function GroupPickerModal({
     () => ({
       branchId: lockedBranchId ?? (branchFilter ? Number(branchFilter) : undefined),
       centerId: lockedCenterId ?? (centerFilter ? Number(centerFilter) : undefined),
-      statusCd,
+      statusCd: statusCd ?? (includeInactiveGroups ? undefined : 1),
     }),
-    [branchFilter, centerFilter, lockedBranchId, lockedCenterId, statusCd],
+    [branchFilter, centerFilter, lockedBranchId, lockedCenterId, statusCd, includeInactiveGroups],
   );
 
   const filterKey = `${effectiveFilters.branchId ?? ""}:${effectiveFilters.centerId ?? ""}:${effectiveFilters.statusCd ?? ""}`;
@@ -195,6 +197,7 @@ export type GroupSearchProps = {
   error?: string;
   hint?: string;
   enableModalPicker?: boolean;
+  includeInactiveGroups?: boolean;
 };
 
 export function GroupSearch({
@@ -212,6 +215,7 @@ export function GroupSearch({
   error,
   hint,
   enableModalPicker = true,
+  includeInactiveGroups = false,
 }: GroupSearchProps) {
   const [keyword, setKeyword] = useState(() =>
     value && !clearOnSelect ? `${value.groupName} (${value.refCode || value.groupCode})` : "",
@@ -234,19 +238,19 @@ export function GroupSearch({
           keyword: term,
           page: 1,
           perPage: 10,
-          filters: { statusCd: 1, ...filters },
+          filters: { statusCd: includeInactiveGroups ? undefined : 1, ...filters },
         },
         signal,
       );
       return result.items;
     },
-    [filters],
+    [filters, includeInactiveGroups],
   );
 
   const exactLookup = useCallback(
     (term: string, signal: AbortSignal) =>
-      exactLookupGroup(term, { statusCd: 1, ...filters }, signal),
-    [filters],
+      exactLookupGroup(term, { statusCd: includeInactiveGroups ? undefined : 1, ...filters }, signal),
+    [filters, includeInactiveGroups],
   );
 
   const selectedItem = useMemo(
@@ -306,6 +310,7 @@ export function GroupSearch({
           branchId={filters?.branchId}
           centerId={filters?.centerId}
           statusCd={filters?.statusCd}
+          includeInactiveGroups={includeInactiveGroups}
           showBranchFilter
           onSelect={(group) => {
             onSelect(group);

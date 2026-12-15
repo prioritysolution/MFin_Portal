@@ -150,6 +150,7 @@ export const settlementRequestDtoSchema = settlementQuoteDtoSchema
     settlement_type_cd: optionalInt,
     settlement_date: optionalText,
     reason_cd: optionalInt,
+    close_reason: optionalText,
     remarks: optionalText,
     pay_mode_cd: optionalInt,
     beneficiary_account: optionalText,
@@ -209,7 +210,8 @@ export const settlementSaveSchema = z
     submit: z.boolean(),
     settlementType,
     settlementDate: ymd,
-    reason: z.enum(["customer", "financial", "other"]),
+    reason: z.enum(["customer", "financial", "other"]).optional(),
+    closeReason: z.string().trim().min(1).max(150).optional(),
     remarks: optionalField(250),
     paymentMode: z.enum(["savings", "neft", "cheque", "cash"]).optional(),
     sbAccountId: z.number().int().positive().optional(),
@@ -230,6 +232,9 @@ export const settlementSaveSchema = z
     quoteId: optionalField(60),
   })
   .superRefine((value, context) => {
+    if (!value.closeReason && !value.reason) {
+      context.addIssue({ code: "custom", path: ["closeReason"], message: "Reason is required" });
+    }
     if (!value.submit) return;
     const need = (path: keyof typeof value, ok: boolean) => {
       if (!ok) context.addIssue({ code: "custom", path: [path], message: "Required" });

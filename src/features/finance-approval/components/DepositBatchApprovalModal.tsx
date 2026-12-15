@@ -58,35 +58,33 @@ export function DepositBatchApprovalModal({
   );
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
 
     void Promise.all([
-      fetchDepositBatchDetails(batchSummary.batchId),
-      fetchGroupCollectionMembers(batchSummary.groupId).catch(
+      fetchDepositBatchDetails(batchSummary.batchId, controller.signal),
+      fetchGroupCollectionMembers(batchSummary.groupId, controller.signal).catch(
         () => [] as GroupCollectionMember[],
       ),
     ])
       .then(([loadedBatch, loadedMembers]) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setBatch(loadedBatch);
         setMembers(loadedMembers);
       })
       .catch((error: unknown) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setBatch(null);
         setLoadError(
           isFinanceApprovalClientError(error) ? error.message : tb("loadItemsError"),
         );
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [batchSummary.batchId, batchSummary.groupId, reloadKey, tb]);
 
   const memberById = useMemo(

@@ -42,7 +42,7 @@ export const savingsTransactionDtoSchema = z
     trans_mode: optionalText,
     trans_mode_cd: optionalInt.nullish(),
     payment_mode_cd: optionalInt.nullish(),
-  utr_no: optionalText,
+    utr_no: optionalText,
     trans_mode_desc: optionalText,
     trans_type_cd: optionalInt.nullish(),
     trans_type_desc: optionalText,
@@ -94,13 +94,6 @@ export const savingsTransactionAddSchema = z
     {
       path: ["transMode"],
       message: "Deposits only accept Cash (CA) or Bank Transfer (OL).",
-    },
-  )
-  .refine(
-    ({ transTypeCd, transMode }) => transTypeCd !== 2 || transMode === "CA",
-    {
-      path: ["transMode"],
-      message: "Withdrawals only accept Cash (CA).",
     },
   )
   .refine(

@@ -194,6 +194,7 @@ export function mapSettlementRequestDto(dto: SettlementRequestDto): SettlementRe
     settlementType: SETTLEMENT_TYPES.get(dto.settlement_type_cd ?? 0) ?? (dto.renewal_id != null ? "renewal" : "maturity"),
     settlementDate: apiDateToIso(dto.settlement_date) ?? "",
     reason: REASONS.get(dto.reason_cd ?? 0) ?? "",
+    closeReason: text(dto.close_reason),
     remarks: text(dto.remarks),
     paymentMode: PAY_MODES.get(dto.pay_mode_cd ?? 0) ?? "",
     beneficiaryAccount: text(dto.beneficiary_account),
@@ -228,11 +229,13 @@ export function mapSettlementSaveToFields(values: SettlementSaveValues): Record<
     status_cd: values.submit ? REQUEST_STATUS_CD.pending : REQUEST_STATUS_CD.draft,
     settlement_type_cd: SETTLEMENT_TYPE_CD[values.settlementType],
     settlement_date: isoDateToApi(values.settlementDate) ?? undefined,
-    reason_cd: REASON_CD[values.reason],
+    reason_cd: values.reason ? REASON_CD[values.reason] : undefined,
+    close_reason: values.closeReason,
     remarks: values.remarks || undefined,
     pay_mode_cd: values.paymentMode ? PAY_MODE_CD[values.paymentMode] : undefined,
     sb_account_id: values.paymentMode === "savings" ? values.sbAccountId : undefined,
     net_payable: values.netPayable,
+    quote_id: values.quoteId,
   };
   return Object.fromEntries(
     Object.entries(fields).flatMap(([key, value]) => (value == null || value === "" ? [] : [[key, String(value)]])),

@@ -21,9 +21,9 @@ export async function GET(request: Request) {
     // Laravel applies Savings Collection or Deposit Approval menu permissions and branch scope.
     const data = isBatch
       ? approvalScope
-        ? await getDepositApprovalBatchDetails(id.data)
-        : await getGroupCollectionBatch(id.data)
-      : await listGroupCollectionMembers(id.data);
+        ? await getDepositApprovalBatchDetails(id.data, request.signal)
+        : await getGroupCollectionBatch(id.data, request.signal)
+      : await listGroupCollectionMembers(id.data, request.signal);
     return NextResponse.json({ success: true, data });
   } catch (error) {
     return toBffErrorResponse(error);

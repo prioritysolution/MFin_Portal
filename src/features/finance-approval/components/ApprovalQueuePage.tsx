@@ -3,7 +3,7 @@ import "server-only";
 import { getTranslations } from "next-intl/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { isHeadOfficeUser } from "@/lib/permissions";
-import { hasApiCapability } from "@/lib/api/server-capabilities";
+import { financialCapabilitiesForPage } from "@/lib/api/verified-financial-writes";
 import { FinanceApprovalView } from "./FinanceApprovalView";
 import type { FinanceApprovalPage } from "../types/finance-approval.types";
 
@@ -14,14 +14,15 @@ export async function approvalMetadata(page: FinanceApprovalPage | "loan" | "kyc
 
 export async function ApprovalQueuePage({ page }: { page: FinanceApprovalPage }) {
   const user = await getSessionUser();
+  const capabilities = page === "deposit" && user ? await financialCapabilitiesForPage() : null;
   return (
     <FinanceApprovalView
       approvalPage={page}
       isHead={user ? isHeadOfficeUser(user) : false}
       branchId={user?.branchId ?? null}
       branchName={user?.branchName ?? ""}
-      savingsWritesEnabled={Boolean(user && hasApiCapability(user, "savings_transaction_writes"))}
-      settlementWritesEnabled={Boolean(user && hasApiCapability(user, "td_settlement_writes"))}
+      savingsWritesEnabled={capabilities?.savings_transaction_writes === true}
+      settlementWritesEnabled={capabilities?.td_settlement_writes === true}
     />
   );
 }

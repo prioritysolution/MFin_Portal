@@ -204,7 +204,6 @@ export async function calculateSettlement(input: unknown, scope: Scope, signal?:
   await requireVerifiedFinancialWrites("td_settlement_writes");
   const validated = settlementCalculateSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
-  if (validated.data.settlementType === "renewal") throw new ApiError({ status: 503, code: "SERVER", message: "Renewal calculations are unavailable until the current tenant contract is verified." });
   return withToken(async (token) => {
     const payload = await api.get<LaravelResponse<unknown>>(endpoints.tdSettlement.calculate, {
       accessToken: token,
@@ -228,7 +227,7 @@ export async function calculateSettlement(input: unknown, scope: Scope, signal?:
     if (!quote.quoteId) throw unexpected("Settlement quote identifier was missing");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(quote.settlementDate)) throw unexpected("Settlement quote date was missing");
     if (validated.data.settlementType === "renewal" && (
-      !quote.renewal ||
+      !quote.renewal || !quote.renewal.terms ||
       quote.renewal.principal <= 0 ||
       quote.renewal.payout < 0 ||
       quote.settlementType !== "renewal" ||
@@ -267,7 +266,7 @@ export async function listSettlementRequests(
   });
 }
 
-/** Laravel: POST /api/TdSettlementSave (multipart; document is optional) */
+/** Laravel: POST /api/TdSettlementSave (multipart; documents are not supported). */
 export async function saveSettlement(
   input: unknown,
   document: File | null,
@@ -276,8 +275,8 @@ export async function saveSettlement(
   await requireVerifiedFinancialWrites("td_settlement_writes");
   const validated = settlementSaveSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
-  if (validated.data.settlementType === "renewal" || validated.data.penaltyRateOverride != null || document || (validated.data.paymentMode && validated.data.paymentMode !== "cash" && validated.data.paymentMode !== "savings")) {
-    throw new ApiError({ status: 422, code: "VALIDATION", message: "This settlement write contract supports only cash or savings payouts, without renewal, penalty overrides or documents." });
+  if (validated.data.penaltyRateOverride != null || document || (validated.data.paymentMode && validated.data.paymentMode !== "cash" && validated.data.paymentMode !== "savings")) {
+    throw new ApiError({ status: 422, code: "VALIDATION", message: "This settlement write contract supports only cash or savings payouts, without penalty overrides or documents." });
   }
   return withToken(async (token) => {
     const body = new FormData();
@@ -285,7 +284,6 @@ export async function saveSettlement(
       body.set(key, value);
     }
     if (scope.branchId != null) body.set("branch_id", String(scope.branchId));
-    if (document) body.set("document", document, document.name);
     const payload = await api.post<LaravelResponse<unknown>>(endpoints.tdSettlement.save, body, {
       accessToken: token,
       expectEnvelope: false,

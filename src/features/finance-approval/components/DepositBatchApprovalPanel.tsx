@@ -27,6 +27,7 @@ import type {
   GroupCollectionType,
 } from "@/features/deposits/savings-transaction/types/savings-group-collection.types";
 import { formatDateDMY } from "@/lib/date-format";
+import { STATUS_POSTED, STATUS_REJECTED } from "@/features/deposits/savings-transaction/savings-transaction.constants";
 import {
   isFinanceApprovalClientError,
   submitDepositBatchAction,
@@ -211,6 +212,15 @@ export function DepositBatchApprovalPanel({
         approve: decision.approve,
         remarks: remarks.trim() || undefined,
       });
+      const { data: batch } = result;
+      setBatches((rows) => batch.pendingCount === 0
+        ? rows.filter((row) => row.batchId !== batch.batchId)
+        : rows.map((row) => row.batchId === batch.batchId ? {
+            ...row,
+            pendingCount: batch.pendingCount,
+            postedCount: batch.items.filter((item) => item.status === STATUS_POSTED).length,
+            rejectedCount: batch.items.filter((item) => item.status === STATUS_REJECTED).length,
+          } : row));
       setDecision(null);
       setReviewingBatch(null);
       onSuccessToast(result.message);

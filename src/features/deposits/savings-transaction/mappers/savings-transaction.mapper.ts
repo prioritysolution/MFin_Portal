@@ -74,7 +74,7 @@ export function mapSavingsTransactionAddToDto(
     trans_amount: input.transAmount,
   };
   if (input.transMode) payload.trans_mode = input.transMode;
-  if (input.transMode === "OL" && input.utrNo) payload.utr_no = input.utrNo;
+  if (input.transTypeCd === 1 && input.transMode === "OL" && input.utrNo) payload.utr_no = input.utrNo;
   if (input.transDate) payload.trans_date = isoDateToApi(input.transDate) ?? input.transDate;
   if (input.effectDate) payload.effect_date = isoDateToApi(input.effectDate) ?? input.effectDate;
   if (input.foId != null) payload.fo_id = input.foId;

@@ -54,7 +54,7 @@ export function SettlementDetailView({ account, request, onBack, onReceipt }: Se
         { key: "reference", label: t("receipt.reference"), value: request.receiptRef || dash },
         { key: "type", label: t("review.type"), value: request.settlementType === "renewal" ? t("renewalTab") : t(`workspace.types.${request.settlementType}`) },
         { key: "date", label: t("review.date"), value: dateLabel(request.settlementDate) },
-        { key: "reason", label: t("workspace.reason"), value: request.reason ? t(`workspace.reasons.${request.reason}`) : dash },
+        { key: "reason", label: t("workspace.reason"), value: request.closeReason && !/^[123]$/.test(request.closeReason) ? request.closeReason : request.reason ? t(`workspace.reasons.${request.reason}`) : dash },
         { key: "remarks", label: t("workspace.remarks"), value: request.remarks || dash },
       ]
     : [];

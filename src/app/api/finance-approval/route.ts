@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       keyword: readOptionalText(searchParams.get("keyword")),
       page: readOptionalNumber(searchParams.get("page")),
       perPage: readOptionalNumber(searchParams.get("per_page")),
-    });
+    }, undefined, request.signal);
     return NextResponse.json({
       success: true,
       message: "Finance approvals retrieved successfully",

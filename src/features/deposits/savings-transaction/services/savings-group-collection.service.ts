@@ -41,31 +41,31 @@ function unexpected(): never {
   throw new ApiError({ status: 502, code: "SERVER", message: "Unexpected savings group collection response" });
 }
 
-export async function listGroupCollectionMembers(groupId: number) {
+export async function listGroupCollectionMembers(groupId: number, signal?: AbortSignal) {
   const response = await withToken((accessToken) => api.get<unknown>(paths.groupMembers, {
-    accessToken, searchParams: { group_id: groupId },
+    accessToken, signal, searchParams: { group_id: groupId },
   }));
   const parsed = groupCollectionMembersDto.safeParse(response);
   if (!parsed.success || parsed.data.group_id !== groupId) return unexpected();
   return mapGroupCollectionMembers(parsed.data);
 }
 
-async function fetchBatchDetail(endpoint: string, batchId: number) {
+async function fetchBatchDetail(endpoint: string, batchId: number, signal?: AbortSignal) {
   const response = await withToken((accessToken) => api.get<unknown>(endpoint, {
-    accessToken, searchParams: { batch_id: batchId },
+    accessToken, signal, searchParams: { batch_id: batchId },
   }));
   const parsed = groupCollectionBatchDto.safeParse(response);
   if (!parsed.success || parsed.data.batch_id !== batchId) return unexpected();
   return mapGroupCollectionBatch(parsed.data);
 }
 
-export async function getGroupCollectionBatch(batchId: number) {
-  return fetchBatchDetail(paths.groupBatch, batchId);
+export async function getGroupCollectionBatch(batchId: number, signal?: AbortSignal) {
+  return fetchBatchDetail(paths.groupBatch, batchId, signal);
 }
 
 /** Laravel: GET /api/ApprovalDepositBatchDetails */
-export async function getDepositApprovalBatchDetails(batchId: number) {
-  return fetchBatchDetail(financeApprovalEndpoints.depositBatchDetails, batchId);
+export async function getDepositApprovalBatchDetails(batchId: number, signal?: AbortSignal) {
+  return fetchBatchDetail(financeApprovalEndpoints.depositBatchDetails, batchId, signal);
 }
 
 async function postBatchDecision(endpoint: string, body: unknown) {
@@ -101,7 +101,7 @@ async function postBatchDecision(endpoint: string, body: unknown) {
       data: groupCollectionBatchDto,
     })
     .safeParse(response);
-  if (!saved.success) return unexpected();
+  if (!saved.success || saved.data.data.batch_id !== batchId) return unexpected();
   return { batch: mapGroupCollectionBatch(saved.data.data), message: saved.data.message };
 }
 

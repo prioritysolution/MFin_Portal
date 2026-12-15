@@ -125,6 +125,7 @@ export type SettlementRequest = {
   settlementType: SettlementType;
   settlementDate: string;
   reason: ReasonCode | "";
+  closeReason: string;
   remarks: string;
   paymentMode: PaymentMode | "";
   beneficiaryAccount: string;
@@ -149,7 +150,7 @@ export type SettlementDraft = {
   penaltyRateOverride: string;
   settlementType: SettlementType | "";
   settlementDate: string;
-  reason: ReasonCode | "";
+  reason: string;
   remarks: string;
   paymentMode: PaymentMode | "";
   beneficiaryAccount: string;
@@ -206,7 +207,8 @@ export type SettlementSaveInput = {
   submit: boolean;
   settlementType: SettlementType;
   settlementDate: string;
-  reason: ReasonCode;
+  reason?: ReasonCode;
+  closeReason?: string;
   remarks?: string;
   paymentMode?: PaymentMode;
   sbAccountId?: number;

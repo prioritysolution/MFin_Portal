@@ -83,7 +83,7 @@ export function mapGroupCollectionInput(input: GroupCollectionInput) {
     group_id: input.groupId,
     request_id: input.requestId,
     trans_mode: input.mode,
-    ...(input.mode === "OL" && input.utrNo ? { utr_no: input.utrNo } : {}),
+    ...(input.transactionType === 1 && input.mode === "OL" && input.utrNo ? { utr_no: input.utrNo } : {}),
     trans_date: input.transDate ? (isoDateToApi(input.transDate) ?? input.transDate) : undefined,
     effect_date: input.effectDate ? (isoDateToApi(input.effectDate) ?? input.effectDate) : undefined,
     fo_id: input.foId,

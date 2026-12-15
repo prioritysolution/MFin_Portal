@@ -1,5 +1,5 @@
 import { financeApprovalBffPath } from "@/lib/api/finance-approval-endpoints";
-import { dedupeRequest } from "@/lib/client/request-dedupe";
+import { bffGet, clearDedupe } from "@/lib/client";
 import { mapFinanceApprovalItem, mapFinanceApprovalMeta } from "../mappers/finance-approval.mapper";
 import { mapVoucherApprovalDetails } from "../mappers/voucher-approval.mapper";
 import {
@@ -158,17 +158,13 @@ export async function fetchDepositBatchDetails(
   signal?: AbortSignal,
 ): Promise<GroupCollectionBatch> {
   const url = `${financeApprovalBffPath}/deposit/batch/details?batch_id=${batchId}`;
-  const load = async () => {
-    const response = await fetch(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    });
-    return readApprovalData<GroupCollectionBatch>(response);
-  };
-  return signal ? load() : dedupeRequest(`approval:deposit-batch:${batchId}`, load, 0);
+  const batch = await bffGet<GroupCollectionBatch>(url, {
+    signal,
+    dedupeKey: `approval:deposit-batch:${batchId}`,
+    scope: "auth",
+  });
+  if (!batch) throw new Error("Approval batch details returned no data");
+  return batch;
 }
 
 export async function submitDepositBatchAction(
@@ -186,6 +182,9 @@ export async function submitDepositBatchAction(
   });
   const payload = await readApprovalEnvelope<GroupCollectionBatch>(response);
   if (!payload.data) throw new Error("Approval batch action returned no data");
+  clearDedupe(`approval:deposit-batch:${input.batchId}`);
+  clearDedupe(`deposits:savings-group-batch:${input.batchId}`);
+  clearDedupe("deposits:savings-group-batches:*");
   return {
     message: payload.message || "Group deposit batch updated successfully",
     data: payload.data,

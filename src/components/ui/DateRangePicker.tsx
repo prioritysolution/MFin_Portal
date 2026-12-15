@@ -49,6 +49,7 @@ export function DateRangePicker({
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const calendar = useRef<HTMLDivElement>(null);
   const fromButton = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<"bottom" | "top">("bottom");
@@ -83,7 +84,7 @@ export function DateRangePicker({
       const width = Math.min(320, window.innerWidth - 16);
       const below = window.innerHeight - box.bottom - 14;
       const above = box.top - 14;
-      const height = panel.current?.scrollHeight ?? 406;
+      const height = calendar.current?.scrollHeight ?? 406;
       const down = below >= height || below >= above;
       setPlacement(down ? "bottom" : "top");
       setStyle({
@@ -108,13 +109,17 @@ export function DateRangePicker({
     const frame = requestAnimationFrame(() => { place(); fromButton.current?.focus(); });
     document.addEventListener("pointerdown", closeOutside);
     document.addEventListener("keydown", closeOnEscape);
-    window.addEventListener("scroll", place, true);
+    function onScroll(event: Event) {
+      if (event.target instanceof Node && panel.current?.contains(event.target)) return;
+      place();
+    }
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", place);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener("pointerdown", closeOutside);
       document.removeEventListener("keydown", closeOnEscape);
-      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", place);
     };
   }, [open]);
@@ -178,8 +183,9 @@ export function DateRangePicker({
         <ChevronDown className="size-4 shrink-0 text-muted-soft" aria-hidden="true" />
       </button>
       {open && style ? createPortal(
-        <div ref={panel} id={id} role="dialog" aria-label={resolvedLabel} data-placement={placement} style={style}
-          className="select-menu scrollbar-thin overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-[var(--shadow-card)]">
+        <div ref={panel} id={id} role="dialog" aria-label={resolvedLabel} data-placement={placement} style={style}>
+          <div ref={calendar} style={{ maxHeight: "inherit" }}
+            className="select-menu scrollbar-thin overflow-x-hidden overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-[var(--shadow-card)]">
           <div className="grid grid-cols-2 gap-2">
             {([["fromDate", resolvedFromLabel], ["toDate", resolvedToLabel]] as const).map(([key, caption]) => (
               <button key={key} ref={key === "fromDate" ? fromButton : undefined} type="button"
@@ -196,7 +202,7 @@ export function DateRangePicker({
               onClick={() => setMonth((current) => addMonths(current, -1))} />
             <span className="min-w-0 flex-1 truncate text-center text-sm font-medium">{formatMonth.format(month)}</span>
             <Select aria-label={ui("calendarYear")} size="sm" options={yearOptions} value={String(month.getFullYear())}
-              clearable={false} portalContainerRef={panel} className="w-[5.5rem]"
+              clearable={false} portalContainerRef={panel} menuMinWidth={160} className="w-[5.5rem] shrink-0"
               onChange={(year) => {
                 const targetYear = Number(year);
                 let targetMonth = month.getMonth();
@@ -238,6 +244,7 @@ export function DateRangePicker({
             <Button type="button" size="sm" variant="primary"
               disabled={!clearable && !draft.fromDate && !draft.toDate}
               onClick={() => commit(draft)}>{common("apply")}</Button>
+          </div>
           </div>
         </div>, document.body,
       ) : null}

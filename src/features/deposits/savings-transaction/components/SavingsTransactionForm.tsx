@@ -10,8 +10,10 @@ import { DateField, SelectField, TextField } from "@/components/ui/Form";
 import { SAVINGS_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
 import {
   STATUS_PENDING,
+  STATUS_POSTED,
   TRANS_DEPOSIT,
   TRANS_WITHDRAWAL,
+  TRANS_MODES,
   type DepositTransMode,
   type TransMode,
 } from "../savings-transaction.constants";
@@ -117,7 +119,7 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
   }, [today]);
 
   const activeEntryModeOptions =
-    withdrawal ? [{ value: "CA" as const, label: t("modes.CA") }] : depositModeOptions;
+    withdrawal ? TRANS_MODES.map((value) => ({ value, label: t(`modes.${value}`) })) : depositModeOptions;
   const mode: TransMode = activeEntryModeOptions.some((option) => option.value === userMode)
     ? userMode
     : (activeEntryModeOptions[0]?.value ?? "CA");
@@ -194,16 +196,17 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
         ledgerNarration: narration.trim() || null,
         remarks: remarks.trim() || null,
       });
-      const pending = result.item.statusCd === STATUS_PENDING;
+      const { item, message } = result;
+      const pending = item.statusCd === STATUS_PENDING;
+      const posted = item.statusCd === STATUS_POSTED;
+      const voucherUnconfirmed = posted && (!item.voucherId || !item.voucherNo);
       onNotice({
-        tone: result.item.voucherNote ? "warning" : "success",
-        text: [
-          result.message || (pending ? t("form.sentForApproval") : ""),
-          result.item.voucherNo,
-          result.item.voucherNote,
-        ]
-          .filter(Boolean)
-          .join(" · "),
+        tone: voucherUnconfirmed ? "warning" : "success",
+        text: voucherUnconfirmed
+          ? t("form.voucherUnconfirmed")
+          : [message || (pending ? t("form.sentForApproval") : ""), posted ? item.voucherNo : ""]
+              .filter(Boolean)
+              .join(" · "),
       });
       setAmount("");
       setUtrNo("");
@@ -347,7 +350,6 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
             label={t("form.mode")}
             value={activeEntryModeOptions.some((option) => option.value === mode) ? mode : ""}
             clearable={false}
-            disabled={withdrawal}
             options={activeEntryModeOptions}
             onChange={(value) => {
               const nextMode = value as TransMode;

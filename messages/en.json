@@ -1,5 +1,9 @@
 {
+  "groupRegister": {"title":"Group register","description":"Groups and membership as of the selected date.","historyNote":"For past dates, status is based on available audit records. Other details are current, and membership history may be incomplete.","asOn":"As on date","formationRange":"Formation date","from":"From","to":"To","branch":"Branch","allBranches":"All branches","empty":"No groups found","loadError":"Unable to load the group register.","serial":"S. No.","group":"Group","reference":"Reference number","formationDate":"Formation date","members":"Members","address":"Address","officer":"Field officer","meeting":"Meeting day and time","status":"Status","refresh":"Refresh"},
+  "customerReports": {"loadError":"Unable to load the report.","empty":"No results found.","groupTitle":"Group member report","newTitle":"New customer report","savingsTitle":"Savings collection report","historyNote":"Historical status depends on available audit records; identity, bank and other details are current. Membership history may be incomplete.","savingsNote":"Summary balances include only accounts with posted transactions in the selected period. A balance can appear under more than one group; do not add group balances together.","transactionRange":"Transaction date","joiningRange":"Joining date","rangeRequired":"Select both transaction dates.","reportType":"Report type","details":"Details","summary":"Summary","ungrouped":"Ungrouped","member":"Member","accountId":"Account ID","transactionId":"Transaction ID","transactionDate":"Date","particulars":"Particulars","deposit":"Deposit","withdrawal":"Withdrawal","balance":"Savings balance","guardian":"Father / guardian","dob":"Date of birth","gender":"Gender","contact":"Contact number","joiningDate":"Joining date","pan":"PAN","aadhaar":"Aadhaar","voter":"Voter ID","occupation":"Occupation","fees":"Admission fees","bank":"Bank","ifsc":"IFSC","accountNo":"Bank account","nominee":"Nominee registered","yes":"Yes","no":"No"},
   "financeApproval": {
+    "savingsApprovalUnavailable": "Savings transaction approvals are unavailable until the tenant backend release is verified.",
+    "settlementApprovalUnavailable": "Term deposit settlement approvals are unavailable until the tenant backend release is verified.",
     "borrowingReceipt": {
       "approveTitle": "Approve borrowing receipt?",
       "approveDescription": "The voucher records this decision. Approving the receipt activates the linked borrowing.",
@@ -3978,6 +3982,9 @@
     }
   },
   "deposits": {
+    "siMandateSetupHint": "Collections require an active RD auto-debit mandate and an eligible linked savings account.",
+    "siMandate": { "title":"SI mandate collection", "description":"Review and collect recurring-deposit installments from linked savings accounts.", "unavailable":"Standing instruction collection is unavailable for this organization until the backend release is verified.", "select":"Select", "account":"RD account and customer", "branch":"Branch", "source":"Source S/B account", "installment":"Installment", "dueDate":"Due date", "scheduled":"Scheduled", "paid":"Paid", "outstanding":"Outstanding", "status":"Status", "pendingApproval":"Pending approval", "search":"Search", "all":"All", "unpaid":"Unpaid", "empty":"No schedules found", "refresh":"Refresh", "collectSelected":"Collect selected ({count})", "confirmTitle":"Collect selected installments?", "confirmDescription":"Collect {count} installment(s) for {account}, totalling {amount}. The backend processes the batch together.", "collect":"Collect", "loadError":"Schedules could not be loaded.", "verifyResult":"The collection result could not be confirmed. Check the refreshed list before retrying." },
+    "interestPayout": { "title":"Interest payouts", "description":"Review and pay due term-deposit interest.", "mode":"Payment method", "cash":"Cash", "savings":"S/B account", "select":"Select", "account":"Account and customer", "principal":"Principal", "dueDate":"Due date", "amount":"Interest", "paidDate":"Payment date", "renewalDate":"Renewal date", "savingsAccount":"S/B account", "status":"Status / voucher", "search":"Search", "branch":"Branch", "product":"Product", "all":"All", "unpaid":"Unpaid", "paid":"Paid", "dueFrom":"Due from", "dueTo":"Due to", "paidFrom":"Paid from", "paidTo":"Paid to", "apply":"Apply", "reset":"Reset", "total":"Total amount", "due":"Due amount", "empty":"No payouts found", "refresh":"Refresh", "paySelected":"Pay selected ({count})", "confirmTitle":"Pay selected interest?", "confirmDescription":"Pay {count} payout(s), totalling {amount}. All selected payouts use the selected payment method.", "pay":"Pay", "loadError":"Payouts could not be loaded.", "verifyResult":"The payment result could not be confirmed. Check the refreshed list before trying again." },
     "memberLedger": {
       "metaTitle": "Member ledger",
       "metaDescription": "Savings and term deposit ledger for a member",
@@ -4998,7 +5005,7 @@
       "validation": {
         "type": "Choose a settlement type.",
         "date": "Choose a settlement date.",
-        "reason": "Choose a reason.",
+        "reason": "Enter a reason.",
         "quote": "Calculate the settlement before review.",
         "payment": "Choose a payment mode.",
         "beneficiary": "Enter the beneficiary account.",
@@ -5181,6 +5188,7 @@
         "submit": "Post transaction",
         "saving": "Posting…",
         "sentForApproval": "Sent for approval",
+        "voucherUnconfirmed": "The server reported the transaction as posted but did not confirm a voucher. Check transaction history before submitting again.",
         "withdrawalBlocked": "Withdrawal is not allowed for this account status",
         "depositBlocked": "Deposits are not allowed for this account.",
         "futureDate": "Date cannot be in the future",

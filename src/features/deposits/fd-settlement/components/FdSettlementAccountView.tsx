@@ -93,9 +93,13 @@ export function FdSettlementAccountView({ accountId, renewal = false, onBack, wr
   const settledRequest = detail?.settledRequest ?? null;
 
   async function save({ draft, quote, document, submit }: SettlementSaveRequest) {
-    if (!account || !draft.settlementType || !draft.reason) return;
+    if (!account || !draft.settlementType || !draft.reason.trim()) return;
     const settlementType = quote?.settlementType ?? draft.settlementType;
-    const paymentMode = settlementType === "renewal" && !quote?.renewal?.payout ? undefined : draft.paymentMode || undefined;
+    const paymentMode = settlementType === "renewal" && quote?.renewal?.payout === 0 ? undefined : draft.paymentMode || undefined;
+    const legacyReason = openRequest?.reason && (!openRequest.closeReason || /^[123]$/.test(openRequest.closeReason))
+      && draft.reason === t(`workspace.reasons.${openRequest.reason}`)
+      ? openRequest.reason
+      : undefined;
     const result = await saveSettlement(
       {
         settlementId: openRequest?.id,
@@ -103,7 +107,8 @@ export function FdSettlementAccountView({ accountId, renewal = false, onBack, wr
         submit,
         settlementType,
         settlementDate: quote?.settlementDate || draft.settlementDate,
-        reason: draft.reason,
+        reason: legacyReason,
+        closeReason: legacyReason ? undefined : draft.reason.trim(),
         remarks: draft.remarks.trim(),
         paymentMode,
         sbAccountId: paymentMode === "savings" && draft.savingsAccountId ? Number(draft.savingsAccountId) : undefined,
@@ -134,9 +139,9 @@ export function FdSettlementAccountView({ accountId, renewal = false, onBack, wr
     try {
       const result = await runSettlementAction(input);
       setRejectOpen(false);
-      setSuccessMessage(input.action === "post" && result.item.settlementType === "renewal" ? t("renewed") : notice);
+      setSuccessMessage(result.item.status === "settled" && result.item.settlementType === "renewal" ? t("renewed") : notice);
       await load();
-      if (input.action === "post") setReceipt(result.item);
+      if (result.item.status === "settled") setReceipt(result.item);
     } catch (error) {
       const fields = isFdSettlementClientError(error) ? (error.details as { fieldErrors?: Record<string, string[]> } | null)?.fieldErrors ?? {} : {};
       setActionError(input.action === "post" && (fields.net_payable || fields.quote_id) ? t("staleCheckerQuote") : isFdSettlementClientError(error) ? error.message : t("notices.actionFailed"));

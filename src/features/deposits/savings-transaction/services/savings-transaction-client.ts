@@ -1,4 +1,5 @@
 import { endpoints } from "@/lib/api/endpoints";
+import { bffMutate } from "@/lib/client";
 import { dedupeRequest } from "@/lib/client/request-dedupe";
 import type { GroupCollectionBatch, GroupCollectionBatchDecisionInput, GroupCollectionBatchList, GroupCollectionBatchListQuery, GroupCollectionInput, GroupCollectionMember } from "../types/savings-group-collection.types";
 import type {
@@ -106,15 +107,22 @@ export function fetchGroupCollectionBatches(query: GroupCollectionBatchListQuery
   );
 }
 
-export function postGroupCollectionBatch(input: GroupCollectionInput) {
-  return groupCollectionRequest<{ batch: GroupCollectionBatch; message: string }>(
+export async function postGroupCollectionBatch(input: GroupCollectionInput) {
+  const result = await bffMutate<{ batch: GroupCollectionBatch; message: string }>(
     endpoints.bff.savingsGroupCollection,
+    input,
     {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
+      invalidateKeys: [
+        `deposits:savings-group-members:${input.groupId}`,
+        "deposits:savings-group-batches:*",
+        "deposits:savings-transactions:*",
+      ],
     },
   );
+  if (!result?.batch) {
+    throw { status: 502, message: "Savings group collection response was incomplete" };
+  }
+  return result;
 }
 
 export function approveGroupCollectionBatch(input: GroupCollectionBatchDecisionInput) {

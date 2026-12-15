@@ -80,7 +80,6 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
   const format = useFormatter();
   const t = useTranslations("financeApproval");
   const tTd = useTranslations("deposits.fdSettlement");
-  const tSavings = useTranslations("deposits.savingsTransaction");
   const tb = useTranslations("financeApproval.depositBatches");
   const tBorrowing = useTranslations("financeApproval.borrowingReceipt");
   const isDepositPage = approvalPage === "deposit";
@@ -431,7 +430,8 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
       />
       <PageToast message={toastMessage} />
       <PageToast message={errorMessage} tone="error" />
-      {isDepositPage && (!savingsWritesEnabled || !settlementWritesEnabled) && <Alert tone="warning">{tSavings("writesUnavailable")}</Alert>}
+      {isDepositPage && !savingsWritesEnabled && <Alert tone="warning">{t("savingsApprovalUnavailable")}</Alert>}
+      {isDepositPage && !showGroupBatches && !settlementWritesEnabled && <Alert tone="warning">{t("settlementApprovalUnavailable")}</Alert>}
 
       {isDepositPage ? (
         <SectionTabs<"individual" | "group">
@@ -604,8 +604,8 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
                   size="sm"
                   variant="danger"
                   icon={XCircle}
-                  disabled={loading || !row.canApprove || row.canReject === false || (row.itemType === "td_settlement" && !settlementWritesEnabled) || (row.itemType === "savings_transaction" && !savingsWritesEnabled)}
-                  tooltip={row.canApprove && row.canReject !== false ? undefined : t("cannotReject")}
+                  disabled={loading || row.canReject === false || (row.itemType !== "savings_transaction" && !row.canApprove) || (row.itemType === "td_settlement" && !settlementWritesEnabled) || (row.itemType === "savings_transaction" && !savingsWritesEnabled)}
+                  tooltip={row.canReject !== false && (row.itemType === "savings_transaction" || row.canApprove) ? undefined : t("cannotReject")}
                   onClick={() => openDecision(row, false)}
                 >
                   {t("reject")}

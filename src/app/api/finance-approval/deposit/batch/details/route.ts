@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     if (!id.success) {
       throw new ApiError({ status: 422, code: "VALIDATION", message: "Supply a valid batch ID." });
     }
-    const data = await getDepositApprovalBatchDetails(id.data);
+    const data = await getDepositApprovalBatchDetails(id.data, request.signal);
     return NextResponse.json({ success: true, data });
   } catch (error) {
     return toBffErrorResponse(error);
