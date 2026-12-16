@@ -1,4 +1,5 @@
 import { endpoints } from "@/lib/api/endpoints";
+import { bffGet, bffMutate } from "@/lib/client";
 import type {
   LocationAddInput,
   LocationEditInput,
@@ -9,20 +10,7 @@ import type {
   MemberLocationListResult,
 } from "@/features/onboarding/member-location/types/member-location.types";
 
-type Envelope<T> = { success?: boolean; message?: string; data?: T };
-
 export type MemberLocationClientError = { status: number; message: string };
-
-async function parse<T>(response: Response): Promise<{ message: string; data: T }> {
-  const payload = (await response.json().catch(() => ({}))) as Envelope<T>;
-  if (!response.ok || payload.success === false) {
-    throw {
-      status: response.status || 500,
-      message: payload.message || "Location request failed",
-    } satisfies MemberLocationClientError;
-  }
-  return { message: payload.message ?? "", data: payload.data as T };
-}
 
 export function isMemberLocationClientError(value: unknown): value is MemberLocationClientError {
   return typeof value === "object" && value !== null && "status" in value && "message" in value;
@@ -49,44 +37,29 @@ export async function fetchMemberLocations(
   })) {
     if (value != null && value !== "") params.set(key, String(value));
   }
-  const result = await parse<MemberLocationListResult>(
-    await fetch(`${endpoints.bff.memberLocation}?${params}`, {
-      credentials: "same-origin",
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      signal,
-    }),
-  );
-  return result.data;
+  return bffGet<MemberLocationListResult>(`${endpoints.bff.memberLocation}?${params}`, {
+    signal, dedupeKey: `member-location:list:${params}`, scope: "auth", ttlMs: 0,
+  });
 }
 
-async function post<T>(action: string, body: unknown): Promise<{ message: string; data: T }> {
-  return parse<T>(
-    await fetch(endpoints.bff.memberLocation, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({ action, ...(body as object) }),
-    }),
-  );
+async function post<T>(action: string, body: unknown): Promise<T> {
+  return bffMutate<T>(endpoints.bff.memberLocation, { action, ...(body as object) }, {
+    invalidateKeys: ["member-location:list:*", "members:list:*"],
+  });
 }
 
 export async function addMemberLocations(input: LocationAddInput) {
-  const result = await post<MemberLocation[]>("add", input);
-  return { message: result.message, items: result.data ?? [] };
+  return post<{ message: string; items: MemberLocation[] }>("add", input);
 }
 
 export async function editMemberLocation(input: LocationEditInput) {
-  const result = await post<MemberLocation>("edit", input);
-  return { message: result.message, item: result.data };
+  return post<{ message: string; item: MemberLocation }>("edit", input);
 }
 
 export async function geoVerifyMemberLocation(input: LocationGeoInput) {
-  const result = await post<MemberLocation>("geo", input);
-  return { message: result.message, item: result.data };
+  return post<{ message: string; item: MemberLocation }>("geo", input);
 }
 
 export async function changeMemberLocationStatus(input: LocationStatusInput) {
-  const result = await post<MemberLocation>("status", input);
-  return { message: result.message, item: result.data };
+  return post<{ message: string; item: MemberLocation }>("status", input);
 }

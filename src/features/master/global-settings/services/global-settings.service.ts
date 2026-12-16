@@ -74,13 +74,10 @@ export async function listGlobalSettings(signal?: AbortSignal): Promise<GlobalSe
       },
     );
 
-    const rows = Array.isArray(data) ? data : [];
-    return rows
-      .flatMap((row) => {
-        const item = parseRow(row);
-        return item ? [item] : [];
-      })
-      .sort((a, b) => a.id - b.id);
+    if (!Array.isArray(data)) throw new ApiError({ message: "Global settings response shape was unexpected", status: 502, code: "UNEXPECTED" });
+    const rows = data.map(parseRow);
+    if (rows.some((row) => row == null)) throw new ApiError({ message: "Global settings response contains an invalid row", status: 502, code: "UNEXPECTED" });
+    return rows.filter((row): row is GlobalSetting => row != null).sort((a, b) => a.id - b.id);
   });
 }
 

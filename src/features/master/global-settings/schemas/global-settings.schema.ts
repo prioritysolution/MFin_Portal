@@ -6,7 +6,7 @@ import {
 } from "@/features/master/global-settings/types/global-settings.types";
 
 export function isEditableGlobalSetting(id: number): boolean {
-  return (id >= 1 && id <= 9) || id === 13 || id === 14 || id === 15;
+  return (id >= 1 && id <= 9) || (id >= 13 && id <= 16);
 }
 
 export const globalSettingDtoSchema = z.object({
@@ -15,11 +15,10 @@ export const globalSettingDtoSchema = z.object({
     .union([z.string(), z.null()])
     .optional()
     .transform((value) => (value == null ? "" : value.trim())),
-  value: z.coerce
-    .number()
-    .int()
-    .min(0)
-    .max(GLOBAL_SETTING_MAX_INT32),
+  value: z.preprocess(
+    (value) => typeof value === "string" && /^-?\d+$/.test(value.trim()) ? Number(value) : value,
+    z.number().int().min(-2_147_483_648).max(GLOBAL_SETTING_MAX_INT32),
+  ),
 });
 
 export const globalSettingLanguageDtoSchema = z.object({
@@ -45,6 +44,7 @@ export const globalSettingUpdateInputSchema = z
     if (input.id === 1 && ![1, 2, 3, 4].includes(input.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Select a supported language" });
     if ((input.id === 13 || input.id === 15) && input.value > 100) ctx.addIssue({ code: "custom", path: ["value"], message: "Percentage must be between 0 and 100" });
     if (input.id === 14 && ![1, 2, 3].includes(input.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Select a premature interest method" });
+    if (input.id === 16 && ![0, 1].includes(input.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Select enabled or disabled" });
     if (
       (input.id === 3 || input.id === 4) &&
       input.value > GLOBAL_SETTING_GROUP_LIMIT_MAX
@@ -69,6 +69,7 @@ export type GlobalSettingValidationReason =
   | "invalidLanguage"
   | "settlementRate"
   | "settlementMethod"
+  | "closureInterest"
   | "groupMax127"
   | "groupMinExceedsMax"
   | "shareFacePositive"
@@ -90,15 +91,15 @@ export function validateGlobalSettingValue(
   }
 
   if (id === 1) {
+    if (![1, 2, 3, 4].includes(value)) return "invalidLanguage";
     if (allowedLanguageValues && allowedLanguageValues.size > 0) {
       if (!allowedLanguageValues.has(value)) return "invalidLanguage";
-    } else if (![1, 2, 3, 4].includes(value)) {
-      return "invalidLanguage";
     }
   }
 
   if ((id === 13 || id === 15) && value > 100) return "settlementRate";
   if (id === 14 && ![1, 2, 3].includes(value)) return "settlementMethod";
+  if (id === 16 && ![0, 1].includes(value)) return "closureInterest";
 
   if (id === 3 || id === 4) {
     if (value > GLOBAL_SETTING_GROUP_LIMIT_MAX) return "groupMax127";

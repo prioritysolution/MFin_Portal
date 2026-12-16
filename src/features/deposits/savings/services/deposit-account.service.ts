@@ -1,4 +1,5 @@
 import "server-only";
+import { requireVerifiedFinancialWrites } from "@/lib/api/verified-financial-writes";
 
 import { api } from "@/lib/api/client";
 import { endpoints } from "@/lib/api/endpoints";
@@ -331,6 +332,7 @@ export async function resolveDepositAccountRef(
 /** Laravel: GET /api/DepositProductSchemeList */
 export async function listDepositProducts(
   query: DepositProductQuery = {},
+  signal?: AbortSignal,
 ): Promise<DepositProductType[]> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -339,6 +341,7 @@ export async function listDepositProducts(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           deposit_type_cd: query.depositTypeCd ?? SAVINGS_DEPOSIT_TYPE,
           prod_type_cd: query.prodTypeCd,
@@ -391,6 +394,7 @@ export async function createDepositAccount(
 ): Promise<DepositAccountSaveResult> {
   const validated = depositAccountCreateSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
+  if (validated.data.td?.autoDebit !== undefined) await requireVerifiedFinancialWrites("rd_si_collections");
   if (validated.data.td && (!validated.data.td.slabId || !validated.data.td.quoteToken)) {
     throw new ApiError({ message: "A current term deposit quote and slab are required", status: 422, code: "VALIDATION" });
   }
@@ -418,6 +422,7 @@ export async function updateDepositAccount(
 ): Promise<DepositAccountSaveResult> {
   const validated = depositAccountEditSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
+  if (validated.data.td?.autoDebit !== undefined) await requireVerifiedFinancialWrites("rd_si_collections");
 
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -756,6 +761,7 @@ export async function listDepositProductSchemes(
 export async function viewDepositAccount(
   accountId: number,
   txnLimit = 10,
+  signal?: AbortSignal,
 ): Promise<DepositAccountViewData> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -764,6 +770,7 @@ export async function viewDepositAccount(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           account_id: accountId,
           txn_limit: txnLimit,

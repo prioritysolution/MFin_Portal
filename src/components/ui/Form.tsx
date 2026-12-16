@@ -487,6 +487,7 @@ type CheckboxFieldProps = {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
   className?: string;
 };
 
@@ -494,6 +495,7 @@ export function CheckboxField({
   label,
   checked,
   onChange,
+  disabled,
   className,
 }: CheckboxFieldProps) {
   return (
@@ -501,6 +503,7 @@ export function CheckboxField({
       label={label}
       checked={checked}
       onChange={onChange}
+      disabled={disabled}
       variant="box"
       className={className}
     />
@@ -511,14 +514,16 @@ type CheckRowProps = {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
 };
 
-export function CheckRow({ label, checked, onChange }: CheckRowProps) {
+export function CheckRow({ label, checked, onChange, disabled }: CheckRowProps) {
   return (
     <Checkbox
       label={label}
       checked={checked}
       onChange={onChange}
+      disabled={disabled}
       variant="row"
     />
   );

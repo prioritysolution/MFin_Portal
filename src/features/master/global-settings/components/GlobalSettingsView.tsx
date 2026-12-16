@@ -154,7 +154,7 @@ export function GlobalSettingsView({
 
   const languageOptions = useMemo(
     () =>
-      languages.map((lang) => ({
+      languages.filter((lang) => [1, 2, 3, 4].includes(lang.value)).map((lang) => ({
         value: String(lang.value),
         label: `${lang.name} (${lang.code})`,
       })),
@@ -207,22 +207,8 @@ export function GlobalSettingsView({
   );
 
   const hasInvalidDraft = useMemo(
-    () =>
-      items.some((setting) => {
-        if (!isEditableGlobalSetting(setting.id)) return false;
-        const rawDraft = drafts[setting.id] ?? String(setting.value);
-        const parsed = parseWholeNumber(rawDraft);
-        if (parsed == null) return true;
-        return (
-          validateGlobalSettingValue(
-            setting.id,
-            parsed,
-            effectivePeers,
-            allowedLanguageValues,
-          ) != null
-        );
-      }),
-    [allowedLanguageValues, drafts, effectivePeers, items],
+    () => dirtyRows.some((entry) => !entry.valid),
+    [dirtyRows],
   );
 
   useEffect(() => {
@@ -235,6 +221,7 @@ export function GlobalSettingsView({
     if (!reason) return undefined;
     if (reason === "settlementRate") return t("settlementRateError");
     if (reason === "settlementMethod") return t("settlementMethodError");
+    if (reason === "closureInterest") return t("closureInterestError");
     if (reason === "invalidLanguage") {
       return t.has("errors.invalidLanguage")
         ? t("errors.invalidLanguage")
@@ -261,7 +248,9 @@ export function GlobalSettingsView({
     if (id === 5) return t("hints.shareFaceValue");
     if (id === 6 || id === 7) return t("hints.shareHoldingLimit");
     if (id === 8 || id === 9) return t("hints.securityPolicyNote");
+    if (id === 13 || id === 14) return t("settlementPolicyHint");
     if (id === 15) return t("settlementPenaltyHint");
+    if (id === 16) return t("closureInterestHint");
     return null;
   }
 
@@ -302,7 +291,9 @@ export function GlobalSettingsView({
       showToast(t("saveAllSuccess", { count: savedCount }));
     } catch (err: unknown) {
       showToast(
-        isGlobalSettingsClientError(err) ? err.message : t("saveError"),
+        savedCount > 0
+          ? `${t("partialSaved", { count: savedCount })} ${isGlobalSettingsClientError(err) ? err.message : t("saveError")}`
+          : isGlobalSettingsClientError(err) ? err.message : t("saveError"),
         "error",
       );
     } finally {
@@ -384,7 +375,7 @@ export function GlobalSettingsView({
                           effectivePeers,
                           allowedLanguageValues,
                         );
-                  const rowError = validationMessage(reason);
+                  const rowError = isEditableGlobalSetting(setting.id) && isDirty ? validationMessage(reason) : undefined;
                   const hint = ruleHint(setting.id);
                   const useLanguageDropdown = setting.id === 1;
                   const editable = canEdit && isEditableGlobalSetting(setting.id);
@@ -411,7 +402,9 @@ export function GlobalSettingsView({
                       </td>
                       <td className="px-4 py-2 align-middle">
                         <div className="w-[240px] max-w-full sm:w-[260px]">
-                          {setting.id === 14 ? (
+                          {setting.id === 16 ? (
+                            <Select aria-label={setting.purpose} size="sm" value={rawDraft} searchable={false} clearable={false} disabled={!editable || saving} aria-invalid={rowError ? true : undefined} options={[{ value: "0", label: t("closureInterestDisabled") }, { value: "1", label: t("closureInterestEnabled") }]} onChange={(value) => setDrafts((prev) => ({ ...prev, [setting.id]: value }))} />
+                          ) : setting.id === 14 ? (
                             <Select aria-label={setting.purpose} size="sm" value={rawDraft} searchable={false} clearable={false} disabled={!editable || saving} aria-invalid={rowError ? true : undefined} options={[{ value: "1", label: t("settlementMethodSavings") }, { value: "2", label: t("settlementMethodMinimum") }, { value: "3", label: t("settlementMethodTenure") }]} onChange={(value) => setDrafts((prev) => ({ ...prev, [setting.id]: value }))} />
                           ) : useLanguageDropdown ? (
                             <Select

@@ -20,6 +20,7 @@ const RequiredKycSettings = dynamic(
 
 type DocumentCardProps = {
   row: MemberKycDocument;
+  highlighted?: boolean;
   revealed: boolean;
   onReveal: () => void;
   formatDate: (value: string | null) => string;
@@ -32,6 +33,7 @@ type DocumentCardProps = {
 
 function DocumentCard({
   row,
+  highlighted,
   revealed,
   onReveal,
   formatDate,
@@ -52,7 +54,7 @@ function DocumentCard({
   const memberLocked = row.memberStatusCd === 4 || row.memberStatusCd === 5;
   return (
     <article
-      className={`rounded-xl border border-border bg-white p-3 text-sm ${
+      className={`rounded-xl border bg-white p-3 text-sm ${highlighted ? "border-brand ring-2 ring-brand/30" : "border-border"} ${
         row.isActive ? "" : "opacity-70"
       }`}
     >
@@ -129,6 +131,7 @@ function DocumentCard({
 }
 
 type CustomerKycMemberViewProps = {
+  highlightedKycId?: number;
   member: Member | null;
   loading: boolean;
   locked: boolean;
@@ -147,6 +150,7 @@ type CustomerKycMemberViewProps = {
 };
 
 export function CustomerKycMemberView({
+  highlightedKycId,
   member,
   loading,
   locked,
@@ -225,6 +229,7 @@ export function CustomerKycMemberView({
                 <DocumentCard
                   key={row.memberKycId}
                   row={row}
+                  highlighted={row.memberKycId === highlightedKycId}
                   revealed={revealed === row.memberKycId}
                   onReveal={() => onToggleReveal(row.memberKycId)}
                   formatDate={formatDate}

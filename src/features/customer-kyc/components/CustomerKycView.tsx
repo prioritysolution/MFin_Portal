@@ -373,6 +373,7 @@ export function CustomerKycView() {
         }
       >
         <CustomerKycMemberView
+          highlightedKycId={Number(searchParams.get("kyc_id")) || undefined}
           member={member}
           loading={listLoading}
           locked={locked}
@@ -382,7 +383,7 @@ export function CustomerKycView() {
           revealed={revealed}
           ownUserId={ownUserId}
           formatDate={formatDate}
-          onBack={() => writeQuery({ member_id: null })}
+          onBack={() => writeQuery({ member_id: null, kyc_id: null })}
           onToggleReveal={toggleReveal}
           onReview={setReview}
           onEdit={setEditing}
@@ -489,7 +490,7 @@ export function CustomerKycView() {
           onClose={() => setPickerOpen(false)}
           onSelect={(picked) => {
             setPickerOpen(false);
-            writeQuery({ member_id: String(picked.memberId) });
+            writeQuery({ member_id: String(picked.memberId), kyc_id: null });
           }}
         />
       ) : null}

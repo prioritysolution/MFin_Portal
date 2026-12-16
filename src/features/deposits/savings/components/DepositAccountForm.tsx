@@ -18,6 +18,7 @@ import { CheckboxField } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 import { PageToast } from "@/components/ui/PageToast";
 import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
+import { bffGet } from "@/lib/client";
 import { useDepositCustomerKycCheck } from "../hooks/useDepositCustomerKycCheck";
 import { useDepositAccountLookups } from "../hooks/useDepositAccountLookups";
 import { useDepositSchemeDetails } from "../hooks/useDepositSchemeDetails";
@@ -31,6 +32,7 @@ import {
   SB_PAYMENT_MODES,
   SPECIAL_NORMAL,
   TD_PAYMENT_MODES,
+  TD_PROD_RECURRING,
   TERM_DEPOSIT_TYPE,
   UTR_PATTERN,
 } from "../deposit-account.constants";
@@ -196,10 +198,20 @@ function DepositAccountFormBody({
   const tUi = useTranslations("ui");
   const tCommon = useTranslations("common");
   const tErrors = useTranslations("errors");
+  const tSi = useTranslations("rdMandate");
   const format = useFormatter();
   const locale = useLocale();
   const { businessDate } = useBusinessDay();
   const isTerm = depositTypeCd === TERM_DEPOSIT_TYPE;
+  const [siEnabled, setSiEnabled] = useState(false);
+  useEffect(() => {
+    if (!isTerm || mode !== "create") return;
+    const controller = new AbortController();
+    void bffGet<{ rd_si_collections: boolean }>("/api/auth/financial-capabilities", { signal: controller.signal, dedupeKey: "auth:financial-capabilities", ttlMs: 0, scope: "auth" })
+      .then((capabilities) => { if (!controller.signal.aborted) setSiEnabled(capabilities.rd_si_collections === true); })
+      .catch(() => { if (!controller.signal.aborted) setSiEnabled(false); });
+    return () => controller.abort();
+  }, [isTerm, mode]);
 
   const [form, setForm] = useState<FormState>(() =>
     account ? stateFromAccount(account, businessDate) : emptyState(businessDate),
@@ -859,8 +871,8 @@ function DepositAccountFormBody({
           ? null
           : form.joint2,
       foId: customer?.foId != null ? String(customer.foId) : form.foId,
-      ...(form.term.sbDebitAcId
-        ? { term: { ...form.term, sbDebitAcId: "" } }
+      ...(isTerm && (form.term.sbDebitAcId || form.term.sbCreditAcId || form.term.autoDebit)
+        ? { term: { ...form.term, sbDebitAcId: "", sbCreditAcId: "", autoDebit: false } }
         : {}),
     });
     setFieldErrors((current) => ({
@@ -888,6 +900,7 @@ function DepositAccountFormBody({
         ? {
             term: {
               ...form.term,
+              autoDebit: false,
               instNo: computedInst != null ? String(computedInst) : "",
               ...(mode === "create" && takesInstallments(product.prodTypeCd) && ["1", "2"].includes(form.term.matuInsCd)
                 ? { matuInsCd: "", sbCreditAcId: "" }
@@ -921,8 +934,8 @@ function DepositAccountFormBody({
       joint1: null,
       joint2: null,
       nomRegd: false,
-      ...(form.term.sbDebitAcId
-        ? { term: { ...form.term, sbDebitAcId: "" } }
+      ...(isTerm && (form.term.sbDebitAcId || form.term.sbCreditAcId || form.term.autoDebit)
+        ? { term: { ...form.term, sbDebitAcId: "", sbCreditAcId: "", autoDebit: false } }
         : {}),
     };
     if (custTypeCd === CUST_TYPE_GROUP) {
@@ -1066,6 +1079,9 @@ function DepositAccountFormBody({
       }
     }
     if (step === 4 && isTerm) {
+      if (form.term.autoDebit && (!siEnabled || prodTypeCd !== TD_PROD_RECURRING || Number(form.term.matuInsCd) !== 4 || !sbAccountOptions.some((option) => option.value === form.term.sbCreditAcId))) {
+        next.tdSbCreditAcId = tSi("eligibleRequired");
+      }
       const issues = termIssues(form.term, form.applDate, prodTypeCd, tdMinStartDate);
       for (const [field, issue] of Object.entries(issues)) {
         if (issue) next[field] = termError(issue);
@@ -1535,14 +1551,8 @@ function DepositAccountFormBody({
           : {
               title: t("form.stepSavings"),
               rows: [
-                ...(mode === "edit"
-                  ? [
-                      {
-                        label: t("form.sb.accountNo"),
-                        value:
-                          form.sbAccountNo.trim() || t("form.sb.accountNoPlaceholder"),
-                      },
-                    ]
+                ...(mode === "edit" && account?.fullAccountNo
+                  ? [{ label: t("form.sb.accountNo"), value: account.fullAccountNo }]
                   : []),
                 {
                   label: t("form.sb.roi"),
@@ -1872,6 +1882,7 @@ function DepositAccountFormBody({
               fundingError={fundingError}
               allowSbDebit={mode === "create"}
               externalProjection={termWorkspace}
+              siEnabled={siEnabled && mode === "create"}
               sbAccountOptions={sbAccountOptions}
               sbAccountsLoading={sbAccountsLoading}
               errors={fieldErrors}
@@ -1882,7 +1893,7 @@ function DepositAccountFormBody({
               form={form}
               minStartDate={sbMinStartDate}
               locked={sbLocked}
-              showAccountNo={mode === "edit"}
+              showAccountNo={false}
               scheme={selectedScheme}
               paymentModes={paymentModes}
               errors={fieldErrors}

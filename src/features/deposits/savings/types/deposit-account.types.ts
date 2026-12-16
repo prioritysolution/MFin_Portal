@@ -93,11 +93,15 @@ export type DepositAccountDto = {
     matu_ins_desc?: string | null;
     current_balance?: number | null;
     slab_id?: number | null;
+    auto_debit?: boolean | null;
+    sbcredit_ac_id?: number | null;
     confirmed_terms?: unknown;
   } | null;
 };
 
 export type DepositAccountTerm = {
+  autoDebit: boolean | null;
+  sbCreditAcId: number | null;
   slabId: number | null;
   confirmedTerms: import("../term-quote").ConfirmedTerm | null;
   startDate: string | null;
@@ -190,6 +194,7 @@ export type DepositAccountSbInput = {
 };
 
 export type DepositAccountTdInput = {
+  autoDebit?: boolean;
   startDate?: string | null;
   refAcNo?: string | null;
   periodYy: number;
@@ -338,6 +343,7 @@ export type DepositAccountEditInput = {
   foId?: number | null;
   branchId?: number | null;
   sb?: DepositAccountSbInput;
+  td?: { autoDebit: boolean };
 };
 
 export type DepositAccountStatusInput = {

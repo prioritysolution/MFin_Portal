@@ -3,7 +3,7 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
-import { bffGet } from "@/lib/client";
+import { bffGet, bffMutate } from "@/lib/client";
 import type { PaginationMeta } from "@/types/api";
 import { dedupeRequest, MASTER_CACHE_TTL } from "@/lib/client";
 import { SAVINGS_DEPOSIT_TYPE } from "../deposit-account.constants";
@@ -190,16 +190,9 @@ export async function fetchDepositAccounts(
 }
 
 async function postAccount<T>(body: unknown): Promise<T> {
-  const response = await fetch(endpoints.bff.depositAccounts, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify(body),
+  return bffMutate<T>(endpoints.bff.depositAccounts, body, {
+    invalidateKeys: ["deposits:accounts:*", "deposits:view:*", "deposit-si:*"],
   });
-  return parseEnvelope<T>(response);
 }
 
 export async function createDepositAccount(
@@ -255,16 +248,15 @@ export async function fetchDepositProducts(
 export async function fetchDepositAccountView(
   accountId: number,
   txnLimit?: number,
+  signal?: AbortSignal,
 ): Promise<DepositAccountDetail> {
   const params = new URLSearchParams();
   params.set("account_id", String(accountId));
   if (txnLimit != null) params.set("txn_limit", String(txnLimit));
   const qs = params.toString();
-  return dedupeRequest(
-    `deposits:view:${qs}`,
-    () => getJson<DepositAccountDetail>(`${endpoints.bff.depositAccountView}?${qs}`),
-    0,
-  );
+  return bffGet<DepositAccountDetail>(`${endpoints.bff.depositAccountView}?${qs}`, {
+    dedupeKey: `deposits:view:${qs}`, signal, ttlMs: 0, scope: "auth",
+  });
 }
 
 export async function syncDepositAccountMembers(

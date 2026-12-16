@@ -24,7 +24,7 @@ export async function GET(request: Request) {
       depositTypeCd: readOptionalNumber(searchParams.get("deposit_type_cd")),
       prodTypeCd: readOptionalNumber(searchParams.get("prod_type_cd")),
       isActive: readIsActive(searchParams.get("is_active")),
-    });
+    }, request.signal);
     return NextResponse.json({
       success: true,
       message: "Deposit products retrieved successfully",

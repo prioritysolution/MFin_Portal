@@ -195,7 +195,7 @@ export function accountFieldsLocked(
   transactionCount = 0,
 ): boolean {
   if (!account) return false;
-  return account.accountNo != null || transactionCount > 0;
+  return Boolean(account.fullAccountNo) || account.sbId != null || account.accountNo != null || transactionCount > 0;
 }
 
 /** Start date, account number and opening deposit lock once money has moved. */
@@ -396,9 +396,6 @@ export function toEditInput(
     const sb: NonNullable<DepositAccountEditInput["sb"]> = {};
     if ((next.sb.startDate ?? null) !== (account.startDate || null)) {
       sb.startDate = next.sb.startDate ?? null;
-    }
-    if ((next.sb.accountNo ?? null) !== (account.accountNo ?? null)) {
-      sb.accountNo = next.sb.accountNo ?? null;
     }
     if ((next.sb.refAcNo ?? "") !== (account.refAcNo ?? "")) {
       sb.refAcNo = next.sb.refAcNo ?? null;

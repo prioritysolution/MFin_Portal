@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { LocateFixed, Minus, Plus, Search, X } from "lucide-react";
+import { LocateFixed, Minus, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/Form";
 
@@ -46,27 +46,13 @@ function readPoint(latitude: string, longitude: string): Point | null {
 }
 
 type Point = { lat: number; lng: number };
-type SearchHit = { id: string; label: string; latitude: number; longitude: number };
-
-async function searchPlaces(query: string, signal: AbortSignal): Promise<SearchHit[]> {
-  const response = await fetch(`/api/onboarding/member-location/search?q=${encodeURIComponent(query)}`, {
-    headers: { Accept: "application/json" },
-    credentials: "same-origin",
-    signal,
-  });
-  const payload = (await response.json().catch(() => ({}))) as { data?: SearchHit[] };
-  return Array.isArray(payload.data) ? payload.data : [];
-}
-
 export function LocationMapPicker({
   latitude,
   longitude,
-  addressQuery = "",
   onChange,
 }: {
   latitude: string;
   longitude: string;
-  addressQuery?: string;
   onChange: (latitude: string, longitude: string) => void;
 }) {
   const t = useTranslations("onboarding.memberLocation");
@@ -78,13 +64,6 @@ export function LocationMapPicker({
   const [center, setCenter] = useState<Point>(initial ?? INDIA);
   const [error, setError] = useState("");
   const [locating, setLocating] = useState(false);
-  const [searchText, setSearchText] = useState("");
-  const [hits, setHits] = useState<SearchHit[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [settledQuery, setSettledQuery] = useState("");
-  const initialAddress = useRef(addressQuery);
-  const savedPoint = useRef(initial != null);
-  const pickedLabel = useRef("");
 
   const marker = readPoint(latitude, longitude);
 
@@ -120,59 +99,6 @@ export function LocationMapPicker({
     setZoom(nextZoom);
     onChange(formatCoord(lat), formatCoord(lng));
   }
-
-  const placeRef = useRef(place);
-  placeRef.current = place;
-
-  useEffect(() => {
-    const text = searchText.trim();
-    if (text.length < 3 || text === pickedLabel.current) {
-      setHits([]);
-      setSearching(false);
-      setSettledQuery("");
-      return;
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      setSearching(true);
-      searchPlaces(text, controller.signal)
-        .then((results) => {
-          if (controller.signal.aborted) return;
-          setHits(results);
-          setSettledQuery(text);
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) setHits([]);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setSearching(false);
-        });
-    }, 400);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [searchText]);
-
-  useEffect(() => {
-    const text = addressQuery.trim();
-    if (text.length < 8 || searchText.trim()) return;
-    if (savedPoint.current && text === initialAddress.current) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      searchPlaces(text, controller.signal)
-        .then((results) => {
-          const first = results[0];
-          if (!first || controller.signal.aborted) return;
-          placeRef.current(first.latitude, first.longitude, 15);
-        })
-        .catch(() => undefined);
-    }, 800);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [addressQuery, searchText]);
 
   function useCurrentLocation() {
     if (!navigator.geolocation) {
@@ -270,48 +196,6 @@ export function LocationMapPicker({
               style={{ left: markerLeft, top: markerTop }}
             />
           ) : null}
-          <div
-            className="absolute start-2 end-14 top-2 z-20"
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            <div className="relative">
-              <Search className="pointer-events-none absolute start-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input autoComplete="off"
-                value={searchText}
-                onChange={(event) => {
-                  pickedLabel.current = "";
-                  setSearchText(event.target.value);
-                }}
-                placeholder={t("searchPlaceholder")}
-                className="h-9 w-full rounded-lg border border-border bg-white ps-8 pe-3 text-sm text-slate-800 shadow-sm outline-none"
-                aria-label={t("searchPlaceholder")}
-              />
-            </div>
-            {searching ? <p className="mt-1 rounded-lg bg-white px-2 py-1 text-xs text-slate-600 shadow-sm">{t("searching")}</p> : null}
-            {!searching && settledQuery === searchText.trim() && hits.length === 0 ? (
-              <p className="mt-1 rounded-lg bg-white px-2 py-1 text-xs text-slate-600 shadow-sm">{t("noSearchResults")}</p>
-            ) : null}
-            {hits.length > 0 ? (
-              <ul className="mt-1 max-h-36 overflow-auto rounded-lg border border-border bg-white shadow-sm">
-                {hits.map((hit) => (
-                  <li key={hit.id}>
-                    <button
-                      type="button"
-                      className="w-full cursor-pointer px-2.5 py-1.5 text-left text-xs text-slate-800 hover:bg-slate-50"
-                      onClick={() => {
-                        pickedLabel.current = hit.label;
-                        setSearchText(hit.label);
-                        setHits([]);
-                        place(hit.latitude, hit.longitude, 16);
-                      }}
-                    >
-                      {hit.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
           <div
             className="absolute end-2 top-2 z-20 flex flex-col gap-1"
             onPointerDown={(event) => event.stopPropagation()}

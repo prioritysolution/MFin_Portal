@@ -41,6 +41,7 @@ export function mapFinanceApprovalItem(dto: ItemDto): FinanceApprovalItem {
     paymentModeCode: dto.payment_mode_cd ?? openingObj?.payment_mode_cd ?? null,
     utrNo: dto.utr_no ?? (openingObj?.utr_no?.trim() || null),
     openingTransactionRef: openingRef,
+    closure: dto.closure ?? null,
     transfer: dto.transfer
       ? {
           source: {

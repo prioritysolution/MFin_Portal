@@ -138,7 +138,7 @@ export async function listFinanceApprovals(
     const allowedTypes: readonly string[] | undefined = page === "membership"
       ? ["share_subscription"]
       : page === "deposit"
-        ? ["deposit_account", "savings_transaction", "td_settlement"]
+        ? ["deposit_account", "savings_transaction", "td_settlement", "savings_closure"]
         : page ? undefined : FINANCE_APPROVAL_ITEM_TYPES;
     const items = payload.data.map((row) => {
       const parsed = financeApprovalItemDtoSchema.safeParse(row);

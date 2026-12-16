@@ -175,6 +175,10 @@ export function toBffErrorResponse(error: unknown): NextResponse {
     );
   }
 
+  if (!isProductionEnv()) {
+    console.error("[bff] Unexpected error:", error);
+  }
+
   return NextResponse.json(
     {
       success: false,

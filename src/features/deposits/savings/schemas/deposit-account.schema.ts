@@ -113,6 +113,8 @@ export const depositAccountDtoSchema = z.object({
       matu_ins_desc: z.string().nullish(),
       current_balance: optionalNumber.nullish(),
       slab_id: optionalInt.nullish(),
+      auto_debit: optionalBoolean.nullish(),
+      sbcredit_ac_id: optionalInt.nullish(),
       confirmed_terms: z.unknown().optional(),
     })
     .nullish(),
@@ -218,6 +220,7 @@ const nomineeItemSchema = z.object({
 
 const tdInputSchema = z
   .object({
+    autoDebit: z.boolean().optional(),
     startDate: ymd.nullable().optional(),
     refAcNo: optionalText(15),
     periodYy: z.number().int().min(0).max(50),
@@ -298,6 +301,7 @@ export const depositAccountEditSchema = z.object({
   foId: z.number().int().positive().nullable().optional(),
   branchId: z.number().int().positive().nullable().optional(),
   sb: sbInputSchema.optional(),
+  td: z.object({ autoDebit: z.boolean() }).optional(),
 });
 
 export const depositAccountStatusSchema = z.object({

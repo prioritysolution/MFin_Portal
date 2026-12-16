@@ -55,9 +55,10 @@ export function DepositAccountEditPage({
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
     setLoadError(false);
-    fetchDepositAccountView(accountId, 1)
+    fetchDepositAccountView(accountId, 1, controller.signal)
       .then((result) => {
         if (!cancelled) setAccount(result);
       })
@@ -69,6 +70,7 @@ export function DepositAccountEditPage({
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [accountId, reloadKey]);
 

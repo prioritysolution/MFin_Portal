@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { ExternalLink, MapPin, Pencil, Plus, Power, PowerOff, Save, ShieldCheck, ShieldOff } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -12,7 +13,7 @@ import { SelectField, TextField } from "@/components/ui/Form";
 import { KycImageField } from "@/features/onboarding/member-kyc/components/KycImageField";
 import { LocationMapPicker } from "@/features/onboarding/member-location/components/LocationMapPicker";
 import { showToast } from "@/components/ui/toast";
-import { fetchApplOptions } from "@/features/master/appl-options/services/appl-options-client";
+import { fetchApplOptionsBatch } from "@/features/master/appl-options/services/appl-options-client";
 import { fetchStates } from "@/features/master/organization/services/organization-client";
 import type { Member } from "@/features/onboarding/member-registration/types/member.types";
 import { coordinateError, normalizePin, pinError } from "@/features/onboarding/member-location/lib/location-rules";
@@ -26,10 +27,15 @@ import {
 } from "@/features/onboarding/member-location/services/member-location-client";
 import type { LocationDraftInput, MemberLocation } from "@/features/onboarding/member-location/types/member-location.types";
 
+const ConfirmDialog = dynamic(() => import("@/components/shared/ConfirmDialog").then((module) => module.ConfirmDialog), { ssr: false });
+
 type Draft = {
   key: string;
   memberLocId?: number;
   addTypeCd: string;
+  resiTypeCd: string;
+  originalResiTypeCd: string;
+  resiTypeDesc: string;
   addressLine1: string;
   addressLine2: string;
   village: string;
@@ -46,6 +52,9 @@ type Draft = {
 const emptyDraft = (): Draft => ({
   key: crypto.randomUUID(),
   addTypeCd: "",
+  resiTypeCd: "",
+  originalResiTypeCd: "",
+  resiTypeDesc: "",
   addressLine1: "",
   addressLine2: "",
   village: "",
@@ -64,6 +73,9 @@ function fromLocation(item: MemberLocation): Draft {
     key: String(item.memberLocId),
     memberLocId: item.memberLocId,
     addTypeCd: String(item.addTypeCd),
+    resiTypeCd: item.resiTypeCd == null ? "" : String(item.resiTypeCd),
+    originalResiTypeCd: item.resiTypeCd == null ? "" : String(item.resiTypeCd),
+    resiTypeDesc: item.resiTypeDesc ?? "",
     addressLine1: item.addressLine1,
     addressLine2: item.addressLine2 ?? "",
     village: item.village ?? "",
@@ -83,6 +95,8 @@ function toInput(draft: Draft): LocationDraftInput {
   const lng = draft.longitude.trim();
   return {
     addTypeCd: Number(draft.addTypeCd),
+    ...((draft.memberLocId ? draft.resiTypeCd !== draft.originalResiTypeCd : Boolean(draft.resiTypeCd))
+      ? { resiTypeCd: draft.resiTypeCd ? Number(draft.resiTypeCd) : null } : {}),
     addressLine1: draft.addressLine1.trim(),
     addressLine2: draft.addressLine2.trim() || null,
     village: draft.village.trim() || null,
@@ -107,35 +121,47 @@ export function MemberLocationModal({
   onClose: () => void;
 }) {
   const t = useTranslations("onboarding.memberLocation");
+  const common = useTranslations("common");
   const [items, setItems] = useState<MemberLocation[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [types, setTypes] = useState<{ value: string; label: string; id: string }[]>([]);
+  const [residentialTypes, setResidentialTypes] = useState<{ value: string; label: string; id: string; disabled?: boolean }[]>([]);
+  const [lookupError, setLookupError] = useState(false);
   const [states, setStates] = useState<{ value: string; label: string; id: string }[]>([]);
   const [drafts, setDrafts] = useState<Draft[] | null>(null);
   const [fieldError, setFieldError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmSave, setConfirmSave] = useState(false);
   const [showInactive, setShowInactive] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const locked = member?.statusCd === 4 || member?.statusCd === 5;
 
   useEffect(() => {
     if (!open) return;
+    const controller = new AbortController();
     setDrafts(null);
     setFieldError("");
-    fetchApplOptions(33)
-      .then((options) =>
+    setLookupError(false);
+    setTypes([]);
+    setResidentialTypes([]);
+    fetchApplOptionsBatch([57, 56], true, controller.signal)
+      .then((groups) => {
+        if (controller.signal.aborted) return;
+        const addressTypes = (groups[57] ?? []).filter((option) => option.isActive);
+        if (!addressTypes.length) setLookupError(true);
         setTypes(
-          options
-            .filter((option) => option.optGroup === "Address Type" && option.isActive)
+          addressTypes
             .map((option) => ({
               value: String(option.optCode),
               label: option.optDescription,
               id: String(option.optionId),
             })),
-        ),
-      )
-      .catch(() => setTypes([]));
-    fetchStates({ page: 1, perPage: 200 })
+        );
+        setResidentialTypes((groups[56] ?? []).map((option) => ({ value: String(option.optCode), label: option.optDescription, id: String(option.optionId), disabled: !option.isActive })));
+      })
+      .catch(() => { if (!controller.signal.aborted) { setTypes([]); setResidentialTypes([]); setLookupError(true); } });
+    fetchStates({ page: 1, perPage: 200 }, controller.signal)
       .then((result) =>
         setStates(
           result.items.map((state) => ({
@@ -145,13 +171,15 @@ export function MemberLocationModal({
           })),
         ),
       )
-      .catch(() => setStates([]));
+      .catch(() => { if (!controller.signal.aborted) { setStates([]); setLookupError(true); } });
+    return () => controller.abort();
   }, [open]);
 
   useEffect(() => {
     if (!open || !member) return;
     const controller = new AbortController();
     setLoading(true);
+    setLoadError(false);
     fetchMemberLocations(
       {
         memberId: member.memberId,
@@ -163,7 +191,7 @@ export function MemberLocationModal({
     )
       .then((result) => setItems(result.items))
       .catch(() => {
-        if (!controller.signal.aborted) setItems([]);
+        if (!controller.signal.aborted) { setItems([]); setLoadError(true); }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -183,6 +211,7 @@ export function MemberLocationModal({
       const prefix = rows.length > 1 ? t("rowLabel", { index: index + 1 }) : "";
       const withPrefix = (message: string) => (prefix ? `${prefix} ${message}` : message);
       if (!row.addTypeCd) return withPrefix(t("typeRequired"));
+      if (row.addTypeCd !== "4" && (items.some((item) => item.isActive && item.memberLocId !== row.memberLocId && String(item.addTypeCd) === row.addTypeCd) || rows.some((other) => other.key !== row.key && other.addTypeCd === row.addTypeCd))) return withPrefix(t("duplicateType"));
       if (!row.addressLine1.trim()) return withPrefix(t("line1Required"));
       if (row.addressLine1.trim().length > 200) return withPrefix(t("line1Required"));
       if (!row.districtName.trim()) return withPrefix(t("districtRequired"));
@@ -195,6 +224,24 @@ export function MemberLocationModal({
       if (row.photoPath.length > 300) return withPrefix(t("photoTooLong"));
     }
     return null;
+  }
+
+  function requestSave() {
+    if (!drafts) return;
+    const error = validate(drafts);
+    if (error) { setFieldError(error); return; }
+    const draft = drafts[0];
+    const original = items.find((item) => item.memberLocId === draft.memberLocId);
+    const changed = original?.geoVerified && (
+      draft.addressLine1.trim() !== original.addressLine1 || (draft.addressLine2.trim() || null) !== original.addressLine2 ||
+      (draft.village.trim() || null) !== original.village || (draft.gramPanchayat.trim() || null) !== original.gramPanchayat ||
+      (draft.blockName.trim() || null) !== original.blockName || draft.districtName.trim() !== original.districtName ||
+      Number(draft.stateCd) !== original.stateCd || normalizePin(draft.pinCode) !== original.pinCode ||
+      (draft.latitude.trim() ? Number(draft.latitude) : null) !== original.latitude ||
+      (draft.longitude.trim() ? Number(draft.longitude) : null) !== original.longitude
+    );
+    if (changed) setConfirmSave(true);
+    else void submitForm();
   }
 
   async function submitForm() {
@@ -233,8 +280,8 @@ export function MemberLocationModal({
         const position = await new Promise<GeolocationPosition>((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 10000 });
         });
-        latitude = position.coords.latitude;
-        longitude = position.coords.longitude;
+        latitude = Number(position.coords.latitude.toFixed(8));
+        longitude = Number(position.coords.longitude.toFixed(8));
       }
       const result = await geoVerifyMemberLocation({
         memberLocId: item.memberLocId,
@@ -275,6 +322,7 @@ export function MemberLocationModal({
       }
     >
       <div className="space-y-4">
+        {lookupError && <p className="text-sm text-rose-700" role="alert">{t("lookupFailed")}</p>}
         {locked ? <p className="text-sm text-amber-800">{t("memberLocked")}</p> : null}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="inline-flex items-center gap-2 text-sm text-slate-700">
@@ -326,7 +374,17 @@ export function MemberLocationModal({
                   searchable={false}
                   value={draft.addTypeCd}
                   onChange={(value) => updateDraft(draft.key, { addTypeCd: value })}
-                  options={types}
+                  options={types.map((option) => ({ ...option, disabled: option.value !== "4" && option.value !== draft.addTypeCd && (items.some((item) => item.isActive && item.memberLocId !== draft.memberLocId && String(item.addTypeCd) === option.value) || drafts.some((other) => other.key !== draft.key && other.addTypeCd === option.value)) }))}
+                />
+                <SelectField
+                  label={t("residentialStatus")}
+                  placeholder={t("residentialStatus")}
+                  searchable={false}
+                  value={draft.resiTypeCd}
+                  onChange={(value) => updateDraft(draft.key, { resiTypeCd: value })}
+                  options={draft.resiTypeCd && !residentialTypes.some((option) => option.value === draft.resiTypeCd)
+                    ? [...residentialTypes, { value: draft.resiTypeCd, label: draft.resiTypeDesc || draft.resiTypeCd, id: `existing-${draft.resiTypeCd}`, disabled: true }]
+                    : residentialTypes}
                 />
                 <SelectField
                   label={t("state")}
@@ -361,18 +419,6 @@ export function MemberLocationModal({
                 <LocationMapPicker
                   latitude={draft.latitude}
                   longitude={draft.longitude}
-                  addressQuery={[
-                    draft.addressLine1,
-                    draft.village,
-                    draft.gramPanchayat,
-                    draft.blockName,
-                    draft.districtName,
-                    states.find((state) => state.value === draft.stateCd)?.label ?? "",
-                    normalizePin(draft.pinCode),
-                  ]
-                    .map((part) => part.trim())
-                    .filter(Boolean)
-                    .join(", ")}
                   onChange={(lat, lng) => updateDraft(draft.key, { latitude: lat, longitude: lng })}
                 />
                 <div className="sm:col-span-2">
@@ -396,7 +442,7 @@ export function MemberLocationModal({
               <Button type="button" variant="ghost" onClick={() => setDrafts(null)}>
                 {t("cancel")}
               </Button>
-              <Button type="button" icon={Save} loading={saving} onClick={() => void submitForm()}>
+              <Button type="button" icon={Save} loading={saving} onClick={requestSave}>
                 {t("save")}
               </Button>
             </div>
@@ -407,6 +453,11 @@ export function MemberLocationModal({
           <div className="space-y-3">
             <Skeleton className="h-24 w-full" />
             <Skeleton className="h-24 w-full" />
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="rounded-xl border border-rose-200 p-3 text-sm text-rose-700">
+            <p>{t("requestFailed")}</p>
+            <Button type="button" size="sm" variant="secondary" className="mt-2" onClick={() => setReloadKey((value) => value + 1)}>{common("retry")}</Button>
           </div>
         ) : items.length === 0 ? (
           <EmptyState
@@ -432,6 +483,7 @@ export function MemberLocationModal({
                       </Badge>
                     </div>
                     <p className="mt-1 text-sm text-slate-700">{item.fullAddress || item.addressLine1}</p>
+                    {item.resiTypeDesc && <p className="mt-1 text-xs text-muted">{t("residentialStatus")}: {item.resiTypeDesc}</p>}
                     {item.geoVerifiedByName ? (
                       <p className="mt-1 text-xs text-muted">
                         {t("verifiedBy", { name: item.geoVerifiedByName, date: item.geoVerifiedDate ?? "" })}
@@ -490,6 +542,7 @@ export function MemberLocationModal({
           </ul>
         )}
       </div>
+      {confirmSave && <ConfirmDialog open variant="warning" title={t("verificationResetTitle")} description={t("verificationResetWarning")} confirmLabel={t("save")} loading={saving} onClose={() => { if (!saving) setConfirmSave(false); }} onConfirm={async () => { await submitForm(); setConfirmSave(false); }} />}
     </Modal>
   );
 }

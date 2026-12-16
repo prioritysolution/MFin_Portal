@@ -41,6 +41,15 @@
   }
 }
 
+@layer utilities {
+  @media (min-width: 640px) {
+    /* Reserve room for both date inputs when the filter bar wraps. */
+    .filter-panel-fields > :has([data-date-range]) {
+      min-width: 15.5rem !important;
+    }
+  }
+}
+
 @media (min-width: 1024px) {
   :root {
     --sidebar-width: 280px;

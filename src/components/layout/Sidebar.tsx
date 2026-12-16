@@ -47,6 +47,14 @@ type MenuLoadState =
   | { status: "unauthorized" }
   | { status: "error"; message: string };
 
+// A cached client catalog can briefly lag behind a freshly updated sidebar.
+const menuExpansionFallback: Record<string, { more: (count: number) => string; less: string }> = {
+  en: { more: (count) => `Show ${count} more`, less: "Show less" },
+  bn: { more: (count) => `আরও ${count}টি দেখুন`, less: "কম দেখুন" },
+  hi: { more: (count) => `और ${count} दिखाएँ`, less: "कम दिखाएँ" },
+  or: { more: (count) => `ଆଉ ${count}ଟି ଦେଖାନ୍ତୁ`, less: "କମ୍ ଦେଖାନ୍ତୁ" },
+};
+
 function menuStateFromItems(items: MenuTreeNode[]): MenuLoadState {
   if (items.length === 0) return { status: "empty" };
   return { status: "ready", items };
@@ -136,6 +144,7 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
   const t = useTranslations("navigation");
   const tConfirm = useTranslations("confirmDialog");
   const locale = useLocale();
+  const expansionFallback = menuExpansionFallback[locale] ?? menuExpansionFallback.en!;
   const menuLang = toMenuLang(locale);
   const pathname = usePathname();
   // SSR and the first client render stay on the skeleton so hydration matches.
@@ -153,6 +162,7 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
     return menuState;
   }, [menuState, storedItems]);
   const [menuOverride, setMenuOverride] = useState<{ pathname: string; userId: number; orgId: number; key: string | null } | null>(null);
+  const [expandedChildren, setExpandedChildren] = useState<Record<string, boolean>>({});
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const navScrollRef = useRef<HTMLDivElement>(null);
@@ -433,6 +443,14 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
                 const isOpen = expandedKey === key;
                 const Icon = resolveIcon(item.icon);
                 const childCount = item.children.length;
+                const childrenKey = `${user.orgId}:${user.userId}:${key}`;
+                const showAll = expandedChildren[childrenKey] === true;
+                const currentChild = item.children.find((child) => isChildActive(child.route, pathname));
+                const firstChildren = item.children.slice(0, 5);
+                const visibleChildren = showAll ? item.children : currentChild && !firstChildren.includes(currentChild)
+                  ? [...firstChildren.slice(0, 4), currentChild]
+                  : firstChildren;
+                const hiddenCount = childCount - visibleChildren.length;
                 const isLeaf = childCount === 0;
                 const leafHref = isLeaf ? sanitizeMenuRoute(item.route) : null;
 
@@ -502,13 +520,14 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
 
                     {childCount > 0 ? (
                       <div
+                        inert={!isOpen}
                         className={`grid ${
                           isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
                         }`}
                       >
                         <div className="overflow-hidden">
-                          <ul className="space-y-0.5 border-t border-border/70 px-2 py-2">
-                            {item.children.map((child) => {
+                          <ul id={`sidebar-children-${key}`} className="space-y-0.5 border-t border-border/70 px-2 py-2">
+                            {visibleChildren.map((child) => {
                               const childActive = isChildActive(
                                 child.route,
                                 pathname,
@@ -565,6 +584,22 @@ export function Sidebar({ open, collapsed, onClose, user }: SidebarProps) {
                                 </li>
                               );
                             })}
+                            {childCount > 5 && (hiddenCount > 0 || showAll) ? (
+                              <li>
+                                <button
+                                  type="button"
+                                  aria-controls={`sidebar-children-${key}`}
+                                  aria-expanded={showAll}
+                                  onClick={() => setExpandedChildren((current) => ({ ...current, [childrenKey]: !showAll }))}
+                                  className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-brand-ink transition hover:bg-surface/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                                >
+                                  <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${showAll ? "rotate-180" : ""}`} aria-hidden="true" />
+                                  <span>{showAll
+                                    ? t.has("showLess") ? t("showLess") : expansionFallback.less
+                                    : t.has("showMore") ? t("showMore", { count: hiddenCount }) : expansionFallback.more(hiddenCount)}</span>
+                                </button>
+                              </li>
+                            ) : null}
                           </ul>
                         </div>
                       </div>

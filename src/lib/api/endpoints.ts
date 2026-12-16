@@ -8,11 +8,17 @@ import { financeApprovalBffPath, financeApprovalEndpoints } from "./finance-appr
  * Laravel paths are only used server-side via the API client + Bearer token.
  */
 export const endpoints = {
+  agentCommission: { list: "/api/AgentCommissionSetupList", edit: "/api/AgentCommissionSetupEdit" },
   reports: {
     groupRegister: "/api/GroupRegisterReport",
     groupMembers: "/api/GroupMemberReport",
     newCustomers: "/api/NewCustomerReport",
     savingsCollection: "/api/SavingsCollectionReport",
+    loanCollection: "/api/LoanCollectionReport",
+    collectionSummary: "/api/CollectionSummaryReport",
+    exportSubmit: "/api/ReportExportSubmit",
+    exportStatus: "/api/ReportExportStatus",
+    exportDownload: "/api/ReportExportDownload",
   },
   auth: {
     login: "/api/auth/login",
@@ -139,6 +145,8 @@ export const endpoints = {
     edit: "/api/DepositAccountEdit",
     status: "/api/DepositAccountStatus",
     close: "/api/DepositAccountClose",
+    savingsClosureQuote: "/api/SavingsClosureQuote",
+    savingsClosureSubmit: "/api/SavingsClosureSubmit",
     nomineeList: "/api/DepositNomineeList",
     nomineeAdd: "/api/DepositNomineeAdd",
     nomineeEdit: "/api/DepositNomineeEdit",

@@ -287,7 +287,7 @@ export function useDepositSchemeDetails(params: {
 
   const sbCreditWanted = isTerm && needsSbCredit(term.matuInsCd);
   const sbCreditKey =
-    sbCreditWanted && customerId != null ? `${custTypeCd}:${customerId}` : "";
+    sbCreditWanted && customerId != null ? `${custTypeCd}:${customerId}:${effectiveBranchId ?? ""}` : "";
   const sbAccountOptions =
     sbCreditKey && sbCreditState.key === sbCreditKey ? sbCreditState.options : [];
   const sbAccountsLoading = Boolean(sbCreditKey) && sbCreditState.key !== sbCreditKey;
@@ -299,11 +299,12 @@ export function useDepositSchemeDetails(params: {
     fetchDepositAccounts(
       {
         depositTypeCd: SAVINGS_DEPOSIT_TYPE,
+        branchId: effectiveBranchId ?? undefined,
         custTypeCd,
         memberId: group ? undefined : customerId,
         groupId: group ? customerId : undefined,
         isClosed: false,
-        perPage: 100,
+        perPage: 200,
       },
       controller.signal,
     )
@@ -316,6 +317,8 @@ export function useDepositSchemeDetails(params: {
               (item) =>
                 item.custIdPrimary === customerId &&
                 item.custTypeCd === custTypeCd &&
+                item.statusCd === 1 &&
+                (effectiveBranchId == null || item.branchId === effectiveBranchId) &&
                 !item.isClosed,
             )
             .map((item) => ({
@@ -335,7 +338,7 @@ export function useDepositSchemeDetails(params: {
     return () => {
       controller.abort();
     };
-  }, [customerId, custTypeCd, formatSbCreditLabel, sbCreditKey]);
+  }, [customerId, custTypeCd, effectiveBranchId, formatSbCreditLabel, sbCreditKey]);
 
   const sbFundingWanted =
     isTerm &&

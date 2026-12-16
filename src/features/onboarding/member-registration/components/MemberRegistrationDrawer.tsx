@@ -278,6 +278,7 @@ export function MemberRegistrationDrawer({
                 {member.addresses === null ? <p className="text-xs text-muted">{tLocation("unavailable")}</p> : member.addresses.length === 0 ? <p className="text-xs text-muted">{tLocation("empty")}</p> : <ul className="space-y-2">
                   {member.addresses.map((address) => <li key={address.memberLocId} className="rounded-xl border border-border bg-surface-muted/40 p-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-semibold text-slate-800">{address.addTypeDesc || tLocation("addressType")}</span>{address.geoVerified && <Badge tone="success" caps={false}>{tLocation("verified")}</Badge>}</div>
+                    {address.resiTypeDesc && <p className="mt-1 text-muted">{tLocation("residentialStatus")}: {address.resiTypeDesc}</p>}
                     <p className="mt-1.5 whitespace-pre-line break-words leading-5 text-slate-700">{address.fullAddress || [address.addressLine1, address.addressLine2, address.village, address.gramPanchayat, address.blockName, address.districtName, address.stateName, address.pinCode].filter(Boolean).join(", ") || "—"}</p>
                   </li>)}
                 </ul>}

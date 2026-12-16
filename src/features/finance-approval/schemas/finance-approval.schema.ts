@@ -71,6 +71,7 @@ export const financeApprovalItemDtoSchema = z.object({
   utr_no: z.string().nullish().transform((value) => value?.trim() || null),
   opening_transaction: openingTransactionRefDtoSchema.nullish().transform((value) => value ?? null),
   transfer: transferDtoSchema.nullish().transform((value) => value ?? null),
+  closure: z.record(z.string(), z.unknown()).nullish(),
 });
 
 export const financeApprovalMetaDtoSchema = z.object({

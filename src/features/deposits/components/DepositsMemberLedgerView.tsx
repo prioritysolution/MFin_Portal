@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { BookMarked, Landmark, PiggyBank, Printer, Search, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { DEFAULT_SEARCH_DEBOUNCE_MS, isAbortError } from "@/hooks";
@@ -49,6 +50,9 @@ function statusTone(statusCd: number): BadgeTone {
 }
 
 export function DepositsMemberLedgerView() {
+  const params = useSearchParams();
+  const memberParam = Number(params.get("member_id"));
+  const memberId = Number.isSafeInteger(memberParam) && memberParam > 0 ? memberParam : undefined;
   const t = useTranslations("deposits.memberLedger");
   const tTxn = useTranslations("deposits.savingsTransaction");
   const format = useFormatter();
@@ -87,6 +91,7 @@ export function DepositsMemberLedgerView() {
         page: 1,
         perPage: 50,
         depositTypeCd,
+        memberId,
         search: keyword.trim() || undefined,
       }, controller.signal)
         .then((result) => {
@@ -119,7 +124,7 @@ export function DepositsMemberLedgerView() {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [depositTypeCd, keyword, t, tab]);
+  }, [depositTypeCd, keyword, t, tab, memberId]);
 
   useEffect(() => {
     if (accountId == null || dateError) {

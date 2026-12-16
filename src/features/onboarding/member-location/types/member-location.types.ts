@@ -13,6 +13,8 @@ export type MemberLocation = {
   centerName: string | null;
   addTypeCd: number;
   addTypeDesc: string | null;
+  resiTypeCd: number | null;
+  resiTypeDesc: string | null;
   addressLine1: string;
   addressLine2: string | null;
   village: string | null;
@@ -56,6 +58,7 @@ export type MemberLocationListResult = {
 
 export type LocationDraftInput = {
   addTypeCd: number;
+  resiTypeCd?: number | null;
   addressLine1: string;
   addressLine2?: string | null;
   village?: string | null;

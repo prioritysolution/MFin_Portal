@@ -105,6 +105,8 @@ export function mapDepositAccountDto(dto: DepositAccountDto): DepositAccount {
     sbId: dto.sb?.sb_id ?? null,
     td: dto.td
       ? {
+          autoDebit: dto.td.auto_debit ?? null,
+          sbCreditAcId: dto.td.sbcredit_ac_id ?? null,
           slabId: dto.td.slab_id ?? null,
           confirmedTerms: (() => { const parsed = confirmedTermSchema.safeParse(dto.td?.confirmed_terms); return parsed.success ? parsed.data : null; })(),
           startDate: dto.td.start_date ?? null,
@@ -234,18 +236,18 @@ export function mapDepositAccountEditToDto(
   if (input.foId !== undefined) payload.fo_id = input.foId;
   if (input.branchId !== undefined) payload.branch_id = input.branchId;
   if (input.sb) {
-    const sb = mapSbToDto(input.sb);
+    const sb = mapSbToDto(input.sb, true);
     if (Object.keys(sb).length > 0) payload.sb = sb;
   }
+  if (input.td) payload.td = { auto_debit: input.td.autoDebit };
   return payload;
 }
 
-function mapSbToDto(input: NonNullable<DepositAccountCreateInput["sb"]>) {
+function mapSbToDto(input: NonNullable<DepositAccountCreateInput["sb"]>, isEdit = false) {
   const row: Record<string, unknown> = {};
   if (input.startDate) row.start_date = input.startDate;
-  if (input.accountNo != null) row.account_no = input.accountNo;
-  if (input.refAcNo) row.ref_ac_no = input.refAcNo;
-  if (input.cbsAcNo) row.cbs_ac_no = input.cbsAcNo;
+  if (input.refAcNo || (isEdit && input.refAcNo === null)) row.ref_ac_no = input.refAcNo;
+  if (input.cbsAcNo || (isEdit && input.cbsAcNo === null)) row.cbs_ac_no = input.cbsAcNo;
   if (input.roi != null) row.roi = input.roi;
   if (input.openingDeposit != null) row.opening_deposit = input.openingDeposit;
   if (input.paymentModeCd != null) row.payment_mode_cd = input.paymentModeCd;
@@ -262,6 +264,7 @@ function mapTdToDto(input: NonNullable<DepositAccountCreateInput["td"]>) {
     inst_amount: input.instAmount,
     tds_deduct: input.tdsDeduct ? 1 : 0,
   };
+  if (input.autoDebit !== undefined) row.auto_debit = input.autoDebit;
   if (input.startDate) row.start_date = input.startDate;
   if (input.refAcNo) row.ref_ac_no = input.refAcNo;
   if (input.instNo != null) row.inst_no = input.instNo;

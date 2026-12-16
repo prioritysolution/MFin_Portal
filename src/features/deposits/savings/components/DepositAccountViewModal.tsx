@@ -70,8 +70,9 @@ export function DepositAccountViewModal({
       return;
     }
     let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
-    fetchDepositAccountView(account.accountId, 10)
+    fetchDepositAccountView(account.accountId, 10, controller.signal)
       .then((data) => {
         if (!cancelled) setViewData(data);
       })
@@ -83,6 +84,7 @@ export function DepositAccountViewModal({
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [account?.accountId]);
 

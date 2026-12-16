@@ -35,6 +35,8 @@ export type ApiRequestOptions = {
   expectEnvelope?: boolean;
   /** Return a successful response as bytes with its download filename header. */
   responseType?: "binary";
+  /** Include upstream Retry-After when consuming a successful JSON envelope. */
+  includeRetryAfter?: boolean;
 };
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -180,6 +182,7 @@ export async function apiClient<TResponse>(
     accessToken,
     expectEnvelope = true,
     responseType,
+    includeRetryAfter,
   } = options;
 
   const laravelPath = toApiPath(path);
@@ -212,10 +215,12 @@ export async function apiClient<TResponse>(
       cache: "no-store",
     });
 
-    if (response.ok && responseType === "binary" && response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") {
+    const binaryType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (response.ok && responseType === "binary" && (binaryType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" || binaryType === "application/pdf")) {
       return {
         data: await response.arrayBuffer(),
         contentDisposition: response.headers.get("content-disposition"),
+        contentType: binaryType,
       } as TResponse;
     }
     const payload = convertApiDates(await parseResponseBody(response), "in");
@@ -269,13 +274,13 @@ export async function apiClient<TResponse>(
       if (responseType === "binary") {
         throw new ApiError({ message: "Unexpected export response", status: 502, code: "UNEXPECTED" });
       }
-      return payload.data as TResponse;
+      return (includeRetryAfter ? { data: payload.data, retryAfter: response.headers.get("retry-after") } : payload.data) as TResponse;
     }
 
     if (responseType === "binary") {
       throw new ApiError({ message: "Unexpected export response", status: 502, code: "UNEXPECTED" });
     }
-    return payload as TResponse;
+    return (includeRetryAfter ? { data: payload, retryAfter: response.headers.get("retry-after") } : payload) as TResponse;
   } catch (error) {
     if (error instanceof ApiError) {
       throw error;

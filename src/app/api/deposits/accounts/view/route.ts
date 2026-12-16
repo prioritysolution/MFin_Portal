@@ -23,7 +23,7 @@ export async function GET(request: Request) {
         ? Math.min(limitRaw, MAX_TXN_LIMIT)
         : undefined;
 
-    const data = await viewDepositAccount(accountId, txnLimit);
+    const data = await viewDepositAccount(accountId, txnLimit, request.signal);
     if (!user.isHead && !user.isAdmin && (user.branchId == null || data.branchId !== user.branchId)) {
       throw new ApiError({
         message: "Deposit account not found",

@@ -22,6 +22,7 @@ export type TermDraft = {
   instNo: string;
   matuInsCd: string;
   sbCreditAcId: string;
+  autoDebit: boolean;
   tdsDeduct: boolean;
   collectDeposit: boolean;
   paymentModeCd: string;
@@ -66,6 +67,7 @@ export function emptyTermDraft(): TermDraft {
     instNo: "",
     matuInsCd: "",
     sbCreditAcId: "",
+    autoDebit: false,
     tdsDeduct: false,
     collectDeposit: true,
     paymentModeCd: String(PAYMENT_MODE_CASH),
@@ -226,6 +228,7 @@ export function toTermInput(
     instNo: takesInstallments(prodTypeCd) && draft.instNo.trim() ? Number(draft.instNo) : null,
     matuInsCd: draft.matuInsCd ? Number(draft.matuInsCd) : null,
     sbCreditAcId: sbCredit,
+    ...(draft.autoDebit ? { autoDebit: true } : {}),
     tdsDeduct: draft.tdsDeduct,
     collectDeposit: true,
     paymentModeCd,

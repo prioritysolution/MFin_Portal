@@ -16,6 +16,7 @@ import { formatDateDMY } from "@/lib/date-format";
 import {
   PAYMENT_MODE_BANK_TRANSFER,
   PAYMENT_MODE_SB_ACCOUNT,
+  TD_PROD_RECURRING,
   SB_PAYMENT_MODES,
   TD_PAYMENT_MODES,
 } from "../deposit-account.constants";
@@ -61,6 +62,7 @@ type DepositAccountTermDetailsProps = {
   fundingError: string;
   allowSbDebit?: boolean;
   externalProjection?: boolean;
+  siEnabled?: boolean;
   sbAccountOptions: Option[];
   sbAccountsLoading: boolean;
   errors: Record<string, string>;
@@ -82,12 +84,14 @@ export function DepositAccountTermDetails({
   fundingError,
   allowSbDebit = true,
   externalProjection = false,
+  siEnabled = false,
   sbAccountOptions,
   sbAccountsLoading,
   errors,
   onChange,
 }: DepositAccountTermDetailsProps) {
   const t = useTranslations("deposits.savings.form.term");
+  const tSi = useTranslations("rdMandate");
   const tUi = useTranslations("ui");
   const tCommon = useTranslations("common");
   const format = useFormatter();
@@ -189,6 +193,7 @@ export function DepositAccountTermDetails({
             onChange({
               matuInsCd,
               sbCreditAcId: needsSbCredit(matuInsCd) ? draft.sbCreditAcId : "",
+              autoDebit: Number(matuInsCd) === 4 ? draft.autoDebit : false,
             })
           }
           options={[...maturityOptions]
@@ -214,7 +219,7 @@ export function DepositAccountTermDetails({
                 ? t("sbCreditEmpty")
                 : undefined
             }
-            onChange={(sbCreditAcId) => onChange({ sbCreditAcId })}
+            onChange={(sbCreditAcId) => onChange({ sbCreditAcId, ...(!sbCreditAcId ? { autoDebit: false } : {}) })}
             options={sbAccountOptions}
           />
         ) : null}
@@ -226,6 +231,11 @@ export function DepositAccountTermDetails({
           onChange={(refAcNo) => onChange({ refAcNo: refAcNo.toUpperCase() })}
         />
       </div>
+
+      {siEnabled && prodTypeCd === TD_PROD_RECURRING && <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+        <CheckboxField label={tSi("enable")} checked={draft.autoDebit} disabled={Number(draft.matuInsCd) !== 4 || !draft.sbCreditAcId} onChange={(autoDebit) => onChange({ autoDebit })} />
+        <p className="mt-1 text-xs text-muted">{tSi("setupHint")}</p>
+      </div>}
 
       <div className={externalProjection ? "rounded-lg border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900 dark:bg-amber-950/30" : undefined}><CheckboxField
         label={t("tdsDeduct")}

@@ -64,6 +64,7 @@ const typePresentation: Record<
   share_subscription: { tone: "info", icon: UsersRound },
   savings_transaction: { tone: "success", icon: Banknote },
   td_settlement: { tone: "amber", icon: ShieldCheck },
+  savings_closure: { tone: "amber", icon: Banknote },
 };
 
 function clientMessage(error: unknown, fallback: string): string {
@@ -74,6 +75,15 @@ function clientMessage(error: unknown, fallback: string): string {
 
 function moneyValue(value: number | null): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function closureDetails(value: Record<string, unknown>, prefix = ""): Array<[string, string]> {
+  return Object.entries(value).flatMap(([key, item]): Array<[string, string]> => {
+    const label = [prefix, key.replaceAll("_", " ")].filter(Boolean).join(" · ");
+    if (item == null) return [];
+    if (typeof item === "object" && !Array.isArray(item)) return closureDetails(item as Record<string, unknown>, label);
+    return typeof item === "object" ? [] : [[label, String(item)]];
+  });
 }
 
 export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName, savingsWritesEnabled, settlementWritesEnabled }: Props) {
@@ -264,6 +274,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
       if (type === "share_subscription") return t("shareSubscription");
       if (type === "savings_transaction") return t("savingsTransaction");
       if (type === "td_settlement") return t("tdSettlement");
+      if (type === "savings_closure") return t("savingsClosure");
       return t(`pages.${approvalPage}`);
     },
     [approvalPage, t],
@@ -286,6 +297,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
       { value: "deposit_account", label: t("depositAccounts") },
       { value: "savings_transaction", label: t("savingsTransactions") },
       { value: "td_settlement", label: t("tdSettlements") },
+      { value: "savings_closure", label: t("savingsClosure") },
     ],
     [t],
   );
@@ -300,6 +312,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
             <div className="min-w-44">
               <p className="font-semibold text-slate-900">{row.referenceNo || `#${row.recordId}`}</p>
               <p className="mt-0.5 text-xs text-muted">{row.title || t("title")}</p>
+              {row.closure && <dl className="mt-2 space-y-1 text-xs text-muted">{closureDetails(row.closure).map(([key, value]) => <div key={key}><dt className="inline">{key}: </dt><dd className="inline break-all">{value}</dd></div>)}</dl>}
               {row.openingTransactionRef ? (
                 <p className="mt-0.5 text-xs text-slate-700">
                   {t("openingTxnLabel", { ref: row.openingTransactionRef })}
@@ -647,6 +660,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
         disableBackdropClick={submitting}
       >
         <div className="space-y-4">
+          {decision?.item.closure && <dl className="space-y-1 rounded-xl border border-border bg-surface-muted/60 px-3 py-2 text-xs text-slate-700">{closureDetails(decision.item.closure).map(([key, value]) => <div key={key}><dt className="inline font-semibold">{key}: </dt><dd className="inline break-all">{value}</dd></div>)}</dl>}
           {decision?.item.openingTransactionRef || decision?.item.paymentModeCode != null ? (
             <div className="space-y-1 rounded-xl border border-border bg-surface-muted/60 px-3 py-2 text-xs text-slate-700">
               {decision.item.openingTransactionRef ? (

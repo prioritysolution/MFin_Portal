@@ -7,6 +7,8 @@ import {
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { assertHeadOffice, requireSessionUser } from "@/lib/auth/bff-scope";
 
+const headers = { "Cache-Control": "private, no-store" };
+
 export async function GET(request: Request) {
   try {
     await requireSessionUser();
@@ -17,16 +19,18 @@ export async function GET(request: Request) {
         success: true,
         message: "Languages retrieved successfully",
         data: languages,
-      });
+      }, { headers });
     }
     const settings = await listGlobalSettings(request.signal);
     return NextResponse.json({
       success: true,
       message: "Global settings retrieved successfully",
       data: settings,
-    });
+    }, { headers });
   } catch (error) {
-    return toBffErrorResponse(error);
+    const response = toBffErrorResponse(error);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
 }
 
@@ -40,8 +44,10 @@ export async function POST(request: Request) {
       success: true,
       message: "Global setting updated successfully",
       data: setting,
-    });
+    }, { headers });
   } catch (error) {
-    return toBffErrorResponse(error);
+    const response = toBffErrorResponse(error);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
 }

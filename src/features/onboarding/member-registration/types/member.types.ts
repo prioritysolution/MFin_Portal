@@ -36,6 +36,8 @@ export type MemberAddress = {
   memberLocId: number;
   addTypeCd: number | null;
   addTypeDesc: string | null;
+  resiTypeCd: number | null;
+  resiTypeDesc: string | null;
   addressLine1: string | null;
   addressLine2: string | null;
   village: string | null;

@@ -24,11 +24,14 @@ export type ApiErrorInit = {
   upstream?: ApiErrorUpstream;
 };
 
+const API_ERROR_BRAND = Symbol.for("mfin.ApiError");
+
 /**
  * Normalized application API error.
  * UI layers should map `code` to next-intl `errors.*` keys — never show raw backend payloads.
  */
 export class ApiError extends Error {
+  readonly [API_ERROR_BRAND] = true;
   readonly status: number;
   readonly code: ApiErrorCode;
   readonly details?: unknown;
@@ -57,7 +60,12 @@ export class ApiError extends Error {
 }
 
 export function isApiError(value: unknown): value is ApiError {
-  return value instanceof ApiError;
+  return (
+    value instanceof ApiError ||
+    (typeof value === "object" &&
+      value !== null &&
+      (value as Record<symbol, unknown>)[API_ERROR_BRAND] === true)
+  );
 }
 
 export function mapStatusToApiErrorCode(status: number): ApiErrorCode {

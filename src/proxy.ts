@@ -19,6 +19,8 @@ const intlMiddleware = createMiddleware(routing);
 const MENU_GUARDED_PREFIXES = ["/master", "/onboarding", "/deposits", "/los", "/lms", "/accounting", "/mis", "/hr", "/security", "/customer-kyc", "/approval"];
 
 async function menuAllowsPath(pathname: string, session: NonNullable<Awaited<ReturnType<typeof readSessionFromRequest>>>): Promise<boolean> {
+  const legacy = "/master/agenttargetandincentive";
+  const permissionPath = pathname === legacy || pathname.startsWith(`${legacy}/`) ? `/master/agent-commission-setup${pathname.slice(legacy.length)}` : pathname;
   const rows = await api.get<unknown[]>(endpoints.menuTree, {
     accessToken: session.token,
     searchParams: { status: 1, lang: "EN" },
@@ -35,7 +37,7 @@ async function menuAllowsPath(pathname: string, session: NonNullable<Awaited<Ret
     const node = mapMenuTreeNode({ ...parsed.data, children });
     return [node.route, ...node.children.filter((child) => child.status === 1).map((child) => child.route)];
   });
-  return routes.some((route) => route != null && route !== "/" && (pathname === route || pathname.startsWith(`${route}/`)));
+  return routes.some((route) => route != null && route !== "/" && (permissionPath === route || permissionPath.startsWith(`${route}/`)));
 }
 
 /**

@@ -137,7 +137,7 @@ export async function proxyFinanceApproval(request: Request, path: ApprovalPath,
         const itemType = decision && typeof decision === "object" && !Array.isArray(decision)
           ? (decision as Record<string, unknown>).item_type
           : undefined;
-        if (itemType !== "deposit_account" && itemType !== "savings_transaction" && itemType !== "td_settlement") {
+        if (itemType !== "deposit_account" && itemType !== "savings_transaction" && itemType !== "td_settlement" && itemType !== "savings_closure") {
           throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid deposit approval item type" });
         }
         if (itemType === "savings_transaction") await requireVerifiedFinancialWrites("savings_transaction_writes");

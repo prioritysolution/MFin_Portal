@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DataTableAlign, DataTableProps } from "./types";
 import { useTranslations } from "next-intl";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -76,8 +76,38 @@ export function DataTable<T>({
   description,
   actions,
   toolbar,
+  virtualized = false,
+  virtualResetKey,
+  onReachEnd,
+  onVisibleRowChange,
+  reportStyle = false,
+  scrollRequest,
 }: DataTableProps<T>) {
   const data = Array.isArray(rawData) ? rawData : [];
+  const [scrollTop, setScrollTop] = useState(0);
+  const rowHeight = reportStyle ? 56 : 72;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const reachEndRef = useRef(onReachEnd);
+  const hasReachEnd = Boolean(onReachEnd);
+  useEffect(() => { reachEndRef.current = onReachEnd; }, [onReachEnd]);
+  useEffect(() => { setScrollTop(0); }, [virtualResetKey]);
+  useEffect(() => {
+    if (scrollRequest) scrollRef.current?.scrollTo({ top: scrollRequest.index * rowHeight });
+  }, [scrollRequest, rowHeight]);
+  useEffect(() => {
+    if (!hasReachEnd || loading || error || data.length === 0) return;
+    const element = scrollRef.current;
+    if (!element) return;
+    const check = () => {
+      if (element.scrollHeight - element.scrollTop - element.clientHeight < 220) reachEndRef.current?.();
+    };
+    const frame = window.requestAnimationFrame(check);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    observer?.observe(element);
+    return () => { window.cancelAnimationFrame(frame); observer?.disconnect(); };
+  }, [data.length, loading, error, virtualResetKey, hasReachEnd]);
+  const start = virtualized ? Math.max(0, Math.min(data.length, Math.floor(scrollTop / rowHeight) - 4)) : 0;
+  const end = virtualized ? Math.min(data.length, start + 28) : data.length;
   const t = useTranslations("ui");
   const tCommon = useTranslations("common");
 
@@ -140,7 +170,7 @@ export function DataTable<T>({
   const fixedRowsHeight = visibleRows == null
     ? undefined
     : `min(50dvh, calc(${columnHeaderHeight} + ${visibleRows} * ${standardRowHeight})${maxHeight ? `, ${maxHeight}` : ""})`;
-  const rowPadding = fixedRowsHeight ? "py-3" : "py-3.5";
+  const rowPadding = reportStyle ? "py-2" : fixedRowsHeight ? "py-3" : "py-3.5";
   const columnCount =
     columns.length + (rowActions ? 1 : 0) + (selection ? 1 : 0);
 
@@ -243,11 +273,22 @@ export function DataTable<T>({
       ) : null}
 
       <div
+        key={virtualResetKey}
+        ref={scrollRef}
         className={`table-scroll scrollbar-thin min-h-0 overflow-y-auto ${fixedRowsHeight ? "shrink-0" : "flex-1"}`}
         style={{ maxHeight: fixedRowsHeight ?? scrollMaxHeight }}
         role="region"
         aria-label={caption || (typeof title === "string" ? title : t("tableRegion"))}
         tabIndex={0}
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          if (virtualized) setScrollTop(element.scrollTop);
+          if (virtualized && data.length) {
+            const atEnd = element.scrollHeight - element.scrollTop - element.clientHeight <= 2;
+            onVisibleRowChange?.(atEnd ? data.length - 1 : Math.min(data.length - 1, Math.max(0, Math.floor(element.scrollTop / rowHeight))));
+          }
+          if (element.scrollHeight - element.scrollTop - element.clientHeight < 220) onReachEnd?.();
+        }}
       >
         {awaitingFirstRows ? (
           <DataTableSkeleton
@@ -268,6 +309,7 @@ export function DataTable<T>({
         ) : null}
         <table
           hidden={data.length === 0}
+          aria-rowcount={virtualized ? data.length + 1 : undefined}
           className={`w-full text-left text-sm ${maxVisibleRows != null ? "whitespace-nowrap" : ""}`}
           style={{ minWidth, tableLayout }}
         >
@@ -315,7 +357,9 @@ export function DataTable<T>({
               loading ? "opacity-70" : "opacity-100"
             }`}
           >
-            {data.map((row, rowIndex) => {
+            {virtualized && start > 0 && <tr aria-hidden="true"><td colSpan={columnCount} style={{ height: start * rowHeight, padding: 0 }} /></tr>}
+            {data.slice(start, end).map((row, visibleIndex) => {
+              const rowIndex = start + visibleIndex;
               const key = getRowKey(row, rowIndex);
               const selectionKey = selection
                 ? selection.getRowKey(row, rowIndex)
@@ -325,9 +369,10 @@ export function DataTable<T>({
               return (
                 <tr
                   key={key}
-                  style={fixedRowsHeight ? { height: standardRowHeight } : undefined}
+                  style={virtualized ? { height: rowHeight } : fixedRowsHeight ? { height: standardRowHeight } : undefined}
+                  aria-rowindex={virtualized ? rowIndex + 2 : undefined}
                   className={`border-b border-border/70 last:border-0 ${
-                    onRowClick ? "cursor-pointer hover:bg-surface-muted/60" : ""
+                    onRowClick ? "cursor-pointer hover:bg-surface-muted/60" : reportStyle ? "hover:bg-surface-muted/40" : ""
                   } ${selected ? "bg-brand-soft/30" : ""} ${getRowClassName?.(row, rowIndex) ?? ""}`.trim()}
                   onClick={
                     onRowClick ? () => onRowClick(row, rowIndex) : undefined
@@ -347,14 +392,17 @@ export function DataTable<T>({
                       />
                     </td>
                   ) : null}
-                  {columns.map((column) => (
-                    <td
+                  {columns.map((column) => {
+                    const content = column.cell(row, rowIndex);
+                    return <td
                       key={column.id}
+                      title={virtualized && (typeof content === "string" || typeof content === "number") ? String(content) : undefined}
+                      tabIndex={virtualized && typeof content === "string" && content.length > 40 ? 0 : undefined}
                       className={`${rowPadding} pe-3 text-foreground ${alignClass[column.align ?? "start"]} ${column.className ?? ""}`.trim()}
                     >
-                      {column.cell(row, rowIndex)}
-                    </td>
-                  ))}
+                      {virtualized ? <div className="max-h-10 max-w-72 overflow-hidden">{content}</div> : content}
+                    </td>;
+                  })}
                   {rowActions ? (
                     <td
                       className={`${rowPadding} ${rowActions.className ?? ""}`.trim()}
@@ -366,6 +414,7 @@ export function DataTable<T>({
                 </tr>
               );
             })}
+            {virtualized && end < data.length && <tr aria-hidden="true"><td colSpan={columnCount} style={{ height: (data.length - end) * rowHeight, padding: 0 }} /></tr>}
           </tbody>
         </table>
       </div>

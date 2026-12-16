@@ -3,6 +3,7 @@ export const FINANCE_APPROVAL_ITEM_TYPES = [
   "share_subscription",
   "savings_transaction",
   "td_settlement",
+  "savings_closure",
 ] as const;
 
 export type FinanceApprovalItemType =
@@ -49,6 +50,7 @@ export type FinanceApprovalItem = {
   utrNo?: string | null;
   openingTransactionRef?: string | null;
   transfer?: FinanceApprovalTransfer | null;
+  closure?: Record<string, unknown> | null;
 };
 
 export type FinanceApprovalMeta = {

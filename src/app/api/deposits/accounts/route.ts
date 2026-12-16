@@ -10,6 +10,7 @@ import {
   listDepositAccounts,
   updateDepositAccount,
   syncDepositAccountMembers,
+  viewDepositAccount,
 } from "@/features/deposits/savings/services/deposit-account.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
@@ -120,6 +121,11 @@ export async function POST(request: Request) {
     }
 
     if (body.action === "close") {
+      const accountId = Number(payload.accountId);
+      if (!Number.isInteger(accountId) || accountId <= 0) throw new ApiError({ status: 422, code: "VALIDATION", message: "Valid account is required" });
+      const account = await viewDepositAccount(accountId, 1, request.signal);
+      if (!user.isHead && !user.isAdmin && (user.branchId == null || account.branchId !== user.branchId)) throw new ApiError({ status: 404, code: "NOT_FOUND", message: "Deposit account not found" });
+      if (account.depositTypeCd === SAVINGS_DEPOSIT_TYPE) throw new ApiError({ status: 422, code: "VALIDATION", message: "Savings account closure is not available until the payout and approval workflow is implemented." });
       const item = await closeDepositAccount(payload);
       return NextResponse.json({
         success: true,

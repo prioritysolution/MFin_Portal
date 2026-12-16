@@ -12,6 +12,18 @@ import { addMonths, buildMonthGrid, parseYmd, startOfMonth, toYmd, WEEKDAY_KEYS 
 export type DateRange = { fromDate: string; toDate: string };
 type Boundary = keyof DateRange;
 
+function formatInput(value: string): string {
+  const digits = value.replace(/\D/g, "").slice(0, 8);
+  return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join("/");
+}
+
+function inputToIso(value: string): string | null {
+  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(value)) return null;
+  const [day, month, year] = value.split("/");
+  const iso = `${year}-${month}-${day}`;
+  return parseYmd(iso) ? iso : null;
+}
+
 export type DateRangePickerProps = {
   label?: string;
   fromLabel?: string;
@@ -48,6 +60,10 @@ export function DateRangePicker({
   const resolvedPlaceholder = placeholder ?? ui("dateRangeAll");
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const fromInput = useRef<HTMLInputElement>(null);
+  const toInput = useRef<HTMLInputElement>(null);
+  const lastEmitted = useRef(value);
   const panel = useRef<HTMLDivElement>(null);
   const calendar = useRef<HTMLDivElement>(null);
   const fromButton = useRef<HTMLButtonElement>(null);
@@ -55,9 +71,19 @@ export function DateRangePicker({
   const [placement, setPlacement] = useState<"bottom" | "top">("bottom");
   const [style, setStyle] = useState<CSSProperties>();
   const [draft, setDraft] = useState(value);
+  const [typed, setTyped] = useState(() => ({
+    fromDate: value.fromDate ? formatDateDMY(value.fromDate) : "",
+    toDate: value.toDate ? formatDateDMY(value.toDate) : "",
+  }));
   const [boundary, setBoundary] = useState<Boundary>("fromDate");
   const minDate = min ? parseYmd(min) : null;
   const maxDate = max ? parseYmd(max) : null;
+  const typedFrom = typed.fromDate ? inputToIso(typed.fromDate) : "";
+  const typedTo = typed.toDate ? inputToIso(typed.toDate) : "";
+  const invalidFrom = Boolean(typed.fromDate && (!typedFrom || (min && typedFrom < min) || (max && typedFrom > max)));
+  const invalidTo = Boolean(typed.toDate && (!typedTo || (min && typedTo < min) || (max && typedTo > max)));
+  const invalidOrder = Boolean(typedFrom && typedTo && typedFrom > typedTo);
+  const invalid = invalidFrom || invalidTo || invalidOrder;
   const fallbackNow = new Date();
   const upperYear = maxDate ? maxDate.getFullYear() : fallbackNow.getFullYear() + 5;
   const lowerYear = minDate
@@ -75,6 +101,41 @@ export function DateRangePicker({
       return { value: year, label: year };
     },
   );
+
+  useEffect(() => {
+    if (value.fromDate === lastEmitted.current.fromDate && value.toDate === lastEmitted.current.toDate) return;
+    lastEmitted.current = value;
+    setTyped({ fromDate: value.fromDate ? formatDateDMY(value.fromDate) : "", toDate: value.toDate ? formatDateDMY(value.toDate) : "" });
+  }, [value.fromDate, value.toDate]);
+
+  useEffect(() => {
+    const from = fromInput.current;
+    const to = toInput.current;
+    from?.setCustomValidity(invalidFrom || invalidOrder ? ui("dateInputInvalid") : "");
+    to?.setCustomValidity(invalidTo || invalidOrder ? ui("dateInputInvalid") : "");
+    const form = root.current?.closest("form");
+    if (!form || !invalid || disabled) return;
+    const onSubmit = (event: Event) => {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const input = invalidFrom || invalidOrder ? from : to;
+      input?.focus(); input?.reportValidity();
+    };
+    form.addEventListener("submit", onSubmit, true);
+    return () => form.removeEventListener("submit", onSubmit, true);
+  }, [invalid, invalidFrom, invalidTo, invalidOrder, disabled, ui]);
+
+  function changeTyped(key: Boundary, raw: string) {
+    const next = { ...typed, [key]: formatInput(raw) };
+    setTyped(next);
+    const from = next.fromDate ? inputToIso(next.fromDate) : "";
+    const to = next.toDate ? inputToIso(next.toDate) : "";
+    if ((next.fromDate && !from) || (next.toDate && !to)) return;
+    if ((from && ((min && from < min) || (max && from > max))) || (to && ((min && to < min) || (max && to > max))) || (from && to && from > to)) return;
+    if (!clearable && (!from || !to)) return;
+    const result = { fromDate: from || "", toDate: to || "" };
+    lastEmitted.current = result;
+    onChange(result);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -97,7 +158,7 @@ export function DateRangePicker({
       });
     }
     function closeOutside(event: PointerEvent) {
-      if (!(event.target instanceof Node) || trigger.current?.contains(event.target) || panel.current?.contains(event.target)) return;
+      if (!(event.target instanceof Node) || root.current?.contains(event.target) || panel.current?.contains(event.target)) return;
       setOpen(false);
     }
     function closeOnEscape(event: KeyboardEvent) {
@@ -154,14 +215,12 @@ export function DateRangePicker({
       !clearable && next.fromDate && !next.toDate
         ? { fromDate: next.fromDate, toDate: next.fromDate }
         : next;
+    lastEmitted.current = resolved;
+    setTyped({ fromDate: resolved.fromDate ? formatDateDMY(resolved.fromDate) : "", toDate: resolved.toDate ? formatDateDMY(resolved.toDate) : "" });
     onChange(resolved);
     setOpen(false);
     trigger.current?.focus();
   }
-
-  const text = value.fromDate || value.toDate
-    ? [value.fromDate ? formatDateDMY(value.fromDate) : "…", value.toDate ? formatDateDMY(value.toDate) : "…"].join(" – ")
-    : resolvedPlaceholder;
 
   const prevMonthDisabled = minDate
     ? startOfMonth(addMonths(month, -1)) < startOfMonth(minDate)
@@ -172,16 +231,31 @@ export function DateRangePicker({
 
   return (
     <>
-      <button type="button" ref={trigger} disabled={disabled}
-        aria-label={resolvedLabel + ", " + text}
-        aria-invalid={aria["aria-invalid"]}
-        aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
-        onClick={toggle}
-        className="flex w-full items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2.5 text-start text-sm outline-none hover:border-border-strong focus-visible:border-brand focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50">
-        <CalendarDays className="size-4 shrink-0 text-muted-soft" aria-hidden="true" />
-        <span className={`min-w-0 flex-1 truncate ${value.fromDate || value.toDate ? "font-medium text-slate-900" : "text-muted"}`}>{text}</span>
-        <ChevronDown className="size-4 shrink-0 text-muted-soft" aria-hidden="true" />
-      </button>
+      <div ref={root} data-date-range className="w-full min-w-0">
+        <div className="flex w-full items-center gap-1 rounded-[var(--radius-control)] border border-border bg-surface px-2 py-2 text-sm focus-within:border-brand focus-within:shadow-[var(--focus-ring)]">
+          <CalendarDays className="size-4 shrink-0 text-muted-soft" aria-hidden="true" />
+          {([['fromDate', resolvedFromLabel, fromInput], ['toDate', resolvedToLabel, toInput]] as const).map(([key, caption, ref], index) => <span key={key} className="flex min-w-0 shrink items-center gap-1">
+            {index === 1 && <span aria-hidden="true" className="text-muted">–</span>}
+            <input ref={ref} type="text" inputMode="numeric" autoComplete="off" maxLength={10} disabled={disabled}
+              aria-label={`${resolvedLabel}: ${caption}`} aria-invalid={Boolean(aria["aria-invalid"] || (key === "fromDate" ? invalidFrom : invalidTo) || invalidOrder)}
+              placeholder="DD/MM/YYYY" title={resolvedPlaceholder} value={typed[key]} onChange={(event) => {
+                const input = event.currentTarget;
+                const raw = input.value;
+                const digitsBeforeCaret = raw.slice(0, input.selectionStart ?? raw.length).replace(/\D/g, "").length;
+                const formatted = formatInput(raw);
+                changeTyped(key, raw);
+                let caret = 0, digits = 0;
+                while (caret < formatted.length && digits < digitsBeforeCaret) { if (/\d/.test(formatted[caret]!)) digits++; caret++; }
+                requestAnimationFrame(() => { if (document.activeElement === input) input.setSelectionRange(caret, caret); });
+              }}
+              className="w-auto min-w-0 max-w-[12ch] bg-transparent py-0.5 text-sm font-medium text-slate-900 outline-none [field-sizing:content] placeholder:text-muted-soft disabled:opacity-50" />
+          </span>)}
+          <button type="button" ref={trigger} disabled={disabled} aria-label={resolvedLabel} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} onClick={toggle} className="ml-auto shrink-0 rounded p-1 text-muted-soft hover:text-brand focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">
+            <ChevronDown className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+        {invalid && <p className="mt-1 text-xs text-red-600" role="alert">{ui("dateInputInvalid")}</p>}
+      </div>
       {open && style ? createPortal(
         <div ref={panel} id={id} role="dialog" aria-label={resolvedLabel} data-placement={placement} style={style}>
           <div ref={calendar} style={{ maxHeight: "inherit" }}

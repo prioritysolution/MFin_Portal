@@ -27,14 +27,6 @@ const CODE_TO_KIND: Record<RequiredKycSettingCode, "pan" | "aadhaar" | "voter"> 
   VoterReq: "voter",
 };
 
-function isFallbackKycBlocked(customer: DepositCustomer): boolean {
-  const verifiedCount = customer.kycVerifiedCount ?? 0;
-  return (
-    customer.kycPendingCount > 0 ||
-    (customer.kycCount != null ? verifiedCount === 0 : false)
-  );
-}
-
 type LoadedGateSettings = {
   requireAccountOpenKyc: boolean;
   docCodes: RequiredKycSettingCode[];
@@ -98,14 +90,14 @@ export function useDepositCustomerKycCheck({
       if (custTypeCd === CUST_TYPE_GROUP) {
         try {
           const result = await fetchGroupKyc(
-            { groupId: customer.id, isActive: true, perPage: 50 },
+            { groupId: customer.id, isActive: true, verifyStatus: 1, perPage: 200 },
             controller.signal,
           );
           if (controller.signal.aborted) return;
           const verified = result.items.filter(
             (doc) => doc.isActive && doc.verifyStatus === 1 && !doc.isExpired,
           );
-          const missing: MissingKycCode[] = verified.length > 0 ? [] : ["GroupKyc"];
+          const missing: MissingKycCode[] = verified.length > 0 || result.total > result.items.length ? [] : ["GroupKyc"];
           setCheckResult({
             key: targetKey,
             status: missing.length > 0 ? "blocked" : "allowed",
@@ -113,11 +105,10 @@ export function useDepositCustomerKycCheck({
           });
         } catch {
           if (controller.signal.aborted) return;
-          const fallbackBlocked = isFallbackKycBlocked(customer);
           setCheckResult({
             key: targetKey,
-            status: fallbackBlocked ? "blocked" : "allowed",
-            missingCodes: fallbackBlocked ? ["GroupKyc"] : [],
+            status: "allowed",
+            missingCodes: [],
           });
         }
         return;
@@ -125,7 +116,7 @@ export function useDepositCustomerKycCheck({
 
       try {
         const result = await fetchMemberKyc(
-          { memberId: customer.id, isActive: true, perPage: 50 },
+          { memberId: customer.id, isActive: true, verifyStatus: 1, perPage: 200 },
           controller.signal,
         );
         if (controller.signal.aborted) return;
@@ -133,7 +124,10 @@ export function useDepositCustomerKycCheck({
           (doc) => doc.isActive && doc.verifyStatus === 1 && !doc.isExpired,
         );
         let missing: MissingKycCode[];
-        if (docCodes.length > 0) {
+        if (result.meta.total > result.items.length) {
+          // The backend evaluates the complete document set when saving.
+          missing = [];
+        } else if (docCodes.length > 0) {
           const verifiedKinds = new Set(
             verifiedDocs.map((doc) => resolveKycDocKind(doc.docTypeCd, doc.docTypeDesc)),
           );
@@ -148,15 +142,10 @@ export function useDepositCustomerKycCheck({
         });
       } catch {
         if (controller.signal.aborted) return;
-        const fallbackBlocked = isFallbackKycBlocked(customer);
         setCheckResult({
           key: targetKey,
-          status: fallbackBlocked ? "blocked" : "allowed",
-          missingCodes: fallbackBlocked
-            ? docCodes.length > 0
-              ? docCodes
-              : ["MemberKyc"]
-            : [],
+          status: "allowed",
+          missingCodes: [],
         });
       }
     };

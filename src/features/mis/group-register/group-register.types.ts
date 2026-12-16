@@ -3,6 +3,7 @@ export type GroupRegisterRow = {
   groupCode: string;
   referenceNo: string;
   groupName: string;
+  branchName: string;
   formationDate: string | null;
   memberCount: number;
   address: string;
@@ -15,5 +16,5 @@ export type GroupRegisterRow = {
 
 export type GroupRegisterResult = {
   items: GroupRegisterRow[];
-  meta: { total: number; page: number; perPage: number; lastPage: number };
+  meta: { total: number; page: number; perPage: number; lastPage: number; nextPage: number | null };
 };

@@ -98,6 +98,7 @@ function mapAddresses(raw: RawMember): MemberAddress[] | null {
     if (memberLocId == null || memberLocId <= 0) return [];
     return [{
       memberLocId, addTypeCd: numberValue(row, "add_type_cd"), addTypeDesc: text(row, "add_type_desc"),
+      resiTypeCd: numberValue(row, "resi_type_cd"), resiTypeDesc: text(row, "resi_type_desc"),
       addressLine1: text(row, "address_line1"), addressLine2: text(row, "address_line2"), village: text(row, "village"),
       gramPanchayat: text(row, "gram_panchayat"), blockName: text(row, "block_name"), districtName: text(row, "district_name"),
       stateCd: numberValue(row, "state_cd"), stateName: text(row, "state_name"), pinCode: text(row, "pin_code"),

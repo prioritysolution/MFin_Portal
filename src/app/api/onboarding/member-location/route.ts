@@ -36,6 +36,7 @@ function optionalCoord(value: unknown): number | null {
 function readDraft(row: Record<string, unknown>): LocationDraftInput {
   return {
     addTypeCd: optionalNumber(row.addTypeCd) ?? 0,
+    ...(Object.hasOwn(row, "resiTypeCd") ? { resiTypeCd: row.resiTypeCd == null ? null : optionalNumber(row.resiTypeCd) } : {}),
     addressLine1: optionalText(row.addressLine1, 200) ?? "",
     addressLine2: optionalText(row.addressLine2, 200),
     village: optionalText(row.village, 100),
@@ -117,7 +118,7 @@ export async function POST(request: Request) {
         memberId,
         locations: locations.map((item) => readDraft(item as Record<string, unknown>)),
       });
-      return NextResponse.json({ success: true, message: saved.message, data: saved.items }, { status: 201 });
+      return NextResponse.json({ success: true, message: saved.message, data: saved }, { status: 201 });
     }
 
     if (action === "edit") {
@@ -132,7 +133,7 @@ export async function POST(request: Request) {
         }
       }
       const saved = await editMemberLocation({ memberLocId, ...readDraft(body) });
-      return NextResponse.json({ success: true, message: saved.message, data: saved.item });
+      return NextResponse.json({ success: true, message: saved.message, data: saved });
     }
 
     if (action === "geo") {
@@ -152,7 +153,7 @@ export async function POST(request: Request) {
         latitude: optionalCoord(body.latitude) ?? undefined,
         longitude: optionalCoord(body.longitude) ?? undefined,
       });
-      return NextResponse.json({ success: true, message: saved.message, data: saved.item });
+      return NextResponse.json({ success: true, message: saved.message, data: saved });
     }
 
     if (action === "status") {
@@ -167,7 +168,7 @@ export async function POST(request: Request) {
         }
       }
       const saved = await changeMemberLocationStatus({ memberLocId, isActive: body.isActive });
-      return NextResponse.json({ success: true, message: saved.message, data: saved.item });
+      return NextResponse.json({ success: true, message: saved.message, data: saved });
     }
 
     throw new ApiError({ message: "Unknown action", status: 422, code: "VALIDATION" });

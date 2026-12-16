@@ -249,7 +249,6 @@ export function buildDepositSubmissionPayload(params: {
   const openingDeposit = form.sbOpening.trim() ? Number(form.sbOpening) : null;
   const savingsDetails = {
     startDate: form.sbStartTouched ? form.sbStartDate : undefined,
-    accountNo: form.sbAccountNo.trim() ? Number(form.sbAccountNo) : null,
     refAcNo: form.sbRefAcNo.trim().toUpperCase() || null,
     cbsAcNo: form.sbCbsAcNo.trim().toUpperCase() || null,
     roi: form.sbRoiTouched && form.sbRoi.trim() ? Number(form.sbRoi) : undefined,

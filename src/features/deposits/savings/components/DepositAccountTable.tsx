@@ -356,14 +356,14 @@ export function DepositAccountTable({
                     tooltip={t("actions.changeStatus")}
                     onClick={() => onStatus(row)}
                   />
-                  <Button
+                  {variant === "term" && <Button
                     type="button"
                     variant="danger"
                     size="sm"
                     icon={Ban}
                     tooltip={t("actions.close")}
                     onClick={() => onCloseAccount(row)}
-                  />
+                  />}
                 </>
               )}
             </div>

@@ -19,11 +19,13 @@ import { apiDateToIso, formatDateDMY } from "@/lib/date-format";
 import type { SiList, SiRow } from "./si-mandate.types";
 
 const ConfirmDialog = dynamic(() => import("@/components/shared/ConfirmDialog").then((m) => m.ConfirmDialog), { ssr: false });
+const MandateSetup = dynamic(() => import("./MandateSetup").then((m) => m.MandateSetup), { ssr: false });
 const path = "/api/deposits/si-mandate";
 
 export function SiMandateView({ enabled, canPickBranch }: { enabled: boolean; canPickBranch: boolean }) {
   const t = useTranslations("deposits.siMandate");
   const tDeposits = useTranslations("deposits");
+  const tSi = useTranslations("rdMandate");
   const tPayout = useTranslations("deposits.interestPayout");
   const tSettlement = useTranslations("deposits.fdSettlement");
   const format = useFormatter();
@@ -42,6 +44,7 @@ export function SiMandateView({ enabled, canPickBranch }: { enabled: boolean; ca
   const [error, setError] = useState("");
   const [notice, setNotice] = useState<{ text: string; tone: "success" | "warning" | "error" } | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [showSetup, setShowSetup] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [posting, setPosting] = useState(false);
   const postingRef = useRef(false);
@@ -119,6 +122,8 @@ export function SiMandateView({ enabled, canPickBranch }: { enabled: boolean; ca
     <PageHeader title={t("title")} description={t("description")} />
     <Alert tone="info">{tDeposits("siMandateSetupHint")}</Alert>
     {!enabled && <Alert tone="warning">{t("unavailable")}</Alert>}
+    {enabled && <div><Button type="button" variant="secondary" onClick={() => setShowSetup((value) => !value)}>{tSi("manage")}</Button></div>}
+    {enabled && showSetup && <MandateSetup onChanged={() => { setSelected([]); setRefresh((value) => value + 1); }} />}
     {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
     <FilterPanel onReset={() => { setKeyword(""); setBranch(""); setStatus("0"); setRange({ fromDate: "", toDate: "" }); setPage(1); setSelected([]); }}>
       <TextField label={t("search")} value={keyword} maxLength={100} onChange={(v) => { setKeyword(v); setPage(1); setSelected([]); }} />

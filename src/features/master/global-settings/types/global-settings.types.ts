@@ -1,4 +1,4 @@
-/** Global Settings; writable IDs are 1–9 and 13–15. */
+/** Global Settings; writable IDs are 1–9 and 13–16, subject to tenant rules. */
 
 export const GLOBAL_SETTING_MAX_INT32 = 2_147_483_647;
 export const GLOBAL_SETTING_GROUP_LIMIT_MAX = 127;

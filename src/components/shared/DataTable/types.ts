@@ -82,4 +82,11 @@ export type DataTableProps<T> = {
   onRowClick?: (row: T, rowIndex: number) => void;
   /** Extra classes for one row, such as a live-update highlight. */
   getRowClassName?: (row: T, rowIndex: number) => string | undefined;
+  /** For large, incrementally loaded reports. */
+  virtualized?: boolean;
+  virtualResetKey?: string;
+  onReachEnd?: () => void;
+  onVisibleRowChange?: (index: number) => void;
+  reportStyle?: boolean;
+  scrollRequest?: { index: number; sequence: number } | null;
 };

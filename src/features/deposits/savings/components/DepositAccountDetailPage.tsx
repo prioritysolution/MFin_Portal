@@ -104,9 +104,10 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
       return;
     }
     let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
     setLoadError(null);
-    fetchDepositAccountView(accountId, TXN_LIMIT)
+    fetchDepositAccountView(accountId, TXN_LIMIT, controller.signal)
       .then((data) => {
         if (!cancelled) setAccount(data);
       })
@@ -125,6 +126,7 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [accountId, reloadKey, t, tErrors]);
 
@@ -214,14 +216,14 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
               >
                 {t("actions.changeStatus")}
               </Button>
-              <Button
+              {account.depositTypeCd !== SAVINGS_DEPOSIT_TYPE && <Button
                 type="button"
                 variant="danger"
                 icon={Ban}
                 onClick={() => actions.openClose(account)}
               >
                 {t("actions.close")}
-              </Button>
+              </Button>}
             </div>
           ) : undefined
         }

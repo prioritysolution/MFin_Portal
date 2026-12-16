@@ -67,6 +67,8 @@ function mapLocation(row: Raw): MemberLocation {
     centerName: text(row, "center_name"),
     addTypeCd: numberValue(row, "add_type_cd") ?? 0,
     addTypeDesc: text(row, "add_type_desc"),
+    resiTypeCd: numberValue(row, "resi_type_cd"),
+    resiTypeDesc: text(row, "resi_type_desc"),
     addressLine1: text(row, "address_line1") ?? "",
     addressLine2: text(row, "address_line2"),
     village: text(row, "village"),
@@ -106,6 +108,7 @@ function draftBody(input: LocationEditInput | LocationAddInput["locations"][numb
     longitude: input.longitude ?? null,
     photo_path: input.photoPath ?? null,
   };
+  if (input.resiTypeCd !== undefined) body.resi_type_cd = input.resiTypeCd;
   for (const [key, value] of Object.entries(optional)) {
     if (clear || value != null) body[key] = value;
   }
