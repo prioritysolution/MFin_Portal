@@ -7,8 +7,6 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import type { ApplOption } from "@/features/master/appl-options";
-import { fetchApplOptions } from "@/features/master/appl-options";
-import { DEPOSIT_CHARGE_TYPE_OPT_GRP_ID } from "../constants";
 import type { AcctLedger } from "@/features/master/acct-ledger/types/acct-ledger.types";
 import {
   ChargesSetupFilters,
@@ -22,6 +20,7 @@ import {
   saveChargeSetup,
   toggleChargeSetupStatus,
 } from "../services/charges-setup-client";
+import { mapChargeServerFieldErrors } from "../services/charges-setup.payload";
 import type {
   ChargeKind,
   ChargeSetup,
@@ -56,6 +55,8 @@ type ChargesSetupSectionProps = {
   kind: ChargeKind;
   figureOptions: ApplOption[];
   duringOptions: ApplOption[];
+  chargeTypeOptions?: ApplOption[];
+  chargeTypeError?: boolean;
   ledgers: AcctLedger[];
 };
 
@@ -63,6 +64,8 @@ export function ChargesSetupSection({
   kind,
   figureOptions,
   duringOptions,
+  chargeTypeOptions = [],
+  chargeTypeError = false,
   ledgers,
 }: ChargesSetupSectionProps) {
   const t = useTranslations("master.chargesSetup");
@@ -86,26 +89,14 @@ export function ChargesSetupSection({
   const [editing, setEditing] = useState<ChargeSetup | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [serverFieldErrors, setServerFieldErrors] = useState<
+    Record<string, string>
+  >({});
   const [statusBusyId, setStatusBusyId] = useState<number | null>(null);
   const [statusConfirmTarget, setStatusConfirmTarget] =
     useState<ChargeSetup | null>(null);
   const [successMessage, setSuccessMessage] = useToastText();
   const [actionError, setActionError] = useToastText();
-  const [chargeTypeOptions, setChargeTypeOptions] = useState<ApplOption[]>([]);
-  const [chargeTypeError, setChargeTypeError] = useState(false);
-
-  useEffect(() => {
-    if (!formOpen || kind !== "deposit") return;
-    let cancelled = false;
-    setChargeTypeOptions([]);
-    setChargeTypeError(false);
-    void fetchApplOptions(DEPOSIT_CHARGE_TYPE_OPT_GRP_ID).then((options) => {
-      if (!cancelled) setChargeTypeOptions(options);
-    }).catch(() => {
-      if (!cancelled) setChargeTypeError(true);
-    });
-    return () => { cancelled = true; };
-  }, [formOpen, kind]);
 
   useEffect(() => {
     if (filtersEqual(filters, appliedFilters)) return;
@@ -118,7 +109,7 @@ export function ChargesSetupSection({
   }, [filters, appliedFilters, setSuccessMessage]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     async function load() {
       setLoading(true);
       setError(false);
@@ -142,23 +133,23 @@ export function ChargesSetupSection({
             appliedFilters.isActive === ""
               ? undefined
               : Number(appliedFilters.isActive),
-        });
-        if (cancelled) return;
+        }, controller.signal);
+        if (controller.signal.aborted) return;
         setItems(result.items);
         setMeta(result.meta);
       } catch (err) {
-        if (cancelled) return;
+        if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) return;
         setError(true);
         setErrorMessage(
           isChargesSetupClientError(err) ? err.message : tErrors("generic"),
         );
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
     void load();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [appliedFilters, kind, page, pageSize, reloadKey, tErrors]);
 
@@ -166,6 +157,7 @@ export function ChargesSetupSection({
     setFormMode("create");
     setEditing(null);
     setFormError(null);
+    setServerFieldErrors({});
     setFormOpen(true);
   }
 
@@ -173,12 +165,14 @@ export function ChargesSetupSection({
     setFormMode("edit");
     setEditing(row);
     setFormError(null);
+    setServerFieldErrors({});
     setFormOpen(true);
   }
 
   async function handleSave(input: ChargeSetupSaveInput) {
     setSaving(true);
     setFormError(null);
+    setServerFieldErrors({});
     try {
       await saveChargeSetup(kind, input);
       setFormOpen(false);
@@ -188,9 +182,12 @@ export function ChargesSetupSection({
       );
       setReloadKey((key) => key + 1);
     } catch (err) {
-      setFormError(
-        isChargesSetupClientError(err) ? err.message : tErrors("generic"),
-      );
+      if (isChargesSetupClientError(err)) {
+        setFormError(err.message);
+        setServerFieldErrors(mapChargeServerFieldErrors(err.details));
+      } else {
+        setFormError(tErrors("generic"));
+      }
     } finally {
       setSaving(false);
     }
@@ -247,6 +244,7 @@ export function ChargesSetupSection({
         statusBusyId={statusBusyId}
         figureOptions={figureOptions}
         duringOptions={duringOptions}
+        chargeTypeOptions={chargeTypeOptions}
         onRetry={() => setReloadKey((key) => key + 1)}
         onPageChange={setPage}
         onPageSizeChange={(size) => {
@@ -274,10 +272,12 @@ export function ChargesSetupSection({
         ledgers={ledgers}
         saving={saving}
         errorMessage={formError}
+        serverFieldErrors={serverFieldErrors}
         onClose={() => {
           if (saving) return;
           setFormOpen(false);
           setFormError(null);
+          setServerFieldErrors({});
         }}
         onSubmit={handleSave}
       />

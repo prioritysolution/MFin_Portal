@@ -7,5 +7,6 @@ export { LosCreditAssessmentView } from "./components/LosCreditAssessmentView";
 export { LosFieldVerificationView } from "./components/LosFieldVerificationView";
 export { LosApprovalView } from "./components/LosApprovalView";
 export { LosApplicationDrawer } from "./components/LosApplicationDrawer";
+export { LoanApplicationWorkspace } from "./applications/components/LoanApplicationWorkspace";
 export { LosApplicationFormModal } from "./components/LosApplicationFormModal";
 export { LosApplicationStatusModal } from "./components/LosApplicationStatusModal";

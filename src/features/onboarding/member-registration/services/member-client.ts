@@ -85,8 +85,11 @@ export async function fetchMemberNominees(
   );
 }
 
-export async function fetchMemberById(memberId: number): Promise<Member | null> {
-  const result = await fetchMembers({ memberId, perPage: 1 });
+export async function fetchMemberById(
+  memberId: number,
+  signal?: AbortSignal,
+): Promise<Member | null> {
+  const result = await fetchMembers({ memberId, perPage: 1 }, { signal });
   return result.items[0] ?? null;
 }
 

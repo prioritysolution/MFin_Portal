@@ -10,6 +10,8 @@ import { CheckboxField, SelectField, TextField } from "@/components/ui/Form";
 import type { ApplOption } from "@/features/master/appl-options";
 import type { AcctLedger } from "@/features/master/acct-ledger/types/acct-ledger.types";
 import {
+  DEPOSIT_DORMANT_ACTIVATION_TYPE_CODE,
+  DEPOSIT_INACTIVE_ACTIVATION_TYPE_CODE,
   FIGURE_FIXED_OPT_CODE,
   FIGURE_PERCENT_OPT_CODE,
 } from "../constants";
@@ -32,6 +34,7 @@ type ChargesSetupFormProps = {
   ledgers: AcctLedger[];
   saving: boolean;
   errorMessage?: string | null;
+  serverFieldErrors?: Record<string, string>;
   onClose: () => void;
   onSubmit: (input: ChargeSetupSaveInput) => Promise<void> | void;
 };
@@ -87,6 +90,7 @@ export function ChargesSetupForm({
   ledgers,
   saving,
   errorMessage,
+  serverFieldErrors,
   onClose,
   onSubmit,
 }: ChargesSetupFormProps) {
@@ -132,6 +136,7 @@ export function ChargesSetupForm({
         duringOptions={duringOptions}
         ledgers={ledgers}
         errorMessage={errorMessage}
+        serverFieldErrors={serverFieldErrors}
         onSubmit={onSubmit}
       />
     </Modal>
@@ -148,6 +153,7 @@ function ChargesSetupFormBody({
   duringOptions,
   ledgers,
   errorMessage,
+  serverFieldErrors = {},
   onSubmit,
 }: {
   mode: "create" | "edit";
@@ -159,6 +165,7 @@ function ChargesSetupFormBody({
   duringOptions: ApplOption[];
   ledgers: AcctLedger[];
   errorMessage?: string | null;
+  serverFieldErrors?: Record<string, string>;
   onSubmit: (input: ChargeSetupSaveInput) => Promise<void> | void;
 }) {
   const t = useTranslations("master.chargesSetup");
@@ -166,6 +173,9 @@ function ChargesSetupFormBody({
   const [form, setForm] = useState<FormState>(() => toFormState(charge));
   const [editPricing, setEditPricing] = useState(kind === "deposit");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [dismissedServerErrors, setDismissedServerErrors] = useState<
+    Record<string, boolean>
+  >({});
   const [chargeType, setChargeType] = useState(
     () => charge?.chargeType != null ? String(charge.chargeType) : "",
   );
@@ -177,10 +187,32 @@ function ChargesSetupFormBody({
   const duringLabel =
     kind === "loan" ? t("fields.deductDuringCd") : t("fields.chargesDuringCd");
   const hideMaxAmount = mode === "create" && Number(form.figureCd) === FIGURE_FIXED_OPT_CODE;
+  const selectedTypeCode = chargeType !== "" ? Number(chargeType) : null;
+  const isActivationType =
+    kind === "deposit" &&
+    (selectedTypeCode === DEPOSIT_INACTIVE_ACTIVATION_TYPE_CODE ||
+      selectedTypeCode === DEPOSIT_DORMANT_ACTIVATION_TYPE_CODE);
+  const hasReadOnlyThresholdData =
+    kind === "deposit" &&
+    (charge?.minBalance != null || charge?.periodBased != null);
+
+  function resolvedError(key: string): string | undefined {
+    if (fieldErrors[key]) return fieldErrors[key];
+    if (!dismissedServerErrors[key] && serverFieldErrors[key]) {
+      return serverFieldErrors[key];
+    }
+    return undefined;
+  }
+
+  const minBalanceServerError =
+    kind === "deposit" ? resolvedError("minBalance") : undefined;
+  const periodBasedServerError =
+    kind === "deposit" ? resolvedError("periodBased") : undefined;
 
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
     setFieldErrors((current) => ({ ...current, [key]: "" }));
+    setDismissedServerErrors((current) => ({ ...current, [key]: true }));
   }
 
   const figureSelectOptions = useMemo(() => {
@@ -243,6 +275,7 @@ function ChargesSetupFormBody({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFieldErrors({});
+    setDismissedServerErrors({});
 
     const payload: ChargeSetupSaveInput = {
       chargeId: mode === "edit" ? charge?.chargeId : undefined,
@@ -315,7 +348,7 @@ function ChargesSetupFormBody({
           required
           maxLength={100}
           placeholder={t("placeholders.chargeName")}
-          error={fieldErrors.chargeName || undefined}
+          error={resolvedError("chargeName")}
           onChange={(value) => updateField("chargeName", value)}
         />
         {kind === "deposit" ? (
@@ -323,11 +356,17 @@ function ChargesSetupFormBody({
             label={t("chargeTypeLabel")}
             value={chargeType}
             searchable
+            clearable
             placeholder={t("chargeTypeLabel")}
             searchPlaceholder={tUi("selectSearch")}
             emptyMessage={tUi("selectEmpty")}
-            error={chargeTypeError ? t("chargeTypeLoadError") : fieldErrors.chargeType}
+            error={
+              chargeTypeError
+                ? t("chargeTypeLoadError")
+                : resolvedError("chargeType")
+            }
             options={[
+              { value: "", label: t("placeholders.ledgerNone") },
               ...chargeTypeOptions.map((option) => ({
                 value: String(option.optCode),
                 label: option.optDescription,
@@ -340,6 +379,10 @@ function ChargesSetupFormBody({
               setChargeType(value);
               setChargeTypeChanged(value !== (charge?.chargeType != null ? String(charge.chargeType) : ""));
               setFieldErrors((current) => ({ ...current, chargeType: "" }));
+              setDismissedServerErrors((current) => ({
+                ...current,
+                chargeType: true,
+              }));
             }}
           />
         ) : null}
@@ -354,7 +397,7 @@ function ChargesSetupFormBody({
           required
           showRange={false}
           placeholder={t("placeholders.chargeRate")}
-          error={fieldErrors.chargeRate || undefined}
+          error={resolvedError("chargeRate")}
           onChange={(value) => updateField("chargeRate", value)}
         />
         <SelectField
@@ -364,7 +407,7 @@ function ChargesSetupFormBody({
           placeholder={t("placeholders.selectFigure")}
           searchPlaceholder={tUi("selectSearch")}
           emptyMessage={tUi("selectEmpty")}
-          error={fieldErrors.figureCd || undefined}
+          error={resolvedError("figureCd")}
           options={figureSelectOptions}
           onChange={(value) => updateField("figureCd", value)}
         />
@@ -378,7 +421,7 @@ function ChargesSetupFormBody({
             step="0.01"
             showRange={false}
             placeholder={t("placeholders.maxAmount")}
-            error={fieldErrors.maxAmount || undefined}
+            error={resolvedError("maxAmount")}
             onChange={(value) => updateField("maxAmount", value)}
           />
         ) : null}
@@ -391,7 +434,7 @@ function ChargesSetupFormBody({
           step="0.01"
           showRange={false}
           placeholder={t("placeholders.taxPercent")}
-          error={fieldErrors.taxPercent || undefined}
+          error={resolvedError("taxPercent")}
           onChange={(value) => updateField("taxPercent", value)}
         />
         </> : null}
@@ -402,7 +445,7 @@ function ChargesSetupFormBody({
           placeholder={t("placeholders.selectDuring")}
           searchPlaceholder={tUi("selectSearch")}
           emptyMessage={tUi("selectEmpty")}
-          error={fieldErrors.duringCd || undefined}
+          error={resolvedError("duringCd")}
           options={duringSelectOptions}
           onChange={(value) => updateField("duringCd", value)}
         />
@@ -413,12 +456,47 @@ function ChargesSetupFormBody({
             placeholder={t("placeholders.selectLedger")}
             searchPlaceholder={tUi("selectSearch")}
             emptyMessage={tUi("selectEmpty")}
-            error={fieldErrors.chargesGl || undefined}
+            error={resolvedError("chargesGl")}
             options={ledgerSelectOptions}
             onChange={(value) => updateField("chargesGl", value)}
           />
         </div>
       </div>
+
+      {isActivationType || hasReadOnlyThresholdData || minBalanceServerError || periodBasedServerError ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <p className="font-medium">{t("readOnlyThresholdTitle")}</p>
+          <p className="mt-0.5 text-amber-800 dark:text-amber-300">
+            {t("readOnlyThresholdNotice")}
+          </p>
+          {hasReadOnlyThresholdData ? (
+            <div className="mt-2 grid grid-cols-2 gap-2 border-t border-amber-200/80 pt-2 dark:border-amber-900/60">
+              <div>
+                <span className="text-[11px] opacity-80">{t("fields.minBalance")}: </span>
+                <span className="font-mono font-semibold tabular-nums">
+                  {charge?.minBalance != null ? charge.minBalance : "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-[11px] opacity-80">{t("fields.periodBased")}: </span>
+                <span className="font-mono font-semibold tabular-nums">
+                  {charge?.periodBased != null ? charge.periodBased : "—"}
+                </span>
+              </div>
+            </div>
+          ) : null}
+          {minBalanceServerError ? (
+            <p className="mt-1.5 font-medium text-rose-700 dark:text-rose-300" role="alert">
+              {minBalanceServerError}
+            </p>
+          ) : null}
+          {periodBasedServerError ? (
+            <p className="mt-1 font-medium text-rose-700 dark:text-rose-300" role="alert">
+              {periodBasedServerError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {kind === "loan" ? (
         <div className="space-y-1">

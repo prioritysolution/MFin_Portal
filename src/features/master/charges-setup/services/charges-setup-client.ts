@@ -3,7 +3,12 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
-import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import {
+  bffGet,
+  bffMutate,
+  buildBffSearchParams,
+  isBffClientError,
+} from "@/lib/client";
 import type {
   ChargeKind,
   ChargeSetup,
@@ -19,12 +24,7 @@ export type ChargesSetupClientError = {
   details?: unknown;
 };
 
-type Envelope<T> = {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  errors?: unknown;
-};
+const CHARGES_INVALIDATION_KEYS = ["master:charges-setup:*"];
 
 function bffPath(kind: ChargeKind): string {
   return kind === "deposit"
@@ -32,32 +32,23 @@ function bffPath(kind: ChargeKind): string {
     : endpoints.bff.loanCharges;
 }
 
-async function parseEnvelope<T>(response: Response): Promise<T> {
-  let payload: Envelope<T> = {};
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: ChargesSetupClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 422
-            ? "VALIDATION"
-            : response.status === 404
-              ? "NOT_FOUND"
-              : "UNEXPECTED",
+function toClientError(error: unknown): ChargesSetupClientError {
+  if (isBffClientError(error)) {
+    return {
+      status: error.status,
+      message: error.message,
+      code: error.code,
+      details: error.details,
     };
-    throw error;
   }
-
-  return payload.data as T;
+  if (isChargesSetupClientError(error)) {
+    return error;
+  }
+  return {
+    status: 500,
+    message: error instanceof Error ? error.message : "Request failed",
+    code: "UNEXPECTED",
+  };
 }
 
 export function isChargesSetupClientError(
@@ -73,67 +64,63 @@ export function isChargesSetupClientError(
   );
 }
 
-function listQueryKey(kind: ChargeKind, query: ChargeSetupListQuery): string {
-  const params = new URLSearchParams();
-  if (query.page != null) params.set("page", String(query.page));
-  if (query.perPage != null) params.set("per_page", String(query.perPage));
-  if (query.chargeId != null) params.set("charge_id", String(query.chargeId));
-  if (query.search) params.set("keyword", query.search);
-  if (query.figureCd != null) params.set("figure_cd", String(query.figureCd));
-  if (query.duringCd != null) {
-    const key =
-      kind === "deposit" ? "charges_during_cd" : "deduct_during_cd";
-    params.set(key, String(query.duringCd));
-  }
-  if (kind === "loan" && query.isRefundable != null) {
-    params.set("is_refundable", query.isRefundable ? "1" : "0");
-  }
-  if (query.isActive != null) params.set("is_active", String(query.isActive));
-  return params.toString() || "default";
-}
-
 export async function fetchChargeSetups(
   kind: ChargeKind,
   query: ChargeSetupListQuery = {},
+  signal?: AbortSignal,
 ): Promise<ChargeSetupListResult> {
-  const qs = listQueryKey(kind, query);
-  return dedupeRequest(
-    `master:charges-setup:${kind}:${qs}`,
-    async () => {
-      const response = await fetch(
-        `${bffPath(kind)}${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        },
-      );
-      return parseEnvelope<ChargeSetupListResult>(response);
-    },
-    0,
-  );
+  const duringKey =
+    kind === "deposit" ? "charges_during_cd" : "deduct_during_cd";
+  const qs = buildBffSearchParams({
+    page: query.page,
+    per_page: query.perPage,
+    charge_id: query.chargeId,
+    keyword: query.search,
+    figure_cd: query.figureCd,
+    [duringKey]: query.duringCd,
+    is_refundable:
+      kind === "loan" && query.isRefundable != null
+        ? query.isRefundable
+          ? 1
+          : 0
+        : undefined,
+    is_active: query.isActive,
+  }).toString();
+
+  const url = qs ? `${bffPath(kind)}?${qs}` : bffPath(kind);
+
+  try {
+    return await bffGet<ChargeSetupListResult>(url, {
+      dedupeKey: `master:charges-setup:${kind}:${qs || "default"}`,
+      ttlMs: 0,
+      scope: "master",
+      clone: true,
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    throw toClientError(error);
+  }
 }
 
 export async function saveChargeSetup(
   kind: ChargeKind,
   input: ChargeSetupSaveInput,
 ): Promise<ChargeSetup> {
-  const response = await fetch(bffPath(kind), {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({
-      action: input.chargeId ? "update" : "create",
-      ...input,
-    }),
-  });
-  const data = await parseEnvelope<ChargeSetup>(response);
-  clearDedupe();
-  return data;
+  try {
+    return await bffMutate<ChargeSetup>(
+      bffPath(kind),
+      {
+        action: input.chargeId ? "update" : "create",
+        ...input,
+      },
+      { invalidateKeys: CHARGES_INVALIDATION_KEYS },
+    );
+  } catch (error) {
+    throw toClientError(error);
+  }
 }
 
 export async function toggleChargeSetupStatus(
@@ -141,20 +128,17 @@ export async function toggleChargeSetupStatus(
   chargeId: number,
   isActive: boolean,
 ): Promise<ChargeSetup> {
-  const response = await fetch(bffPath(kind), {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    credentials: "same-origin",
-    body: JSON.stringify({
-      action: "status",
-      chargeId,
-      isActive,
-    }),
-  });
-  const data = await parseEnvelope<ChargeSetup>(response);
-  clearDedupe();
-  return data;
+  try {
+    return await bffMutate<ChargeSetup>(
+      bffPath(kind),
+      {
+        action: "status",
+        chargeId,
+        isActive,
+      },
+      { invalidateKeys: CHARGES_INVALIDATION_KEYS },
+    );
+  } catch (error) {
+    throw toClientError(error);
+  }
 }

@@ -65,6 +65,7 @@ export const endpoints = {
     depositSlabCharges: "/api/master/deposit-interest/charges",
     depositCharges: "/api/master/deposit-charges",
     loanCharges: "/api/master/loan-charges",
+    loanPurposes: "/api/master/loan-purposes",
     loanSchemes: "/api/master/loan-schemes",
     loanSchemeCharges: "/api/master/loan-schemes/charges",
     loanRoiSlabs: "/api/master/loan-roi-slabs",
@@ -197,6 +198,11 @@ export const endpoints = {
     add: "/api/LoanChargesAdd",
     edit: "/api/LoanChargesEdit",
     status: "/api/LoanChargesStatus",
+  },
+  loanPurpose: {
+    list: "/api/LoanPurposeList",
+    add: "/api/LoanPurposeAdd",
+    edit: "/api/LoanPurposeEdit",
   },
   loanScheme: {
     list: "/api/LoanSchemeList",

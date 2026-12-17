@@ -19,7 +19,7 @@ export async function GET(request: Request) {
         { status: 422 },
       );
     }
-    const mortgages = await listLoanApplicationMortgages(applicationId);
+    const mortgages = await listLoanApplicationMortgages(applicationId, request.signal);
     return NextResponse.json({
       success: true,
       message: "Mortgages retrieved successfully",

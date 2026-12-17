@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Plus } from "lucide-react";
+import { Plus, Tags } from "lucide-react";
 import { DataPage } from "@/components/shared/DataPage";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
@@ -34,6 +35,14 @@ import type {
   LoanSchemeSetupSaveInput,
   PaginationMeta,
 } from "../types/loan-schemes.types";
+
+const LoanPurposeMasterModal = dynamic(
+  () =>
+    import("@/features/master/loan-purposes/components/LoanPurposeMasterModal").then(
+      (mod) => mod.LoanPurposeMasterModal,
+    ),
+  { ssr: false },
+);
 
 const SEARCH_DEBOUNCE_MS = 350;
 
@@ -86,6 +95,8 @@ function SetupSection() {
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useToastText();
   const [actionError, setActionError] = useToastText();
+  const [purposeModalOpen, setPurposeModalOpen] = useState(false);
+  const [purposeModalOpened, setPurposeModalOpened] = useState(false);
 
   useEffect(() => {
     if (
@@ -229,9 +240,22 @@ function SetupSection() {
         onEdit={openEdit}
         onToggleActive={setStatusConfirmTarget}
         headerActions={
-          <Button type="button" icon={Plus} onClick={openCreate}>
-            {t("add")}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              icon={Tags}
+              onClick={() => {
+                setPurposeModalOpened(true);
+                setPurposeModalOpen(true);
+              }}
+            >
+              {tGlobal("purposes.button")}
+            </Button>
+            <Button type="button" icon={Plus} onClick={openCreate}>
+              {t("add")}
+            </Button>
+          </div>
         }
       />
       <LoanSchemeSetupForm
@@ -260,6 +284,12 @@ function SetupSection() {
         itemName={statusConfirmTarget?.schemeName}
         itemType={tGlobal("confirm.itemTypeSetup")}
       />
+      {(purposeModalOpen || purposeModalOpened) && (
+        <LoanPurposeMasterModal
+          open={purposeModalOpen}
+          onClose={() => setPurposeModalOpen(false)}
+        />
+      )}
     </>
   );
 }

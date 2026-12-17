@@ -18,7 +18,7 @@ export async function GET(request: Request) {
         { status: 422 },
       );
     }
-    const projects = await listLoanApplicationProjects(applicationId);
+    const projects = await listLoanApplicationProjects(applicationId, request.signal);
     return NextResponse.json({
       success: true,
       message: "Projects retrieved successfully",

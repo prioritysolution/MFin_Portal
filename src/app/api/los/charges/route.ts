@@ -19,7 +19,7 @@ export async function GET(request: Request) {
         { status: 422 },
       );
     }
-    const charges = await listLoanApplicationCharges(applicationId);
+    const charges = await listLoanApplicationCharges(applicationId, request.signal);
     return NextResponse.json({
       success: true,
       message: "Charges retrieved successfully",

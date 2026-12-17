@@ -8,6 +8,9 @@ import {
 import type { ChargeKind } from "@/features/master/charges-setup/types/charges-setup.types";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { assertHeadOffice, requireSessionUser } from "@/lib/auth/bff-scope";
+import { normalizeChargePostPayload, readChargeId } from "./charges-setup.payload";
+
+export { normalizeChargePostPayload };
 
 function readOptionalNumber(raw: string | null): number | undefined {
   if (raw == null || raw === "") return undefined;
@@ -19,14 +22,6 @@ function readOptionalText(raw: string | null): string | undefined {
   if (raw == null) return undefined;
   const trimmed = raw.trim();
   return trimmed === "" ? undefined : trimmed;
-}
-
-function readChargeId(body: Record<string, unknown>): number | undefined {
-  if (typeof body.chargeId === "number" && body.chargeId > 0) return body.chargeId;
-  if (typeof body.charge_id === "number" && body.charge_id > 0) {
-    return body.charge_id;
-  }
-  return undefined;
 }
 
 function label(kind: ChargeKind): string {
@@ -54,16 +49,20 @@ export async function handleChargesGet(kind: ChargeKind, request: Request) {
       kind !== "loan" || refundableRaw == null || refundableRaw === ""
         ? undefined
         : refundableRaw === "1" || refundableRaw === "true";
-    const result = await listCharges(kind, {
-      page: readOptionalNumber(searchParams.get("page")),
-      perPage: readOptionalNumber(searchParams.get("per_page")),
-      chargeId: readOptionalNumber(searchParams.get("charge_id")),
-      search,
-      figureCd: readOptionalNumber(searchParams.get("figure_cd")),
-      duringCd: readOptionalNumber(duringRaw),
-      isRefundable,
-      isActive: readOptionalNumber(isActiveRaw),
-    });
+    const result = await listCharges(
+      kind,
+      {
+        page: readOptionalNumber(searchParams.get("page")),
+        perPage: readOptionalNumber(searchParams.get("per_page")),
+        chargeId: readOptionalNumber(searchParams.get("charge_id")),
+        search,
+        figureCd: readOptionalNumber(searchParams.get("figure_cd")),
+        duringCd: readOptionalNumber(duringRaw),
+        isRefundable,
+        isActive: readOptionalNumber(isActiveRaw),
+      },
+      request.signal,
+    );
 
     return NextResponse.json({
       success: true,
@@ -85,10 +84,10 @@ export async function handleChargesPost(kind: ChargeKind, request: Request) {
     if (body.action === "status") {
       const chargeId = readChargeId(body);
       const isActive =
-        typeof body.isActive === "boolean"
-          ? body.isActive
-          : typeof body.is_active === "boolean"
-            ? body.is_active
+        typeof body.is_active === "boolean"
+          ? body.is_active
+          : typeof body.isActive === "boolean"
+            ? body.isActive
             : false;
       if (!chargeId) {
         return NextResponse.json(
@@ -108,11 +107,13 @@ export async function handleChargesPost(kind: ChargeKind, request: Request) {
 
     const payload = { ...body };
     delete payload.action;
-    const chargeId = readChargeId(payload);
+    const normalized = normalizeChargePostPayload(kind, payload);
+    const chargeId =
+      typeof normalized.chargeId === "number" ? normalized.chargeId : undefined;
     const isUpdate = body.action === "update" || chargeId != null;
 
     if (isUpdate) {
-      const item = await updateCharge(kind, { ...payload, chargeId });
+      const item = await updateCharge(kind, { ...normalized, chargeId });
       return NextResponse.json({
         success: true,
         message: `${label(kind)} updated successfully`,
@@ -120,7 +121,7 @@ export async function handleChargesPost(kind: ChargeKind, request: Request) {
       });
     }
 
-    const item = await createCharge(kind, payload);
+    const item = await createCharge(kind, normalized);
     return NextResponse.json(
       {
         success: true,

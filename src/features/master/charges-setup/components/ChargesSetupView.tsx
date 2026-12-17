@@ -16,6 +16,7 @@ import { ChargesSetupSection } from "./ChargesSetupSection";
 import {
   CHARGE_FIGURE_OPT_GRP_ID,
   DEPOSIT_CHARGES_DURING_OPT_GRP_ID,
+  DEPOSIT_CHARGE_TYPE_OPT_GRP_ID,
   LOAN_CHARGES_DURING_OPT_GRP_ID,
 } from "../constants";
 
@@ -47,6 +48,8 @@ export function ChargesSetupView({
     ApplOption[]
   >([]);
   const [loanDuringOptions, setLoanDuringOptions] = useState<ApplOption[]>([]);
+  const [chargeTypeOptions, setChargeTypeOptions] = useState<ApplOption[]>([]);
+  const [chargeTypeError, setChargeTypeError] = useState(false);
   const [ledgers, setLedgers] = useState<AcctLedger[]>([]);
   const [depositLedgers, setDepositLedgers] = useState<AcctLedger[]>([]);
 
@@ -77,16 +80,18 @@ export function ChargesSetupView({
         CHARGE_FIGURE_OPT_GRP_ID,
         DEPOSIT_CHARGES_DURING_OPT_GRP_ID,
         LOAN_CHARGES_DURING_OPT_GRP_ID,
+        DEPOSIT_CHARGE_TYPE_OPT_GRP_ID,
       ]);
       const loadGroup = (id: number) => groupedOptions.then(
         (groups) => groups[id]?.length ? groups[id] : fetchApplOptions(id),
         () => fetchApplOptions(id),
       );
-      const [figure, depositDuring, loanDuring, ledgerResult, categoryResult] =
+      const [figure, depositDuring, loanDuring, chargeType, ledgerResult, categoryResult] =
         await Promise.allSettled([
           loadGroup(CHARGE_FIGURE_OPT_GRP_ID),
           loadGroup(DEPOSIT_CHARGES_DURING_OPT_GRP_ID),
           loadGroup(LOAN_CHARGES_DURING_OPT_GRP_ID),
+          loadGroup(DEPOSIT_CHARGE_TYPE_OPT_GRP_ID),
           loadActiveLedgers(),
           loadCreditCategoryIds(),
         ]);
@@ -99,6 +104,12 @@ export function ChargesSetupView({
       }
       if (loanDuring.status === "fulfilled") {
         setLoanDuringOptions(loanDuring.value);
+      }
+      if (chargeType.status === "fulfilled") {
+        setChargeTypeOptions(chargeType.value);
+        setChargeTypeError(false);
+      } else {
+        setChargeTypeError(true);
       }
       if (ledgerResult.status === "fulfilled") {
         setLedgers(ledgerResult.value);
@@ -147,6 +158,8 @@ export function ChargesSetupView({
             kind="deposit"
             figureOptions={figureOptions}
             duringOptions={depositDuringOptions}
+            chargeTypeOptions={chargeTypeOptions}
+            chargeTypeError={chargeTypeError}
             ledgers={depositLedgers}
           />
         ) : (

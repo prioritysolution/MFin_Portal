@@ -10,6 +10,8 @@ export type ChargeSetup = {
   figureCd: number | null;
   figureDesc: string;
   maxAmount: number | null;
+  minBalance?: number | null;
+  periodBased?: number | null;
   taxPercent: number;
   duringCd: number | null;
   duringDesc: string;
@@ -32,6 +34,8 @@ export type ChargeSetupDto = {
   figure_cd: number;
   figure_desc?: string | null;
   max_amount?: number | string | null;
+  min_balance?: number | string | null;
+  period_based?: number | string | null;
   tax_prcent?: number | string | null;
   charges_during_cd?: number | null;
   charges_during_desc?: string | null;

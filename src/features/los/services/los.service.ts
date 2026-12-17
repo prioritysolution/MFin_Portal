@@ -73,6 +73,7 @@ function assertSuccess<T>(payload: LaravelResponse<T>, fallback = "Request faile
 
 export async function lookupLoanBorrowers(
   query: LoanBorrowerLookupQuery = {},
+  signal?: AbortSignal,
 ): Promise<{ items: LoanBorrowerLookupItem[]; total: number }> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -81,6 +82,7 @@ export async function lookupLoanBorrowers(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           keyword: query.keyword,
           branch_id: query.branch_id,
@@ -106,6 +108,7 @@ export async function lookupLoanBorrowers(
 
 export async function listLoanApplications(
   query: LoanApplicationListQuery = {},
+  signal?: AbortSignal,
 ): Promise<LoanApplicationListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -114,6 +117,7 @@ export async function listLoanApplications(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           page: query.page ?? 1,
           per_page: query.per_page ?? 50,
@@ -148,7 +152,10 @@ export async function listLoanApplications(
   });
 }
 
-export async function getLoanApplication(applicationId: number): Promise<LoanApplicationDetail> {
+export async function getLoanApplication(
+  applicationId: number,
+  signal?: AbortSignal,
+): Promise<LoanApplicationDetail> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const payload = await api.get<LaravelResponse<LoanApplicationDetail>>(
@@ -156,6 +163,7 @@ export async function getLoanApplication(applicationId: number): Promise<LoanApp
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: { application_id: applicationId },
       },
     );
@@ -226,6 +234,7 @@ export async function changeLoanApplicationStatus(
 
 export async function getLoanApplicationTimeline(
   applicationId: number,
+  signal?: AbortSignal,
 ): Promise<LoanApplicationTimelineEvent[]> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -234,6 +243,7 @@ export async function getLoanApplicationTimeline(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: { application_id: applicationId },
       },
     );
@@ -244,6 +254,7 @@ export async function getLoanApplicationTimeline(
 
 export async function checkLoanEligibility(
   applicationId: number,
+  signal?: AbortSignal,
 ): Promise<LoanEligibilityResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -252,6 +263,7 @@ export async function checkLoanEligibility(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: { application_id: applicationId },
       },
     );
@@ -264,6 +276,7 @@ export async function checkLoanEligibility(
 
 export async function listLoanApplicationCharges(
   applicationId: number,
+  signal?: AbortSignal,
 ): Promise<LoanApplicationCharge[]> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -272,6 +285,7 @@ export async function listLoanApplicationCharges(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: { application_id: applicationId },
       },
     );
@@ -339,6 +353,7 @@ export async function changeLoanApplicationChargeStatus(input: {
 
 export async function listLoanApplicationGuarantors(
   applicationId: number,
+  signal?: AbortSignal,
 ): Promise<LoanApplicationGuarantor[]> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -347,6 +362,7 @@ export async function listLoanApplicationGuarantors(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: { application_id: applicationId },
       },
     );
@@ -405,6 +421,7 @@ export async function releaseLoanApplicationGuarantor(input: {
 
 export async function listLoanApplicationMortgages(
   applicationId: number,
+  signal?: AbortSignal,
 ): Promise<LoanApplicationMortgage[]> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -413,6 +430,7 @@ export async function listLoanApplicationMortgages(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: { application_id: applicationId },
       },
     );
@@ -483,6 +501,7 @@ export async function releaseLoanApplicationMortgage(input: {
 
 export async function listLoanApplicationProjects(
   applicationId: number,
+  signal?: AbortSignal,
 ): Promise<LoanApplicationProject[]> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -491,6 +510,7 @@ export async function listLoanApplicationProjects(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: { application_id: applicationId },
       },
     );
@@ -533,6 +553,7 @@ export async function editLoanApplicationProject(
 
 export async function listLoanApplicationDepositFreezes(
   applicationId: number,
+  signal?: AbortSignal,
 ): Promise<LoanApplicationDepositFreeze[]> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -541,6 +562,7 @@ export async function listLoanApplicationDepositFreezes(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: { application_id: applicationId },
       },
     );
@@ -588,6 +610,7 @@ export async function releaseLoanApplicationDepositFreeze(input: {
 
 export async function listLoanInspections(
   query: LoanInspectionListQuery = {},
+  signal?: AbortSignal,
 ): Promise<{ items: LoanInspectionRow[]; total: number }> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -596,6 +619,7 @@ export async function listLoanInspections(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           pending_only: query.pending_only ? 1 : undefined,
           application_id: query.application_id,
@@ -655,6 +679,7 @@ export async function editLoanInspection(
 export async function previewLoanSanction(
   query: LoanSanctionPreviewQuery,
   approval = false,
+  signal?: AbortSignal,
 ): Promise<LoanSanctionPreviewResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -663,6 +688,7 @@ export async function previewLoanSanction(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           application_id: query.application_id,
           sanctioned_amount: query.sanctioned_amount,
@@ -682,6 +708,7 @@ export async function previewLoanSanction(
 export async function listLoanApprovals(
   query: LoanApprovalListQuery = {},
   approval = false,
+  signal?: AbortSignal,
 ): Promise<{ items: LoanApprovalRow[]; total: number }> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -690,6 +717,7 @@ export async function listLoanApprovals(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           pending_only: query.pending_only ? 1 : undefined,
           approval_status_cd: query.approval_status_cd,

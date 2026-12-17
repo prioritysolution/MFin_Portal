@@ -18,7 +18,7 @@ export async function GET(request: Request) {
         { status: 422 },
       );
     }
-    const freezes = await listLoanApplicationDepositFreezes(applicationId);
+    const freezes = await listLoanApplicationDepositFreezes(applicationId, request.signal);
     return NextResponse.json({
       success: true,
       message: "Deposit freezes retrieved successfully",

@@ -1,0 +1,307 @@
+"use client";
+
+import { useState } from "react";
+import { Building, Plus, Trash2 } from "lucide-react";
+import { useFormatter, useTranslations } from "next-intl";
+import { Alert } from "@/components/ui/Alert";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { FormField, SelectField, TextField } from "@/components/ui/Form";
+import type { LoanApplicationMortgage } from "../../types/los.types";
+import { paiseToRupees, parseRupeesToPaise, roundDivHalfUp } from "../utils/loan-calculations";
+
+export type PendingMortgageDraft = {
+  localId: string;
+  collateralTypeCd: number;
+  collateralLabel: string;
+  description: string;
+  ownershipTypeCd: number;
+  marketValue: number;
+  executionDate: string;
+};
+
+const COLLATERAL_OPTIONS = [
+  { value: "1", labelKey: "types.property" },
+  { value: "2", labelKey: "types.vehicle" },
+  { value: "3", labelKey: "types.fixedDeposit" },
+  { value: "4", labelKey: "types.jewellery" },
+  { value: "5", labelKey: "types.livestock" },
+  { value: "6", labelKey: "types.other" },
+] as const;
+
+const OWNERSHIP_OPTIONS = [
+  { value: "1", labelKey: "ownership.self" },
+  { value: "2", labelKey: "ownership.joint" },
+  { value: "3", labelKey: "ownership.thirdParty" },
+] as const;
+
+export function LoanMortgageSection({
+  applicationId,
+  isMortgageRequired,
+  principalAmount,
+  persistedMortgages,
+  pendingMortgages,
+  onAddPendingMortgage,
+  onRemovePendingMortgage,
+  onAddPersistedMortgage,
+  onReleasePersistedMortgage,
+  savingChild,
+}: {
+  applicationId: number | null;
+  isMortgageRequired: boolean;
+  principalAmount: number;
+  persistedMortgages: LoanApplicationMortgage[];
+  pendingMortgages: PendingMortgageDraft[];
+  onAddPendingMortgage: (draft: PendingMortgageDraft) => void;
+  onRemovePendingMortgage: (localId: string) => void;
+  onAddPersistedMortgage: (input: {
+    collateral_type_cd: number;
+    mortgage_description: string;
+    ownership_type_cd?: number;
+    market_value?: number;
+    mortgage_execution_date?: string;
+  }) => Promise<void>;
+  onReleasePersistedMortgage: (mortgageId: number) => Promise<void>;
+  savingChild: boolean;
+}) {
+  const t = useTranslations("los.applications.workspace.mortgage");
+  const format = useFormatter();
+
+  const [collateralTypeCd, setCollateralTypeCd] = useState("4");
+  const [ownershipTypeCd, setOwnershipTypeCd] = useState("1");
+  const [description, setDescription] = useState("");
+  const [marketValue, setMarketValue] = useState("");
+  const [executionDate, setExecutionDate] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const money = (v: number) =>
+    format.number(v, {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 2,
+    });
+
+  const activePersisted = persistedMortgages.filter((m) => !m.release_date);
+  const totalValuePaise =
+    activePersisted.reduce((sum, m) => sum + parseRupeesToPaise(m.market_value), BigInt(0)) +
+    pendingMortgages.reduce((sum, m) => sum + parseRupeesToPaise(m.marketValue), BigInt(0));
+  const totalValue = paiseToRupees(totalValuePaise);
+  const principalPaise = parseRupeesToPaise(principalAmount);
+  const coverageRatio =
+    principalPaise > BigInt(0)
+      ? Number(roundDivHalfUp(totalValuePaise * BigInt(100), principalPaise))
+      : null;
+
+  const handleAdd = async () => {
+    setError(null);
+    if (!description.trim()) {
+      setError(t("errors.descriptionRequired"));
+      return;
+    }
+    const mv = marketValue.trim() ? Number(marketValue) : 0;
+    if (mv < 0 || !Number.isFinite(mv)) {
+      setError(t("errors.invalidValue"));
+      return;
+    }
+
+    if (applicationId) {
+      try {
+        await onAddPersistedMortgage({
+          collateral_type_cd: Number(collateralTypeCd),
+          mortgage_description: description.trim(),
+          ownership_type_cd: Number(ownershipTypeCd),
+          market_value: mv > 0 ? mv : undefined,
+          mortgage_execution_date: executionDate || undefined,
+        });
+        setDescription("");
+        setMarketValue("");
+        setExecutionDate("");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t("errors.saveFailed"));
+      }
+    } else {
+      const opt = COLLATERAL_OPTIONS.find((o) => o.value === collateralTypeCd);
+      onAddPendingMortgage({
+        localId: `${collateralTypeCd}-${Date.now()}`,
+        collateralTypeCd: Number(collateralTypeCd),
+        collateralLabel: opt ? t(opt.labelKey) : collateralTypeCd,
+        description: description.trim(),
+        ownershipTypeCd: Number(ownershipTypeCd),
+        marketValue: mv,
+        executionDate,
+      });
+      setDescription("");
+      setMarketValue("");
+      setExecutionDate("");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Building className="h-4 w-4 text-teal-600" aria-hidden="true" />
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">{t("title")}</h3>
+              <p className="text-xs text-muted">
+                {isMortgageRequired ? t("requiredSubtitle") : t("optionalSubtitle")}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone={isMortgageRequired ? "warning" : "neutral"}>
+              {isMortgageRequired ? t("schemeRequired") : t("schemeNotRequired")}
+            </Badge>
+            <Badge tone="info">
+              {t("totalValueBadge", {
+                amount: money(totalValue),
+                coverage: coverageRatio != null ? `${coverageRatio}%` : "—",
+              })}
+            </Badge>
+          </div>
+        </div>
+
+        <Alert tone="info">{t("depositFreezeSeparateNote")}</Alert>
+
+        {persistedMortgages.length === 0 && pendingMortgages.length === 0 ? (
+          <p className="text-xs text-muted">{t("empty")}</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {persistedMortgages.map((m) => (
+              <div
+                key={m.mortgage_id}
+                className="rounded-lg border border-border bg-surface-muted/30 p-3 text-xs space-y-1.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-[10px] font-bold uppercase text-teal-700 dark:text-teal-300">
+                      {m.mortgage_no}
+                    </span>
+                    <p className="font-semibold text-foreground">
+                      {m.mortgage_description}
+                    </p>
+                  </div>
+                  <Badge tone={m.release_date ? "neutral" : "info"}>
+                    {m.release_date ? t("released") : m.collateral_type}
+                  </Badge>
+                </div>
+                <p>
+                  {t("marketValue")}:{" "}
+                  <span className="font-semibold tabular-nums">
+                    {money(m.market_value ?? 0)}
+                  </span>
+                </p>
+                {m.ownership_type ? (
+                  <p className="text-muted">
+                    {t("ownershipLabel")}: {m.ownership_type}
+                  </p>
+                ) : null}
+                {!m.release_date ? (
+                  <div className="pt-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={savingChild}
+                      onClick={() => onReleasePersistedMortgage(m.mortgage_id)}
+                    >
+                      {t("releaseButton")}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ))}
+
+            {pendingMortgages.map((m) => (
+              <div
+                key={m.localId}
+                className="rounded-lg border border-dashed border-border bg-surface-muted/30 p-3 text-xs space-y-1.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase text-muted">
+                      {m.collateralLabel}
+                    </span>
+                    <p className="font-semibold text-foreground">{m.description}</p>
+                  </div>
+                  <Badge tone="neutral">{t("queuedBadge")}</Badge>
+                </div>
+                <p>
+                  {t("marketValue")}:{" "}
+                  <span className="font-semibold tabular-nums">
+                    {money(m.marketValue)}
+                  </span>
+                </p>
+                <div className="pt-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    icon={Trash2}
+                    onClick={() => onRemovePendingMortgage(m.localId)}
+                  >
+                    {t("removeQueued")}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Inline Add Asset Form */}
+        <div className="space-y-3 border-t border-border pt-3">
+          {error ? <Alert tone="error">{error}</Alert> : null}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <SelectField
+              label={t("collateralType")}
+              value={collateralTypeCd}
+              options={COLLATERAL_OPTIONS.map((o) => ({
+                value: o.value,
+                label: t(o.labelKey),
+              }))}
+              onChange={setCollateralTypeCd}
+            />
+            <SelectField
+              label={t("ownershipLabel")}
+              value={ownershipTypeCd}
+              options={OWNERSHIP_OPTIONS.map((o) => ({
+                value: o.value,
+                label: t(o.labelKey),
+              }))}
+              onChange={setOwnershipTypeCd}
+            />
+            <TextField
+              label={t("marketValue")}
+              value={marketValue}
+              restrict="decimal"
+              onChange={setMarketValue}
+            />
+            <FormField label={t("executionDate")}>
+              <DatePicker value={executionDate} onChange={setExecutionDate} />
+            </FormField>
+          </div>
+          <TextField
+            label={t("description")}
+            required
+            value={description}
+            placeholder={t("descriptionPlaceholder")}
+            onChange={setDescription}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            icon={Plus}
+            disabled={!description.trim() || savingChild}
+            loading={savingChild}
+            onClick={handleAdd}
+          >
+            {applicationId ? t("addNow") : t("queueAsset")}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

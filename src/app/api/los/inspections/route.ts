@@ -51,7 +51,7 @@ export async function GET(request: Request) {
       keyword: search,
       page: readOptionalNumber(searchParams.get("page")),
       per_page: readOptionalNumber(searchParams.get("per_page")),
-    });
+    }, request.signal);
 
     return NextResponse.json({
       success: true,

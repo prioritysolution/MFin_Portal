@@ -4,7 +4,7 @@ import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { requireSessionUser } from "@/lib/auth/bff-scope";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -18,7 +18,7 @@ export async function GET(
       );
     }
 
-    const eligibility = await checkLoanEligibility(applicationId);
+    const eligibility = await checkLoanEligibility(applicationId, request.signal);
     return NextResponse.json({
       success: true,
       message: "Eligibility evaluated successfully",

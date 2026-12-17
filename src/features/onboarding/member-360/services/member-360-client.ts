@@ -14,15 +14,20 @@ export function isMember360ClientError(value: unknown): value is Member360Client
  * Loads the 360 view for a member code (or legacy numeric id).
  * Callers asking for the same code and generation share one request; bump `generation` to refetch.
  */
-export function fetchMember360(code: string, generation = 0): Promise<Member360> {
+export function fetchMember360(
+  code: string,
+  generation = 0,
+  signal?: AbortSignal,
+): Promise<Member360> {
   const params = new URLSearchParams({ member: code });
   return dedupeRequest(
     `member360:${params}#${generation}`,
-    async () => {
+    async (upstreamSignal) => {
       const response = await fetch(`${endpoints.bff.member360}?${params}`, {
         credentials: "same-origin",
         headers: { Accept: "application/json" },
         cache: "no-store",
+        signal: upstreamSignal,
       });
       const payload = (await response.json().catch(() => ({}))) as Envelope<Member360>;
       if (!response.ok || payload.success === false || payload.data == null) {
@@ -33,6 +38,6 @@ export function fetchMember360(code: string, generation = 0): Promise<Member360>
       }
       return payload.data;
     },
-    0,
+    { signal, ttlMs: 0, scope: "auth" },
   );
 }

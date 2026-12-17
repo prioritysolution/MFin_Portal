@@ -20,7 +20,7 @@ export const chargeSetupSaveInputSchema = z
   .object({
     chargeId: z.number().int().positive().optional(),
     chargeName: z.string().trim().min(1).max(100),
-    chargeType: z.number().int().nullable().optional(),
+    chargeType: z.number().int().min(0).nullable().optional(),
     chargeRate: moneySchema.optional(),
     figureCd: z.number().int().positive().optional(),
     maxAmount: moneySchema.nullable().optional(),

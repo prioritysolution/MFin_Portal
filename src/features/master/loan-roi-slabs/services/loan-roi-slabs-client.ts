@@ -81,11 +81,12 @@ function slabsQueryKey(query: LoanSchemeSlabListQuery): string {
 
 export async function fetchLoanSchemeSlabs(
   query: LoanSchemeSlabListQuery = {},
+  signal?: AbortSignal,
 ): Promise<LoanSchemeSlabListResult> {
   const qs = slabsQueryKey(query);
   return dedupeRequest(
     `master:loan-roi-slabs:${qs}`,
-    async () => {
+    async (upstreamSignal) => {
       const response = await fetch(
         `${endpoints.bff.loanRoiSlabs}${qs === "default" ? "" : `?${qs}`}`,
         {
@@ -93,11 +94,12 @@ export async function fetchLoanSchemeSlabs(
           headers: { Accept: "application/json" },
           credentials: "same-origin",
           cache: "no-store",
+          signal: upstreamSignal,
         },
       );
       return parseEnvelope<LoanSchemeSlabListResult>(response);
     },
-    0,
+    { signal, ttlMs: 0, scope: "master" },
   );
 }
 

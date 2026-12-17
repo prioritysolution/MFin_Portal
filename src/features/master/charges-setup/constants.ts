@@ -15,3 +15,9 @@ export const FIGURE_FIXED_OPT_CODE = 1;
 
 /** Opt_Code in group 16: percentage. Rate cannot exceed 100. */
 export const FIGURE_PERCENT_OPT_CODE = 2;
+
+/** Basundhara option code in group 51 for inactive account activation charges. */
+export const DEPOSIT_INACTIVE_ACTIVATION_TYPE_CODE = 13;
+
+/** Basundhara option code in group 51 for dormant account activation charges. */
+export const DEPOSIT_DORMANT_ACTIVATION_TYPE_CODE = 14;

@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { History } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { ModulePageShell } from "@/components/shared/ModulePageShell";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { loanModulePage } from "@/features/loan/loan-screen.data";
+import { fetchMember360 } from "@/features/onboarding/member-360/services/member-360-client";
+import type { Member360KycDocument } from "@/features/onboarding/member-360/types/member-360.types";
+import { LoanLifecycleTimeline } from "./LoanLifecycleTimeline";
 import {
   fetchLoanApplications,
   fetchLoanApplicationTimeline,
@@ -48,7 +51,6 @@ export function LosTrackingView({
   const tApps = useTranslations("los.applications");
   const tModule = useTranslations("loanModule");
   const tCommon = useTranslations("common");
-  const format = useFormatter();
   const [rows, setRows] = useState<LoanApplicationRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -70,6 +72,7 @@ export function LosTrackingView({
   const [timelineEvents, setTimelineEvents] = useState<
     LoanApplicationTimelineEvent[]
   >([]);
+  const [timelineKyc, setTimelineKyc] = useState<Member360KycDocument[]>([]);
   const [loadingTimeline, setLoadingTimeline] = useState(false);
 
   const pageMeta = useMemo(
@@ -129,17 +132,19 @@ export function LosTrackingView({
     void load();
   }, [load]);
 
-  const money = (val: number | null | undefined) => {
-    if (val == null) return "—";
-    return format.number(val, { style: "currency", currency: "INR" });
-  };
-
   const handleOpenTimeline = async (app: LoanApplicationRow) => {
     setTrackingApp(app);
     setLoadingTimeline(true);
+    setTimelineKyc([]);
     try {
-      const evts = await fetchLoanApplicationTimeline(app.application_id);
+      const [evts, m360] = await Promise.all([
+        fetchLoanApplicationTimeline(app.application_id),
+        app.member_ref_code
+          ? fetchMember360(app.member_ref_code).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       setTimelineEvents(evts);
+      if (m360?.kyc) setTimelineKyc(m360.kyc);
     } catch {
       setTimelineEvents([]);
     } finally {
@@ -297,7 +302,7 @@ export function LosTrackingView({
           borrower: trackingApp?.member_name ?? "",
           owner: trackingApp?.current_owner ?? "",
         })}
-        size="lg"
+        size="xl"
         onClose={() => setTrackingApp(null)}
         footer={
           <div className="flex justify-end">
@@ -307,60 +312,12 @@ export function LosTrackingView({
           </div>
         }
       >
-        {loadingTimeline ? (
-          <div className="flex h-48 items-center justify-center">
-            <div className="h-6 w-6 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" />
-          </div>
-        ) : timelineEvents.length === 0 ? (
-          <div className="py-8 text-center text-xs text-slate-500">
-            {t("timeline.empty")}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="relative ml-4 space-y-6 border-l-2 border-teal-500/30 pl-6">
-              {timelineEvents.map((evt) => (
-                <div key={evt.seq} className="relative">
-                  <span className="absolute -left-[31px] top-0 flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-[10px] font-bold text-white">
-                    {evt.seq}
-                  </span>
-                  <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                        {stageLabel(evt.stage)}
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        {evt.date}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-600">
-                      {t("timeline.actionBy", { name: evt.by })}
-                    </p>
-                    {evt.result ? (
-                      <p className="mt-0.5 text-xs font-semibold text-teal-700">
-                        {t("timeline.outcome", { result: evt.result })}
-                      </p>
-                    ) : null}
-                    {evt.amount ? (
-                      <p className="mt-0.5 text-xs text-slate-700">
-                        {t("timeline.amount", { amount: money(evt.amount) })}
-                      </p>
-                    ) : null}
-                    {evt.ref_no ? (
-                      <p className="font-mono text-[11px] text-slate-500">
-                        {t("timeline.ref", { ref: evt.ref_no })}
-                      </p>
-                    ) : null}
-                    {evt.remarks ? (
-                      <p className="mt-2 rounded border border-slate-100 bg-slate-50 p-2 text-xs italic text-slate-600">
-                        &ldquo;{evt.remarks}&rdquo;
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        <LoanLifecycleTimeline
+          application={trackingApp}
+          events={timelineEvents}
+          kycDocs={timelineKyc}
+          loading={loadingTimeline}
+        />
       </Modal>
     </ModulePageShell>
   );

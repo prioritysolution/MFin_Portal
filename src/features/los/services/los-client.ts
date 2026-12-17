@@ -1,12 +1,24 @@
 /**
  * Browser-safe LOS and Loan Application helpers — BFF only.
+ * Uses `bffGet`, `bffMutate`, `dedupeRequest`, and `AbortSignal` forwarding
+ * without caching sensitive application, balance, KYC, or approval payloads.
  */
 
 import { endpoints } from "@/lib/api/endpoints";
 import { financeApprovalBffPath } from "@/lib/api/finance-approval-endpoints";
 import { convertApiDates } from "@/lib/api/api-dates";
 import { isoDateToApi } from "@/lib/date-format";
-import { readApprovalData, readApprovalList } from "@/features/finance-approval/services/finance-approval-client";
+import {
+  bffGet,
+  bffMutate,
+  buildBffSearchParams,
+  dedupeRequest,
+  isBffClientError,
+} from "@/lib/client";
+import {
+  readApprovalData,
+  readApprovalList,
+} from "@/features/finance-approval/services/finance-approval-client";
 import type {
   LoanApplicationAddInput,
   LoanApplicationBulkAddInput,
@@ -29,8 +41,6 @@ import type {
   LoanBorrowerLookupItem,
   LoanBorrowerLookupQuery,
   LoanEligibilityResult,
-  LoanInspectionAddInput,
-  LoanInspectionEditInput,
   LoanInspectionListQuery,
   LoanInspectionRow,
   LoanSanctionPreviewQuery,
@@ -44,45 +54,32 @@ export type LosClientError = {
   details?: unknown;
 };
 
-type RawEnvelope = {
-  success?: boolean;
-  message?: string;
-  data?: unknown;
-  meta?: unknown;
-  errors?: unknown;
-};
+const LOS_INVALIDATION_KEYS = [
+  "los:applications:*",
+  "los:application:*",
+  "los:approvals:*",
+  "los:inspections:*",
+  "los:children:*",
+  "los:sanction-preview:*",
+];
 
-async function parseRawEnvelope(response: Response): Promise<{ data: unknown; meta?: unknown }> {
-  let payload: RawEnvelope = {};
-  try {
-    payload = (await response.json()) as RawEnvelope;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: LosClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 422
-            ? "VALIDATION"
-            : response.status === 404
-              ? "NOT_FOUND"
-              : "UNEXPECTED",
+function toLosClientError(error: unknown): LosClientError {
+  if (isBffClientError(error)) {
+    return {
+      status: error.status,
+      message: error.message,
+      code: error.code,
+      details: error.details,
     };
-    throw error;
   }
-
-  return { data: payload.data, meta: payload.meta };
-}
-
-async function parseEnvelope<T>(response: Response): Promise<T> {
-  const { data } = await parseRawEnvelope(response);
-  return data as T;
+  if (isLosClientError(error)) {
+    return error;
+  }
+  return {
+    status: 500,
+    message: error instanceof Error ? error.message : "Request failed",
+    code: "UNEXPECTED",
+  };
 }
 
 export function isLosClientError(value: unknown): value is LosClientError {
@@ -104,11 +101,15 @@ function extractArray<T>(data: unknown): T[] {
   return [];
 }
 
-function extractItemsAndTotal<T>(data: unknown, meta: unknown): { items: T[]; total: number } {
+function extractItemsAndTotal<T>(
+  data: unknown,
+  meta?: unknown,
+): { items: T[]; total: number } {
   let items: T[] = [];
-  let total = typeof (meta as Record<string, unknown> | undefined)?.total === "number"
-    ? ((meta as Record<string, unknown>).total as number)
-    : 0;
+  let total =
+    typeof (meta as Record<string, unknown> | undefined)?.total === "number"
+      ? ((meta as Record<string, unknown>).total as number)
+      : 0;
 
   if (Array.isArray(data)) {
     items = data as T[];
@@ -124,74 +125,117 @@ function extractItemsAndTotal<T>(data: unknown, meta: unknown): { items: T[]; to
   return { items, total };
 }
 
+async function losGet<T>(
+  dedupeKey: string,
+  path: string,
+  searchParams?: Record<string, string | number | boolean | null | undefined>,
+  signal?: AbortSignal,
+): Promise<T> {
+  try {
+    const qs = searchParams ? buildBffSearchParams(searchParams).toString() : "";
+    const url = qs ? `${path}?${qs}` : path;
+    return await bffGet<T>(url, {
+      dedupeKey,
+      signal,
+      ttlMs: 0,
+      scope: "auth",
+    });
+  } catch (error) {
+    if (
+      error instanceof DOMException &&
+      error.name === "AbortError"
+    ) {
+      throw error;
+    }
+    throw toLosClientError(error);
+  }
+}
+
+async function losPost<T>(body: unknown, path: string = endpoints.bff.loanApplications): Promise<T> {
+  try {
+    return await bffMutate<T>(path, body, {
+      invalidateKeys: LOS_INVALIDATION_KEYS,
+    });
+  } catch (error) {
+    throw toLosClientError(error);
+  }
+}
+
 /* ─── Borrower Lookup ─────────────────────────────────────────────────── */
 
 export async function fetchBorrowerLookup(
   query: LoanBorrowerLookupQuery = {},
   signal?: AbortSignal,
 ): Promise<{ items: LoanBorrowerLookupItem[]; total: number }> {
-  const params = new URLSearchParams();
-  if (query.keyword) params.set("keyword", query.keyword);
-  if (query.branch_id != null) params.set("branch_id", String(query.branch_id));
-  if (query.group_id != null) params.set("group_id", String(query.group_id));
-  if (query.center_id != null) params.set("center_id", String(query.center_id));
-  if (query.cust_type_cd != null) params.set("cust_type_cd", String(query.cust_type_cd));
-  if (query.eligible_only !== undefined) params.set("eligible_only", query.eligible_only ? "1" : "0");
-  if (query.page != null) params.set("page", String(query.page));
-  if (query.per_page != null) params.set("per_page", String(query.per_page));
-
-  const url = `${endpoints.bff.loanBorrowerLookup}${params.toString() ? `?${params.toString()}` : ""}`;
-  const res = await fetch(url, {
-    headers: { Accept: "application/json" },
-    cache: "no-store",
+  const params = {
+    keyword: query.keyword,
+    branch_id: query.branch_id,
+    group_id: query.group_id,
+    center_id: query.center_id,
+    cust_type_cd: query.cust_type_cd,
+    eligible_only:
+      query.eligible_only !== undefined ? (query.eligible_only ? 1 : 0) : undefined,
+    page: query.page,
+    per_page: query.per_page,
+  };
+  const key = JSON.stringify(params);
+  const data = await losGet<unknown>(
+    `los:borrowers:${key}`,
+    endpoints.bff.loanBorrowerLookup,
+    params,
     signal,
-  });
-  const { data, meta } = await parseRawEnvelope(res);
-
-  return extractItemsAndTotal<LoanBorrowerLookupItem>(data, meta);
+  );
+  return extractItemsAndTotal<LoanBorrowerLookupItem>(data);
 }
 
 /* ─── Loan Applications ───────────────────────────────────────────────── */
 
 export async function fetchLoanApplications(
   query: LoanApplicationListQuery = {},
+  signal?: AbortSignal,
 ): Promise<LoanApplicationListResult> {
-  const params = new URLSearchParams();
-  if (query.page != null) params.set("page", String(query.page));
-  if (query.per_page != null) params.set("per_page", String(query.per_page));
-  if (query.keyword) params.set("keyword", query.keyword);
-  if (query.stage) params.set("stage", query.stage);
-  if (query.application_id != null) params.set("application_id", String(query.application_id));
-  if (query.scheme_id != null) params.set("scheme_id", String(query.scheme_id));
-  if (query.branch_id != null) params.set("branch_id", String(query.branch_id));
-  if (query.fo_id != null) params.set("fo_id", String(query.fo_id));
-  if (query.cust_type_cd != null) params.set("cust_type_cd", String(query.cust_type_cd));
-  if (query.appl_status_cd != null) params.set("appl_status_cd", String(query.appl_status_cd));
-  if (query.member_id != null) params.set("member_id", String(query.member_id));
-  if (query.group_id != null) params.set("group_id", String(query.group_id));
-  if (query.from_date) params.set("from_date", query.from_date);
-  if (query.to_date) params.set("to_date", query.to_date);
-
-  const url = `${endpoints.bff.loanApplications}${params.toString() ? `?${params.toString()}` : ""}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  const { data, meta } = await parseRawEnvelope(res);
+  const params = {
+    page: query.page,
+    per_page: query.per_page,
+    keyword: query.keyword,
+    stage: query.stage,
+    application_id: query.application_id,
+    scheme_id: query.scheme_id,
+    branch_id: query.branch_id,
+    fo_id: query.fo_id,
+    cust_type_cd: query.cust_type_cd,
+    appl_status_cd: query.appl_status_cd,
+    member_id: query.member_id,
+    group_id: query.group_id,
+    from_date: query.from_date,
+    to_date: query.to_date,
+  };
+  const data = await losGet<unknown>(
+    `los:applications:${JSON.stringify(params)}`,
+    endpoints.bff.loanApplications,
+    params,
+    signal,
+  );
 
   let items: LoanApplicationRow[] = [];
-  let paginationMeta: LoanApplicationListResult["meta"] = (meta as LoanApplicationListResult["meta"]) ?? {
+  let paginationMeta: LoanApplicationListResult["meta"] = {
     total: 0,
-    page: 1,
-    per_page: 20,
+    page: query.page ?? 1,
+    per_page: query.per_page ?? 20,
     last_page: 1,
     has_more: false,
   };
 
   if (Array.isArray(data)) {
     items = data as LoanApplicationRow[];
+    paginationMeta.total = items.length;
   } else if (data && typeof data === "object") {
     const obj = data as Record<string, unknown>;
     if (Array.isArray(obj.items)) {
       items = obj.items as LoanApplicationRow[];
-      if (obj.meta) paginationMeta = obj.meta as LoanApplicationListResult["meta"];
+      if (obj.meta) {
+        paginationMeta = obj.meta as LoanApplicationListResult["meta"];
+      }
     }
   }
 
@@ -203,79 +247,77 @@ export async function fetchLoanApplications(
 
 export async function fetchLoanApplicationDetail(
   applicationId: number,
+  signal?: AbortSignal,
 ): Promise<LoanApplicationDetail> {
-  const url = `${endpoints.bff.loanApplications}/${applicationId}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  return parseEnvelope<LoanApplicationDetail>(res);
+  return losGet<LoanApplicationDetail>(
+    `los:application:${applicationId}`,
+    `${endpoints.bff.loanApplications}/${applicationId}`,
+    undefined,
+    signal,
+  );
 }
 
 export async function submitLoanApplication(
   input: LoanApplicationAddInput,
 ): Promise<LoanApplicationDetail> {
-  const res = await fetch(endpoints.bff.loanApplications, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ action: "create", ...input }),
-  });
-  return parseEnvelope<LoanApplicationDetail>(res);
+  return losPost<LoanApplicationDetail>({ action: "create", ...input });
 }
 
 export async function submitLoanApplicationBulk(
   input: LoanApplicationBulkAddInput,
 ): Promise<LoanApplicationDetail> {
-  const res = await fetch(endpoints.bff.loanApplications, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ action: "bulk_create", ...input }),
-  });
-  return parseEnvelope<LoanApplicationDetail>(res);
+  return losPost<LoanApplicationDetail>({ action: "bulk_create", ...input });
 }
 
 export async function updateLoanApplication(
   input: LoanApplicationEditInput,
 ): Promise<LoanApplicationDetail> {
-  const res = await fetch(endpoints.bff.loanApplications, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ action: "edit", ...input }),
-  });
-  return parseEnvelope<LoanApplicationDetail>(res);
+  return losPost<LoanApplicationDetail>({ action: "edit", ...input });
 }
 
 export async function updateLoanApplicationStatus(
   input: LoanApplicationStatusInput,
 ): Promise<LoanApplicationRow> {
-  const res = await fetch(endpoints.bff.loanApplications, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ action: "status", ...input }),
-  });
-  return parseEnvelope<LoanApplicationRow>(res);
+  return losPost<LoanApplicationRow>({ action: "status", ...input });
 }
 
 export async function fetchLoanApplicationTimeline(
   applicationId: number,
+  signal?: AbortSignal,
 ): Promise<LoanApplicationTimelineEvent[]> {
-  const url = `${endpoints.bff.loanApplications}/${applicationId}/timeline`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  const { data } = await parseRawEnvelope(res);
+  const data = await losGet<unknown>(
+    `los:application:${applicationId}:timeline`,
+    `${endpoints.bff.loanApplications}/${applicationId}/timeline`,
+    undefined,
+    signal,
+  );
   return extractArray<LoanApplicationTimelineEvent>(data);
 }
 
 export async function fetchLoanEligibility(
   applicationId: number,
+  signal?: AbortSignal,
 ): Promise<LoanEligibilityResult> {
-  const url = `${endpoints.bff.loanApplications}/${applicationId}/eligibility`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  return parseEnvelope<LoanEligibilityResult>(res);
+  return losGet<LoanEligibilityResult>(
+    `los:application:${applicationId}:eligibility`,
+    `${endpoints.bff.loanApplications}/${applicationId}/eligibility`,
+    undefined,
+    signal,
+  );
 }
 
 /* ─── Charges ─────────────────────────────────────────────────────────── */
 
-export async function fetchCharges(applicationId: number): Promise<LoanApplicationCharge[]> {
-  const url = `${endpoints.bff.loanApplicationCharges}?application_id=${applicationId}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  const { data } = await parseRawEnvelope(res);
+export async function fetchCharges(
+  applicationId: number,
+  signal?: AbortSignal,
+): Promise<LoanApplicationCharge[]> {
+  const data = await losGet<unknown>(
+    `los:children:charges:${applicationId}`,
+    endpoints.bff.loanApplicationCharges,
+    { application_id: applicationId },
+    signal,
+  );
   return extractArray<LoanApplicationCharge>(data);
 }
 
@@ -283,20 +325,24 @@ export async function saveCharge(
   data: Record<string, unknown>,
   action: "add" | "edit" | "status" = "add",
 ): Promise<LoanApplicationCharge> {
-  const res = await fetch(endpoints.bff.loanApplicationCharges, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ action, ...data }),
-  });
-  return parseEnvelope<LoanApplicationCharge>(res);
+  return losPost<LoanApplicationCharge>(
+    { action, ...data },
+    endpoints.bff.loanApplicationCharges,
+  );
 }
 
 /* ─── Guarantors ──────────────────────────────────────────────────────── */
 
-export async function fetchGuarantors(applicationId: number): Promise<LoanApplicationGuarantor[]> {
-  const url = `${endpoints.bff.loanGuarantors}?application_id=${applicationId}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  const { data } = await parseRawEnvelope(res);
+export async function fetchGuarantors(
+  applicationId: number,
+  signal?: AbortSignal,
+): Promise<LoanApplicationGuarantor[]> {
+  const data = await losGet<unknown>(
+    `los:children:guarantors:${applicationId}`,
+    endpoints.bff.loanGuarantors,
+    { application_id: applicationId },
+    signal,
+  );
   return extractArray<LoanApplicationGuarantor>(data);
 }
 
@@ -304,20 +350,24 @@ export async function saveGuarantor(
   body: Record<string, unknown>,
   action: "add" | "edit" | "status" = "add",
 ): Promise<LoanApplicationGuarantor> {
-  const res = await fetch(endpoints.bff.loanGuarantors, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ action, ...body }),
-  });
-  return parseEnvelope<LoanApplicationGuarantor>(res);
+  return losPost<LoanApplicationGuarantor>(
+    { action, ...body },
+    endpoints.bff.loanGuarantors,
+  );
 }
 
 /* ─── Mortgages / Collateral ──────────────────────────────────────────── */
 
-export async function fetchMortgages(applicationId: number): Promise<LoanApplicationMortgage[]> {
-  const url = `${endpoints.bff.loanMortgages}?application_id=${applicationId}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  const { data } = await parseRawEnvelope(res);
+export async function fetchMortgages(
+  applicationId: number,
+  signal?: AbortSignal,
+): Promise<LoanApplicationMortgage[]> {
+  const data = await losGet<unknown>(
+    `los:children:mortgages:${applicationId}`,
+    endpoints.bff.loanMortgages,
+    { application_id: applicationId },
+    signal,
+  );
   return extractArray<LoanApplicationMortgage>(data);
 }
 
@@ -325,20 +375,24 @@ export async function saveMortgage(
   data: Record<string, unknown>,
   action: "add" | "edit" | "status" = "add",
 ): Promise<LoanApplicationMortgage> {
-  const res = await fetch(endpoints.bff.loanMortgages, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ action, ...data }),
-  });
-  return parseEnvelope<LoanApplicationMortgage>(res);
+  return losPost<LoanApplicationMortgage>(
+    { action, ...data },
+    endpoints.bff.loanMortgages,
+  );
 }
 
 /* ─── Projects ────────────────────────────────────────────────────────── */
 
-export async function fetchProjects(applicationId: number): Promise<LoanApplicationProject[]> {
-  const url = `${endpoints.bff.loanProjects}?application_id=${applicationId}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  const { data } = await parseRawEnvelope(res);
+export async function fetchProjects(
+  applicationId: number,
+  signal?: AbortSignal,
+): Promise<LoanApplicationProject[]> {
+  const data = await losGet<unknown>(
+    `los:children:projects:${applicationId}`,
+    endpoints.bff.loanProjects,
+    { application_id: applicationId },
+    signal,
+  );
   return extractArray<LoanApplicationProject>(data);
 }
 
@@ -346,20 +400,24 @@ export async function saveProject(
   data: Record<string, unknown>,
   action: "add" | "edit" = "add",
 ): Promise<LoanApplicationProject> {
-  const res = await fetch(endpoints.bff.loanProjects, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ action, ...data }),
-  });
-  return parseEnvelope<LoanApplicationProject>(res);
+  return losPost<LoanApplicationProject>(
+    { action, ...data },
+    endpoints.bff.loanProjects,
+  );
 }
 
 /* ─── Deposit Freezes ─────────────────────────────────────────────────── */
 
-export async function fetchDepositFreezes(applicationId: number): Promise<LoanApplicationDepositFreeze[]> {
-  const url = `${endpoints.bff.loanDepositFreezes}?application_id=${applicationId}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  const { data } = await parseRawEnvelope(res);
+export async function fetchDepositFreezes(
+  applicationId: number,
+  signal?: AbortSignal,
+): Promise<LoanApplicationDepositFreeze[]> {
+  const data = await losGet<unknown>(
+    `los:children:freezes:${applicationId}`,
+    endpoints.bff.loanDepositFreezes,
+    { application_id: applicationId },
+    signal,
+  );
   return extractArray<LoanApplicationDepositFreeze>(data);
 }
 
@@ -367,49 +425,48 @@ export async function saveDepositFreeze(
   data: Record<string, unknown>,
   action: "add" | "edit" | "status" = "add",
 ): Promise<LoanApplicationDepositFreeze> {
-  const res = await fetch(endpoints.bff.loanDepositFreezes, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ action, ...data }),
-  });
-  return parseEnvelope<LoanApplicationDepositFreeze>(res);
+  return losPost<LoanApplicationDepositFreeze>(
+    { action, ...data },
+    endpoints.bff.loanDepositFreezes,
+  );
 }
 
 /* ─── Field Verification & Inspections ────────────────────────────────── */
 
 export async function fetchLoanInspections(
   query: LoanInspectionListQuery = {},
+  signal?: AbortSignal,
 ): Promise<{ items: LoanInspectionRow[]; total: number }> {
-  const params = new URLSearchParams();
-  if (query.pending_only) params.set("pending_only", "1");
-  if (query.application_id != null) params.set("application_id", String(query.application_id));
-  if (query.inspection_id != null) params.set("inspection_id", String(query.inspection_id));
-  if (query.fo_id != null) params.set("fo_id", String(query.fo_id));
-  if (query.branch_id != null) params.set("branch_id", String(query.branch_id));
-  if (query.inspection_result_cd != null) params.set("inspection_result_cd", String(query.inspection_result_cd));
-  if (query.from_date) params.set("from_date", query.from_date);
-  if (query.to_date) params.set("to_date", query.to_date);
-  if (query.keyword) params.set("keyword", query.keyword);
-  if (query.page != null) params.set("page", String(query.page));
-  if (query.per_page != null) params.set("per_page", String(query.per_page));
-
-  const url = `${endpoints.bff.loanInspections}${params.toString() ? `?${params.toString()}` : ""}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  const { data, meta } = await parseRawEnvelope(res);
-
-  return extractItemsAndTotal<LoanInspectionRow>(data, meta);
+  const params = {
+    pending_only: query.pending_only ? 1 : undefined,
+    application_id: query.application_id,
+    inspection_id: query.inspection_id,
+    fo_id: query.fo_id,
+    branch_id: query.branch_id,
+    inspection_result_cd: query.inspection_result_cd,
+    from_date: query.from_date,
+    to_date: query.to_date,
+    keyword: query.keyword,
+    page: query.page,
+    per_page: query.per_page,
+  };
+  const data = await losGet<unknown>(
+    `los:inspections:${JSON.stringify(params)}`,
+    endpoints.bff.loanInspections,
+    params,
+    signal,
+  );
+  return extractItemsAndTotal<LoanInspectionRow>(data);
 }
 
 export async function saveLoanInspection(
   data: Record<string, unknown>,
   action: "add" | "edit" = "add",
 ): Promise<LoanInspectionRow> {
-  const res = await fetch(endpoints.bff.loanInspections, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ action, ...data }),
-  });
-  return parseEnvelope<LoanInspectionRow>(res);
+  return losPost<LoanInspectionRow>(
+    { action, ...data },
+    endpoints.bff.loanInspections,
+  );
 }
 
 /* ─── Sanction Preview & Approval ─────────────────────────────────────── */
@@ -419,59 +476,124 @@ export async function fetchSanctionPreview(
   approval = false,
   signal?: AbortSignal,
 ): Promise<LoanSanctionPreviewResult> {
-  const params = new URLSearchParams();
-  params.set("application_id", String(query.application_id));
-  if (query.sanctioned_amount != null) params.set("sanctioned_amount", String(query.sanctioned_amount));
-  if (query.interest_rate != null) params.set("interest_rate", String(query.interest_rate));
-  if (query.loan_duration != null) params.set("loan_duration", String(query.loan_duration));
-  if (query.repay_schedule_cd != null) params.set("repay_schedule_cd", String(query.repay_schedule_cd));
-  if (query.moratorium_days != null) params.set("moratorium_days", String(query.moratorium_days));
-  if (query.first_due_date) params.set("first_due_date", approval ? isoDateToApi(query.first_due_date) ?? query.first_due_date : query.first_due_date);
+  const params = {
+    application_id: query.application_id,
+    sanctioned_amount: query.sanctioned_amount,
+    interest_rate: query.interest_rate,
+    loan_duration: query.loan_duration,
+    repay_schedule_cd: query.repay_schedule_cd,
+    moratorium_days: query.moratorium_days,
+    first_due_date: query.first_due_date
+      ? approval
+        ? (isoDateToApi(query.first_due_date) ?? query.first_due_date)
+        : query.first_due_date
+      : undefined,
+  };
+  const key = `los:sanction-preview:${approval ? "approval" : "los"}:${JSON.stringify(params)}`;
 
-  const path = approval ? `${financeApprovalBffPath}/loan/preview` : endpoints.bff.loanSanctionPreview;
-  const res = await fetch(`${path}?${params.toString()}`, { headers: { Accept: "application/json" }, cache: "no-store", signal });
-  if (approval) return convertApiDates(await readApprovalData<LoanSanctionPreviewResult>(res), "in") as LoanSanctionPreviewResult;
-  return parseEnvelope<LoanSanctionPreviewResult>(res);
+  if (!approval) {
+    return losGet<LoanSanctionPreviewResult>(
+      key,
+      endpoints.bff.loanSanctionPreview,
+      params,
+      signal,
+    );
+  }
+
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v != null && v !== "") sp.set(k, String(v));
+  }
+  return dedupeRequest(
+    key,
+    async (upstreamSignal) => {
+      const res = await fetch(
+        `${financeApprovalBffPath}/loan/preview?${sp.toString()}`,
+        {
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+          signal: upstreamSignal,
+        },
+      );
+      return convertApiDates(
+        await readApprovalData<LoanSanctionPreviewResult>(res),
+        "in",
+      ) as LoanSanctionPreviewResult;
+    },
+    { signal, ttlMs: 0, scope: "auth" },
+  );
 }
 
 export async function fetchLoanApprovals(
   query: LoanApprovalListQuery = {},
   approval = false,
+  signal?: AbortSignal,
 ): Promise<{ items: LoanApprovalRow[]; total: number }> {
-  const params = new URLSearchParams();
-  if (query.pending_only) params.set("pending_only", "1");
-  if (query.approval_status_cd != null) params.set("approval_status_cd", String(query.approval_status_cd));
-  if (query.application_id != null) params.set("application_id", String(query.application_id));
-  if (query.loan_approval_id != null) params.set("loan_approval_id", String(query.loan_approval_id));
-  if (query.branch_id != null) params.set("branch_id", String(query.branch_id));
-  if (query.from_date) params.set("from_date", approval ? isoDateToApi(query.from_date) ?? query.from_date : query.from_date);
-  if (query.to_date) params.set("to_date", approval ? isoDateToApi(query.to_date) ?? query.to_date : query.to_date);
-  if (query.keyword) params.set("keyword", query.keyword);
-  if (query.page != null) params.set("page", String(query.page));
-  if (query.per_page != null) params.set("per_page", String(query.per_page));
+  const params = {
+    pending_only: query.pending_only ? 1 : undefined,
+    approval_status_cd: query.approval_status_cd,
+    application_id: query.application_id,
+    loan_approval_id: query.loan_approval_id,
+    branch_id: query.branch_id,
+    from_date: query.from_date
+      ? approval
+        ? (isoDateToApi(query.from_date) ?? query.from_date)
+        : query.from_date
+      : undefined,
+    to_date: query.to_date
+      ? approval
+        ? (isoDateToApi(query.to_date) ?? query.to_date)
+        : query.to_date
+      : undefined,
+    keyword: query.keyword,
+    page: query.page,
+    per_page: query.per_page,
+  };
+  const key = `los:approvals:${approval ? "approval" : "los"}:${JSON.stringify(params)}`;
 
-  const path = approval ? `${financeApprovalBffPath}/loan` : endpoints.bff.loanApprovals;
-  const url = `${path}${params.toString() ? `?${params.toString()}` : ""}`;
-  const res = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
-  if (approval) {
-    const { items, meta } = await readApprovalList<LoanApprovalRow>(res);
-    return { items: convertApiDates(items, "in") as LoanApprovalRow[], total: meta.total };
+  if (!approval) {
+    const data = await losGet<unknown>(
+      key,
+      endpoints.bff.loanApprovals,
+      params,
+      signal,
+    );
+    return extractItemsAndTotal<LoanApprovalRow>(data);
   }
-  const { data, meta } = await parseRawEnvelope(res);
 
-  return extractItemsAndTotal<LoanApprovalRow>(data, meta);
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v != null && v !== "") sp.set(k, String(v));
+  }
+  const url = `${financeApprovalBffPath}/loan${sp.toString() ? `?${sp.toString()}` : ""}`;
+  return dedupeRequest(
+    key,
+    async (upstreamSignal) => {
+      const res = await fetch(url, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        signal: upstreamSignal,
+      });
+      const { items, meta } = await readApprovalList<LoanApprovalRow>(res);
+      return {
+        items: convertApiDates(items, "in") as LoanApprovalRow[],
+        total: meta.total,
+      };
+    },
+    { signal, ttlMs: 0, scope: "auth" },
+  );
 }
 
 export async function submitLoanApproval(
   input: LoanApprovalAddInput,
   approval = false,
 ): Promise<LoanApprovalAddResult> {
-  const path = approval ? `${financeApprovalBffPath}/loan/action` : endpoints.bff.loanApprovals;
-  const res = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(approval ? convertApiDates(input, "out") : input),
-  });
-  if (approval) return readApprovalData<LoanApprovalAddResult>(res);
-  return parseEnvelope<LoanApprovalAddResult>(res);
+  if (!approval) {
+    return losPost<LoanApprovalAddResult>(input, endpoints.bff.loanApprovals);
+  }
+  return bffMutate<LoanApprovalAddResult>(
+    `${financeApprovalBffPath}/loan/action`,
+    convertApiDates(input, "out"),
+    { invalidateKeys: LOS_INVALIDATION_KEYS },
+  );
 }

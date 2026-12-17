@@ -31,6 +31,7 @@ import { SAVINGS_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-accoun
 import { fetchDepositAccounts } from "@/features/deposits/savings/services/deposit-account-client";
 import { fetchApplOptions } from "@/features/master/appl-options";
 import { fetchChargeSetups } from "@/features/master/charges-setup";
+import { LoanLifecycleTimeline } from "./LoanLifecycleTimeline";
 import {
   APPL_STATUS_REJECTED,
   OPT_RELATION,
@@ -688,6 +689,12 @@ export function LosApplicationDrawer({
                           <dd className="font-semibold text-slate-900">{detail.joint1_name}</dd>
                         </div>
                       )}
+                      {detail.joint2_name && (
+                        <div className="flex justify-between border-b border-slate-100 pb-1.5">
+                          <dt className="text-slate-500">Joint Applicant 2</dt>
+                          <dd className="font-semibold text-slate-900">{detail.joint2_name}</dd>
+                        </div>
+                      )}
                       <div className="flex justify-between">
                         <dt className="text-slate-500">Loan Cycle</dt>
                         <dd className="font-semibold text-slate-900">{detail.loan_cycle}</dd>
@@ -1130,51 +1137,11 @@ export function LosApplicationDrawer({
 
             {/* TIMELINE TAB */}
             {tab === "timeline" && (
-              <div className="space-y-4">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Application History & Timeline</h3>
-                  <p className="text-xs text-slate-500">Chronological lifecycle of events and inspections</p>
-                </div>
-
-                {timeline.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-xs text-slate-500">
-                    No timeline records available yet.
-                  </div>
-                ) : (
-                  <div className="relative border-l-2 border-teal-500/30 pl-6 ml-4 space-y-6">
-                    {timeline.map((evt) => (
-                      <div key={evt.seq} className="relative">
-                        <span className="absolute -left-[31px] top-0 flex h-6 w-6 items-center justify-center rounded-full bg-teal-600 text-white text-[10px] font-bold">
-                          {evt.seq}
-                        </span>
-                        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-sm text-slate-900 uppercase tracking-wide">
-                              {evt.stage.replace("_", " ")}
-                            </span>
-                            <span className="text-xs text-slate-400">{evt.date}</span>
-                          </div>
-                          <p className="mt-1 text-xs text-slate-600">By: <span className="font-semibold text-slate-800">{evt.by}</span></p>
-                          {evt.result && (
-                            <p className="mt-1 text-xs font-semibold text-teal-700">Result: {evt.result}</p>
-                          )}
-                          {evt.amount && (
-                            <p className="mt-1 text-xs text-slate-800">Amount: <span className="font-bold">{money(evt.amount)}</span></p>
-                          )}
-                          {evt.ref_no && (
-                            <p className="text-xs text-slate-500">Reference: {evt.ref_no}</p>
-                          )}
-                          {evt.remarks && (
-                            <p className="mt-2 text-xs italic text-slate-600 bg-slate-50 p-2 rounded border border-slate-100">
-                              &ldquo;{evt.remarks}&rdquo;
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <LoanLifecycleTimeline
+                detail={detail}
+                events={timeline}
+                loading={false}
+              />
             )}
 
             {/* ELIGIBILITY & FOIR TAB */}

@@ -27,6 +27,7 @@ type ChargesSetupTableProps = {
   statusBusyId?: number | null;
   figureOptions: ApplOption[];
   duringOptions: ApplOption[];
+  chargeTypeOptions?: ApplOption[];
   onRetry: () => void;
   onPageChange: (page: number) => void;
   onPageSizeChange: (pageSize: number) => void;
@@ -54,6 +55,7 @@ export function ChargesSetupTable({
   statusBusyId = null,
   figureOptions,
   duringOptions,
+  chargeTypeOptions = [],
   onRetry,
   onPageChange,
   onPageSizeChange,
@@ -88,7 +90,11 @@ export function ChargesSetupTable({
       ...(kind === "deposit" ? [{
         id: "chargeType",
         header: t("chargeTypeLabel"),
-        cell: (row: ChargeSetup) => row.chargeTypeDesc || (row.chargeType != null ? String(row.chargeType) : "—"),
+        cell: (row: ChargeSetup) =>
+          row.chargeTypeDesc ||
+          (row.chargeType != null
+            ? optionLabel(chargeTypeOptions, row.chargeType)
+            : "—"),
       }] : []),
       {
         id: "chargeRate",
@@ -164,7 +170,7 @@ export function ChargesSetupTable({
         ),
       },
     ],
-    [amountFormat, duringOptions, figureOptions, kind, t],
+    [amountFormat, chargeTypeOptions, duringOptions, figureOptions, kind, t],
   );
 
   const caption =

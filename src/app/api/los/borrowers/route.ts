@@ -43,7 +43,7 @@ export async function GET(request: Request) {
       eligible_only: eligibleOnly,
       page: readOptionalNumber(searchParams.get("page")),
       per_page: readOptionalNumber(searchParams.get("per_page")),
-    });
+    }, request.signal);
 
     return NextResponse.json({
       success: true,

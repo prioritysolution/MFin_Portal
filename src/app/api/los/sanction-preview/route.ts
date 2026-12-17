@@ -35,7 +35,7 @@ export async function GET(request: Request) {
       repay_schedule_cd: readOptionalNumber(searchParams.get("repay_schedule_cd")),
       moratorium_days: readOptionalNumber(searchParams.get("moratorium_days")),
       first_due_date: readOptionalText(searchParams.get("first_due_date")),
-    });
+    }, false, request.signal);
 
     return NextResponse.json({
       success: true,

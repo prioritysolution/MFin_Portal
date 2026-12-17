@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Eye, History, Pencil, Plus, RotateCw, ShieldAlert, Sparkles } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { useRouter } from "@/i18n/navigation";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { ModulePageShell } from "@/components/shared/ModulePageShell";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
@@ -31,7 +32,6 @@ import type {
 } from "../types/los.types";
 
 const LosApplicationDrawer = dynamic(() => import("./LosApplicationDrawer").then((mod) => mod.LosApplicationDrawer));
-const LosApplicationFormModal = dynamic(() => import("./LosApplicationFormModal").then((mod) => mod.LosApplicationFormModal));
 
 function stageTone(stage: string): BadgeTone {
   if (stage === "disbursed") return "success";
@@ -64,6 +64,7 @@ export function LosApplicationsView({
   const t = useTranslations("los.applications");
   const tCommon = useTranslations("common");
   const format = useFormatter();
+  const router = useRouter();
   const [rows, setRows] = useState<LoanApplicationRow[]>([]);
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<LoanApplicationSummary | null>(null);
@@ -82,12 +83,8 @@ export function LosApplicationsView({
   const [selectedAppId, setSelectedAppId] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<"overview" | "timeline" | "eligibility">("overview");
-  const [formModalOpen, setFormModalOpen] = useState(false);
   const [drawerOpened, setDrawerOpened] = useState(false);
-  const [formOpened, setFormOpened] = useState(false);
   useEffect(() => { if (drawerOpen) setDrawerOpened(true); }, [drawerOpen]);
-  useEffect(() => { if (formModalOpen) setFormOpened(true); }, [formModalOpen]);
-  const [editingApp, setEditingApp] = useState<LoanApplicationRow | null>(null);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [statusApp, setStatusApp] = useState<LoanApplicationRow | null>(null);
 
@@ -388,10 +385,7 @@ export function LosApplicationsView({
             <Button
               type="button"
               icon={Plus}
-              onClick={() => {
-                setEditingApp(null);
-                setFormModalOpen(true);
-              }}
+              onClick={() => router.push("/los/applications/new")}
             >
               {t("create")}
             </Button>
@@ -460,10 +454,9 @@ export function LosApplicationsView({
                     variant="secondary"
                     icon={Pencil}
                     tooltip={t("actions.edit")}
-                    onClick={() => {
-                      setEditingApp(row);
-                      setFormModalOpen(true);
-                    }}
+                    onClick={() =>
+                      router.push(`/los/applications/${row.application_id}/edit`)
+                    }
                   />
                 )}
                 {row.appl_status_cd !== APPL_STATUS_APPROVED &&
@@ -495,17 +488,6 @@ export function LosApplicationsView({
         onApplicationUpdated={() => {
           void load();
           setSuccessMessage("Application updated");
-        }}
-      />}
-
-      {/* Create / Edit Modal */}
-      {(formModalOpen || formOpened) && <LosApplicationFormModal
-        open={formModalOpen}
-        editingApp={editingApp}
-        onClose={() => setFormModalOpen(false)}
-        onSuccess={() => {
-          void load();
-          setSuccessMessage(editingApp ? "Application updated successfully" : "Application created successfully");
         }}
       />}
 

@@ -40,6 +40,8 @@ export function mapChargeSetupDto(
     figureCd: asNumber(dto.figure_cd),
     figureDesc: dto.figure_desc ?? "",
     maxAmount: asNumber(dto.max_amount),
+    minBalance: kind === "deposit" ? asNumber(dto.min_balance) : null,
+    periodBased: kind === "deposit" ? asNumber(dto.period_based) : null,
     taxPercent: asNumber(dto.tax_prcent) ?? 0,
     duringCd: asNumber(
       kind === "deposit" ? dto.charges_during_cd : dto.deduct_during_cd,

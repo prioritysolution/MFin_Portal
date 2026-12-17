@@ -49,7 +49,7 @@ export async function GET(request: Request) {
       group_id: readOptionalNumber(searchParams.get("group_id")),
       from_date: readOptionalText(searchParams.get("from_date")),
       to_date: readOptionalText(searchParams.get("to_date")),
-    });
+    }, request.signal);
 
     return NextResponse.json({
       success: true,

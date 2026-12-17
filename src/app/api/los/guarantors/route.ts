@@ -19,7 +19,7 @@ export async function GET(request: Request) {
         { status: 422 },
       );
     }
-    const guarantors = await listLoanApplicationGuarantors(applicationId);
+    const guarantors = await listLoanApplicationGuarantors(applicationId, request.signal);
     return NextResponse.json({
       success: true,
       message: "Guarantors retrieved successfully",
