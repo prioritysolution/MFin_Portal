@@ -160,6 +160,8 @@
     "refresh": "ରିଫ୍ରେସ୍"
   },
   "savingsBatchReport": {
+    "queuedExport": "ସମସ୍ତ ଧାଡ଼ି (ପୃଷ୍ଠଭୂମିରେ)",
+    "serial": "କ୍ରମ",
     "dateRange": "ତାରିଖ ସୀମା",
     "selectBranch": "ଏକ ଶାଖା ବାଛନ୍ତୁ।",
     "branchAssignment": "ଏହି ରିପୋର୍ଟ ଚଲାଇବା ପାଇଁ ଆପଣଙ୍କ ଆକାଉଣ୍ଟକୁ ଏକ ଶାଖା ନିର୍ଦ୍ଧାରିତ ହେବା ଆବଶ୍ୟକ।",

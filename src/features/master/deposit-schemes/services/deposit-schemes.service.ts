@@ -72,6 +72,7 @@ function parseDepositSchemeRow(row: unknown): DepositSchemeSetup | null {
 /** Laravel: GET /api/DepositSchemeList */
 export async function listDepositSchemes(
   query: DepositSchemeListQuery = {},
+  signal?: AbortSignal,
 ): Promise<DepositSchemeListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -80,6 +81,7 @@ export async function listDepositSchemes(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           page: query.page ?? 1,
           per_page: clampPerPage(query.perPage),

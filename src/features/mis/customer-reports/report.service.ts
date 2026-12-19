@@ -39,7 +39,7 @@ const row = z.object({
 });
 const envelope = z.object({ success: z.literal(true), data: z.array(row), meta: z.object({ total: z.coerce.number().int().nonnegative(), page: positive, per_page: positive, last_page: z.coerce.number().int().nonnegative(), next_page: positive.nullable().optional() }) });
 const decimal = z.string().regex(/^-?\d+(?:\.\d+)?$/);
-const batchSummary = envelope.extend({ data: z.array(row.extend({ batch_id: positive, date, members_paid: count, total_collection: decimal })) });
+const batchSummary = envelope.extend({ data: z.array(row.extend({ batch_id: positive, date, members_paid: z.number().int().nonnegative(), total_collection: decimal })) });
 const batchDetails = envelope.extend({ data: z.array(row.extend({ transaction_id: positive, account_no: z.string(), date, deposit: decimal, savings_balance: decimal.nullable(), total_collection: decimal })) });
 
 export function reportRequest(kind: ReportKind, input: unknown) {

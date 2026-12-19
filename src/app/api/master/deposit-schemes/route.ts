@@ -40,7 +40,7 @@ export async function GET(request: Request) {
       prodTypeCd: readOptionalNumber(searchParams.get("prod_type_cd")),
       isActive: readOptionalNumber(isActiveRaw),
       search,
-    });
+    }, request.signal);
 
     return NextResponse.json({
       success: true,

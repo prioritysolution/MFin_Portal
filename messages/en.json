@@ -160,6 +160,8 @@
     "refresh": "Refresh"
   },
   "savingsBatchReport": {
+    "queuedExport": "All rows (background)",
+    "serial": "Sl",
     "dateRange": "Date range",
     "selectBranch": "Select a branch.",
     "branchAssignment": "Your user account needs a branch assignment to run this report.",

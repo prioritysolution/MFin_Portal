@@ -160,6 +160,8 @@
     "refresh": "रिफ्रेश"
   },
   "savingsBatchReport": {
+    "queuedExport": "सभी पंक्तियाँ (पृष्ठभूमि में)",
+    "serial": "क्रम",
     "dateRange": "दिनांक सीमा",
     "selectBranch": "एक शाखा चुनें।",
     "branchAssignment": "यह रिपोर्ट चलाने के लिए आपके उपयोगकर्ता खाते को एक शाखा आवंटित होनी चाहिए।",

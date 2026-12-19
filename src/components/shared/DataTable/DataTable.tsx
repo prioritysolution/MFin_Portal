@@ -109,11 +109,12 @@ export function DataTable<T>({
   useEffect(() => { reachEndRef.current = onReachEnd; }, [onReachEnd]);
   useEffect(() => { setScrollTop(0); }, [virtualResetKey]);
   useEffect(() => {
-    if (!scrollRequest || handledScrollRequest.current === scrollRequest) return;
+    const element = scrollRef.current;
+    if (!element || !scrollRequest || handledScrollRequest.current === scrollRequest) return;
     handledScrollRequest.current = scrollRequest;
     const index = groups?.rowPositions[scrollRequest.index] ?? scrollRequest.index;
     const position = groups?.rows[index - 1]?.heading != null ? index - 1 : index;
-    scrollRef.current?.scrollTo({ top: position * rowHeight });
+    element.scrollTo({ top: position * rowHeight });
   }, [scrollRequest, rowHeight, groups]);
   useEffect(() => {
     if (!hasReachEnd || loading || error || data.length === 0) return;
