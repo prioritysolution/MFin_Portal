@@ -159,6 +159,25 @@
     "status": "Status",
     "refresh": "Refresh"
   },
+  "savingsBatchReport": {
+    "dateRange": "Date range",
+    "selectBranch": "Select a branch.",
+    "branchAssignment": "Your user account needs a branch assignment to run this report.",
+    "reversedRange": "The start date must be on or before the end date.",
+    "agent": "Agent Name",
+    "allAgents": "All agents",
+    "groupCode": "Group Code",
+    "groupName": "Group Name",
+    "scheme": "Scheme Name",
+    "allSchemes": "All savings schemes",
+    "schemeError": "Unable to load savings schemes.",
+    "membersPaid": "Members Paid",
+    "memberCode": "Member Code",
+    "memberName": "Member Name",
+    "accountNo": "Account No",
+    "collectionMode": "Collection Mode",
+    "summaryNote": "Summary includes posted deposits linked to a batch. Standalone deposits appear in Details."
+  },
   "customerReports": {
     "loadError": "Unable to load the report.",
     "empty": "No results found.",

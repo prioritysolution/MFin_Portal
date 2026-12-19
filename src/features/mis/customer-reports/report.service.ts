@@ -12,10 +12,20 @@ const date = z.iso.date();
 const base = { branch_id: positive.optional(), page: positive.default(1), per_page: positive.max(200).default(50) };
 const customerQuery = z.object({ ...base, as_on_date: date, from_date: date.optional(), to_date: date.optional(), group_id: positive.optional() });
 const savingsQuery = z.object({ ...base, from_date: date, to_date: date, report_type: z.enum(["details", "summary", "workbook"]), group_id: positive.optional(), member_id: positive.optional() });
+const batchSavingsQuery = savingsQuery.extend({
+  report_version: z.union([z.literal(2), z.literal("2")]).transform(() => 2 as const),
+  report_type: z.enum(["details", "summary"]),
+  branch_id: positive,
+  fo_id: positive.optional(),
+  scheme_id: positive.optional(),
+});
 const scalar = z.union([z.string(), z.number(), z.boolean()]).nullish().transform((value) => value == null ? null : String(value));
 const id = z.preprocess((value) => value == null || value === "" ? null : value, positive.nullable());
 const code = z.preprocess((value) => value == null || value === "" ? null : value, z.coerce.number().int().nullable());
+const count = z.coerce.number().int().nonnegative();
 const row = z.object({
+  batch_id: id, fo_id: id, fo_name: scalar, members_paid: z.preprocess((value) => value == null ? null : value, count.nullable()),
+  scheme_id: id, scheme_name: scalar, trans_mode_cd: code, trans_mode_desc: scalar,
   group_id: id, group_code: scalar, group_name: scalar, member_id: id, member_code: scalar, ref_no: scalar, member_name: scalar,
   father_guardian_name: scalar, date_of_birth: scalar, gender: scalar, contact_no: scalar, joining_date: scalar, address: scalar,
   pan_no: scalar, aadhaar_no: scalar, voter_id_no: scalar, occupation: scalar, admission_fees: scalar, bank_name: scalar,
@@ -28,10 +38,14 @@ const row = z.object({
   id_proof: scalar, id_proof_kyc_id: id,
 });
 const envelope = z.object({ success: z.literal(true), data: z.array(row), meta: z.object({ total: z.coerce.number().int().nonnegative(), page: positive, per_page: positive, last_page: z.coerce.number().int().nonnegative(), next_page: positive.nullable().optional() }) });
+const decimal = z.string().regex(/^-?\d+(?:\.\d+)?$/);
+const batchSummary = envelope.extend({ data: z.array(row.extend({ batch_id: positive, date, members_paid: count, total_collection: decimal })) });
+const batchDetails = envelope.extend({ data: z.array(row.extend({ transaction_id: positive, account_no: z.string(), date, deposit: decimal, savings_balance: decimal.nullable(), total_collection: decimal })) });
 
 export function reportRequest(kind: ReportKind, input: unknown) {
   const collection = kind === "savings-collection" || kind === "loan-collection" || kind === "collection-summary";
-  const parsed = (collection ? savingsQuery : customerQuery).safeParse(input);
+  const batchSavings = kind === "savings-collection" && typeof input === "object" && input !== null && "report_version" in input;
+  const parsed = (batchSavings ? batchSavingsQuery : collection ? savingsQuery : customerQuery).safeParse(input);
   if (!parsed.success || (parsed.data.from_date && parsed.data.to_date && parsed.data.from_date > parsed.data.to_date))
     throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid report filters" });
   if (kind !== "collection-summary" && "report_type" in parsed.data && parsed.data.report_type === "workbook") throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid report type" });
@@ -45,10 +59,14 @@ export async function listReport(kind: ReportKind, input: unknown, signal: Abort
   const { path, params } = reportRequest(kind, input);
   const { token } = await requireAuthSession();
   const payload = await api.get<unknown>(path, { accessToken: token, expectEnvelope: false, searchParams: params, signal });
-  const result = envelope.safeParse(payload);
+  const batchSavings = kind === "savings-collection" && "report_version" in params;
+  const schema = batchSavings ? ("report_type" in params && params.report_type === "summary" ? batchSummary : batchDetails) : envelope;
+  const result = schema.safeParse(payload);
   if (!result.success) throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Unexpected report response" });
   if (result.data.meta.page !== params.page) throw new ApiError({ status: 502, code: "UNEXPECTED", message: "The report returned an unexpected page" });
-  return { items: result.data.data, meta: { total: result.data.meta.total, page: result.data.meta.page, perPage: result.data.meta.per_page, lastPage: Math.max(1, result.data.meta.last_page), nextPage: nextReportPage(result.data.meta, result.data.data.length) } };
+  const { data, meta } = result.data;
+  const nextPage = batchSavings ? (meta.next_page != null && meta.next_page > meta.page ? meta.next_page : null) : nextReportPage(meta, data.length);
+  return { items: data, meta: { total: meta.total, page: meta.page, perPage: meta.per_page, lastPage: Math.max(1, meta.last_page), nextPage } };
 }
 
 export async function exportReport(kind: ReportKind, input: unknown, format: "xlsx" | "pdf", scope: "page" | "all", signal: AbortSignal) {

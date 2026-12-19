@@ -1,5 +1,7 @@
 export type ReportKind = "group-members" | "new-customers" | "savings-collection" | "loan-collection" | "collection-summary";
 export type ReportRow = {
+  batch_id: number | null; fo_id: number | null; fo_name: string | null; members_paid: number | null;
+  scheme_id: number | null; scheme_name: string | null; trans_mode_cd: number | null; trans_mode_desc: string | null;
   group_id: number | null; group_code: string | null; group_name: string | null;
   member_id: number | null; member_code: string | null; ref_no: string | null; member_name: string | null;
   father_guardian_name: string | null; date_of_birth: string | null; gender: string | null; contact_no: string | null;

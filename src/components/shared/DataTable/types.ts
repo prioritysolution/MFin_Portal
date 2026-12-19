@@ -45,6 +45,8 @@ export type DataTableProps<T> = {
   columns: ReadonlyArray<DataTableColumn<T>>;
   /** Stable key for each row. Defaults to row index when omitted. */
   getRowKey?: (row: T, rowIndex: number) => string;
+  /** Rows with the same consecutive group key share a section heading. */
+  getRowGroup?: (row: T) => { key: string; heading: ReactNode };
   loading?: boolean;
   error?: boolean;
   errorTitle?: string;

@@ -90,9 +90,10 @@ export function useCenterOptions(branchId?: number | string | null, enabled = tr
 export function useStaffOptions(params: {
   branchId?: number | string | null;
   isFieldStaff?: 0 | 1;
+  includeInactive?: boolean;
   enabled?: boolean;
 } = {}) {
-  const { branchId, isFieldStaff, enabled = true } = params;
+  const { branchId, isFieldStaff, includeInactive = false, enabled = true } = params;
   const [state, setState] = useState<{
     key: string;
     staff: Staff[];
@@ -103,24 +104,27 @@ export function useStaffOptions(params: {
     branchId != null && branchId !== "" && Number.isFinite(Number(branchId))
       ? Number(branchId)
       : undefined;
-  const requestKey = enabled ? `staff:${numericBranchId ?? ""}:${isFieldStaff ?? ""}` : "";
+  const requestKey = enabled ? `staff:${numericBranchId ?? ""}:${isFieldStaff ?? ""}:${includeInactive}` : "";
 
   useEffect(() => {
     if (!requestKey) return;
     const controller = new AbortController();
-    fetchStaffList(
-      {
-        page: 1,
-        perPage: 200,
-        status: 1,
-        branchId: numericBranchId,
-        isFieldStaff,
-      },
-      controller.signal,
-    )
-      .then((res) => {
+    const load = async () => {
+      const staff: Staff[] = [];
+      let page = 1;
+      let lastPage = 1;
+      do {
+        const result = await fetchStaffList({ page, perPage: 200, status: includeInactive ? undefined : 1, branchId: numericBranchId, isFieldStaff }, controller.signal);
+        staff.push(...result.items);
+        lastPage = includeInactive ? result.meta?.lastPage ?? 1 : 1;
+        page += 1;
+      } while (page <= lastPage);
+      return staff;
+    };
+    load()
+      .then((staff) => {
         if (!controller.signal.aborted) {
-          setState({ key: requestKey, staff: res.items ?? [], error: false });
+          setState({ key: requestKey, staff, error: false });
         }
       })
       .catch((caught: unknown) => {
@@ -129,7 +133,7 @@ export function useStaffOptions(params: {
         }
       });
     return () => controller.abort();
-  }, [isFieldStaff, numericBranchId, requestKey]);
+  }, [includeInactive, isFieldStaff, numericBranchId, requestKey]);
 
   const active = Boolean(requestKey);
   const settled = state.key === requestKey;

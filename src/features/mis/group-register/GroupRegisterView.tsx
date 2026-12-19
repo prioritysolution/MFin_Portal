@@ -81,7 +81,7 @@ export function GroupRegisterView({ canPickBranch }: { canPickBranch: boolean })
 
   return <div className="flex min-w-0 flex-col gap-4">
     <ReportHeader title={t("title")} description={t("description")} />
-    <ReportInfo>{t("historyNote")}</ReportInfo>
+    {asOn < today && <ReportInfo>{t("historyNote")}</ReportInfo>}
     <ReportFilters activeCount={Number(asOn !== today) + Number(Boolean(range.fromDate || range.toDate)) + Number(Boolean(branch)) + Number(Boolean(group))} onReset={reset}>
       <DateField label={t("asOn")} required value={asOn} max={today} onChange={(value) => { setAsOn(value || today); setPage(1); }} />
       <DateRangeField label={t("formationRange")} fromLabel={t("from")} toLabel={t("to")} className="sm:!min-w-60" value={range} onChange={(value) => { setRange(value); setPage(1); }} />

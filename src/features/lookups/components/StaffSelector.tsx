@@ -12,6 +12,7 @@ type StaffSelectorProps = {
   onChange: (staffId: string) => void;
   branchId?: number | string | null;
   isFieldStaff?: 0 | 1;
+  includeInactive?: boolean;
   staff?: Staff[];
   allLabel?: string;
   placeholder?: string;
@@ -28,6 +29,7 @@ export function StaffSelector({
   onChange,
   branchId,
   isFieldStaff,
+  includeInactive,
   staff: providedStaff,
   allLabel,
   placeholder,
@@ -40,6 +42,7 @@ export function StaffSelector({
   const { staff: fetchedStaff, loading } = useStaffOptions({
     branchId,
     isFieldStaff,
+    includeInactive,
     enabled: !providedStaff,
   });
   const source = providedStaff ?? fetchedStaff;
