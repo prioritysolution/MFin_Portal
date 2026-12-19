@@ -126,6 +126,7 @@ export const endpoints = {
     loanMortgages: "/api/los/mortgages",
     loanProjects: "/api/los/projects",
     loanDepositFreezes: "/api/los/deposit-freezes",
+    loanDepositCandidates: "/api/los/deposit-candidates",
     loanInspections: "/api/los/inspections",
     loanInspectionPhoto: "/api/los/inspections/photo",
     loanSanctionPreview: "/api/los/sanction-preview",
@@ -277,8 +278,10 @@ export const endpoints = {
     list: "/api/LoanApplicationProjectList",
     add: "/api/LoanApplicationProjectAdd",
     edit: "/api/LoanApplicationProjectEdit",
+    approve: "/api/LoanApplicationProjectApprove",
   },
   loanApplicationDepositFreeze: {
+    candidates: "/api/LoanApplicationDepositCandidates",
     list: "/api/LoanApplicationDepositFreezeList",
     add: "/api/LoanApplicationDepositFreezeAdd",
     edit: "/api/LoanApplicationDepositFreezeEdit",

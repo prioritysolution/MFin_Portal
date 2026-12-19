@@ -11,6 +11,7 @@ import {
 } from "@/lib/api/errors";
 import { env } from "@/lib/config/env";
 import { loanQuoteResponseSchema } from "../schemas/loan-quote.schema";
+import { depositCandidateSchema, type DepositCandidate, type DepositCandidateQuery } from "../schemas/loan-deposit-freeze.schema";
 import { loanMemberBatchSchema } from "../schemas/loan-member-batch.schema";
 import { loanBatchRecoverySchema, type LoanBatchLookup } from "../schemas/loan-batch-recovery.schema";
 import { creditAssessmentHistoryRowSchema, creditAssessmentPageSchema, type CreditAssessmentRequest } from "../schemas/credit-assessment.schema";
@@ -96,6 +97,7 @@ function assertSuccess<T>(payload: LaravelResponse<T>, fallback = "Request faile
       message: (payload && payload.message) || fallback,
       status: 422,
       code: "VALIDATION",
+      details: payload?.errors,
     });
   }
 }
@@ -639,6 +641,15 @@ export async function editLoanApplicationProject(
   });
 }
 
+export async function approveLoanApplicationProject(input: { project_id: number; remarks: string }): Promise<LoanApplicationProject> {
+  return withUnauthorizedClear(async () => {
+    const token = await requireAccessToken();
+    const payload = await api.post<LaravelResponse<LoanApplicationProject>>(endpoints.loanApplicationProject.approve, input, { accessToken: token, expectEnvelope: false });
+    assertSuccess(payload, "Failed to approve project");
+    return payload.data;
+  });
+}
+
 /* ─── Child Records: Deposit Freezes (Lien) ────────────────────────────── */
 
 export async function listLoanApplicationDepositFreezes(
@@ -659,6 +670,28 @@ export async function listLoanApplicationDepositFreezes(
     assertSuccess(payload, "Failed to load deposit freezes");
     if (!Array.isArray(payload.data)) throw new ApiError({ status: 502, code: "SERVER", message: "Invalid deposit freeze list" });
     return payload.data;
+  });
+}
+
+export async function listLoanApplicationDepositCandidates(
+  query: DepositCandidateQuery,
+  signal?: AbortSignal,
+): Promise<{ items: DepositCandidate[]; hasMore: boolean }> {
+  return withUnauthorizedClear(async () => {
+    const accessToken = await requireAccessToken();
+    const payload = await api.get<LaravelResponse<unknown>>(
+      endpoints.loanApplicationDepositFreeze.candidates,
+      { accessToken, expectEnvelope: false, searchParams: query, signal },
+    );
+    assertSuccess(payload, "Failed to load eligible deposit accounts");
+    const rows = depositCandidateSchema.array().safeParse(payload.data);
+    if (!rows.success) throw new ApiError({ status: 502, code: "SERVER", message: "Invalid deposit account candidates" });
+    const page = query.page ?? 1;
+    const perPage = query.per_page ?? 50;
+    const hasMore = payload.meta?.has_more ?? (payload.meta?.last_page != null
+      ? page < payload.meta.last_page
+      : rows.data.length === perPage);
+    return { items: rows.data.filter((row) => row.is_primary_holder), hasMore };
   });
 }
 

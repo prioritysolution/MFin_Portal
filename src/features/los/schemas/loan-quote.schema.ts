@@ -4,7 +4,8 @@ const number = z.number().finite();
 const id = number.int().positive();
 export const loanQuoteRequestSchema = z.object({
   scheme_id: id, application_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  appl_amount: number.positive(), appl_tenure: id, repay_duration_cd: id,
+  appl_amount: number.positive().max(9999999999.99).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 0.0001),
+  appl_tenure: id.max(600), repay_duration_cd: id.max(127),
   purpose_id: id.optional(), member_id: id.optional(),
 }).strict();
 

@@ -34,6 +34,7 @@ export default async function Page({
       defaultBranchId={user?.branchId ?? null}
       defaultBranchName={user?.branchName ?? ""}
       recoveryScope={user ? `${user.orgId}:${user.userId}` : null}
+      canApproveProject={Boolean(user?.isActive && user.isAdmin)}
     />
   );
 }

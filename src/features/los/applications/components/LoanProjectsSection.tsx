@@ -1,18 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Briefcase, Save } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { FormField, TextField } from "@/components/ui/Form";
+import { FormField, TextField, TextAreaField } from "@/components/ui/Form";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { SelectField } from "@/components/ui/Form";
 import { apiDateToIso } from "@/lib/date-format";
 import { Textarea } from "@/components/ui/Textarea";
 import type { LoanApplicationProject } from "../../types/los.types";
 import { parseRupeesToPaise } from "../utils/loan-calculations";
+import { approveProject, fetchProjects } from "../../services/los-client";
+
+const approvalsInFlight = new Set<number>();
 
 export type ProjectFormDraft = {
   projectId: number | null;
@@ -25,6 +28,8 @@ export type ProjectFormDraft = {
   otherFunding: string;
   proposedLoanAmount: string;
   expectedMonthlyNetIncome: string;
+  expectedMonthlyRevenue?: string;
+  expectedMonthlyExpenditure?: string;
   existingMonthlyIncome: string;
   latitude?: string;
   longitude?: string;
@@ -43,16 +48,30 @@ export const emptyProjectDraft = (proposedLoan = ""): ProjectFormDraft => ({
   otherFunding: "",
   proposedLoanAmount: proposedLoan,
   expectedMonthlyNetIncome: "",
+  expectedMonthlyRevenue: "",
+  expectedMonthlyExpenditure: "",
   existingMonthlyIncome: "",
   latitude: "", longitude: "", projectStartDate: "", existingProject: "",
 });
 
 export function projectDetailsValid(draft: ProjectFormDraft): boolean {
+  const revenue = (draft.expectedMonthlyRevenue ?? "").trim();
+  const expenditure = (draft.expectedMonthlyExpenditure ?? "").trim();
+  const validAmount = (value: string) => /^\d+(?:\.\d{1,2})?$/.test(value) && Number(value) <= 9999999999.99;
+  if ((Boolean(revenue) !== Boolean(expenditure)) || (revenue && (!validAmount(revenue) || !validAmount(expenditure)))) return false;
   return [[draft.latitude, -90, 90], [draft.longitude, -180, 180]].every(([raw, min, max]) => {
     if (typeof raw !== "string" || !raw.trim()) return true;
     const value = Number(raw);
     return /^-?\d+(?:\.\d+)?$/.test(raw.trim()) && Number.isFinite(value) && value >= Number(min) && value <= Number(max);
   });
+}
+
+export function projectIncomePayload(draft: ProjectFormDraft, saved?: LoanApplicationProject | null) {
+  const revenue = (draft.expectedMonthlyRevenue ?? "").trim();
+  const expenditure = (draft.expectedMonthlyExpenditure ?? "").trim();
+  if (revenue && expenditure) return { expected_monthly_revenue: Number(revenue), expected_monthly_expenditure: Number(expenditure) };
+  if (saved && (saved.expected_monthly_revenue != null || saved.expected_monthly_expenditure != null)) return { expected_monthly_revenue: null, expected_monthly_expenditure: null };
+  return draft.expectedMonthlyNetIncome.trim() ? { expected_monthly_net_income: Number(draft.expectedMonthlyNetIncome) } : {};
 }
 
 export function projectExtraFields(draft: ProjectFormDraft) {
@@ -78,6 +97,9 @@ export function LoanProjectsSection({
   onChangeDraft,
   onSavePersistedProject,
   savingChild,
+  canApproveProject = false,
+  onProjectRefreshed,
+  onApprovalBusyChange,
 }: {
   applicationId: number | null;
   persistedProject: LoanApplicationProject | null;
@@ -85,11 +107,18 @@ export function LoanProjectsSection({
   onChangeDraft: (updater: (prev: ProjectFormDraft) => ProjectFormDraft) => void;
   onSavePersistedProject: (draft: ProjectFormDraft) => Promise<void>;
   savingChild: boolean;
+  canApproveProject?: boolean;
+  onProjectRefreshed?: (project: LoanApplicationProject) => void;
+  onApprovalBusyChange?: (busy: boolean) => void;
 }) {
   const t = useTranslations("los.applications.workspace.projects");
   const format = useFormatter();
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [approvalRemarks, setApprovalRemarks] = useState("");
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [approvalUncertain, setApprovalUncertain] = useState(false);
+  const approvalLock = useRef(false);
 
   // Sync persisted project into draft when loaded
   useEffect(() => {
@@ -126,6 +155,8 @@ export function LoanProjectsSection({
           persistedProject.expected_monthly_net_income != null
             ? String(persistedProject.expected_monthly_net_income)
             : "",
+        expectedMonthlyRevenue: persistedProject.expected_monthly_revenue == null ? "" : String(persistedProject.expected_monthly_revenue),
+        expectedMonthlyExpenditure: persistedProject.expected_monthly_expenditure == null ? "" : String(persistedProject.expected_monthly_expenditure),
         existingMonthlyIncome:
           persistedProject.existing_monthly_income != null
             ? String(persistedProject.existing_monthly_income)
@@ -145,6 +176,35 @@ export function LoanProjectsSection({
   const requiredFinancingPaise = financingInputs.every((value) => /^\d+(?:\.\d{1,2})?$/.test(value.trim()))
     ? parseRupeesToPaise(financingInputs[0]) - parseRupeesToPaise(financingInputs[1]) - parseRupeesToPaise(financingInputs[2]) : null;
   const requiredFinancing = requiredFinancingPaise == null ? null : Number(requiredFinancingPaise > BigInt(0) ? requiredFinancingPaise : BigInt(0)) / 100;
+  const hasRevenuePair = Boolean((draft.expectedMonthlyRevenue ?? "").trim() || (draft.expectedMonthlyExpenditure ?? "").trim());
+  const pairValid = projectDetailsValid(draft);
+  const projectedNet = hasRevenuePair && pairValid ? Number(parseRupeesToPaise(draft.expectedMonthlyRevenue!) - parseRupeesToPaise(draft.expectedMonthlyExpenditure!)) / 100 : null;
+
+  const refreshApproval = async () => {
+    if (!applicationId || !persistedProject) throw new Error(t("approvalUncertain"));
+    const projects = await fetchProjects(applicationId);
+    const matching = projects.filter((project) => project.project_id === persistedProject.project_id && project.loan_application_id === applicationId);
+    if (matching.length !== 1 || matching[0].feasibility_approved_by === undefined || matching[0].feasibility_approved_at === undefined) throw new Error(t("approvalUncertain"));
+    onProjectRefreshed?.(matching[0]);
+    return matching[0];
+  };
+  const handleApprove = async () => {
+    if (!persistedProject || !canApproveProject || approvalLock.current || approvalUncertain || approvalsInFlight.has(persistedProject.project_id)) return;
+    if (!approvalRemarks.trim() || approvalRemarks.trim().length > 500) { setError(t("approvalRemarksRequired")); return; }
+    approvalLock.current = true; approvalsInFlight.add(persistedProject.project_id); setApprovalBusy(true); onApprovalBusyChange?.(true); setError(null);
+    try {
+      const before = await refreshApproval();
+      if (before.feasibility_approved_by && before.feasibility_approved_at) { setApprovalRemarks(""); return; }
+      if (before.feasibility_approved_by !== null || before.feasibility_approved_at !== null) throw new Error(t("approvalUncertain"));
+      await approveProject(persistedProject.project_id, approvalRemarks.trim());
+      const refreshed = await refreshApproval();
+      if (!refreshed.feasibility_approved_by || !refreshed.feasibility_approved_at) throw new Error(t("approvalUncertain"));
+      setApprovalRemarks(""); setSavedNotice(true);
+    } catch {
+      setApprovalUncertain(true);
+      setError(t("approvalUncertain"));
+    } finally { approvalLock.current = false; approvalsInFlight.delete(persistedProject.project_id); setApprovalBusy(false); onApprovalBusyChange?.(false); }
+  };
 
   const handleSaveNow = async () => {
     setError(null);
@@ -154,7 +214,7 @@ export function LoanProjectsSection({
       return;
     }
     if (projectFundingExceedsCost(draft)) { setError(t("fundingExceeds")); return; }
-    if (!projectDetailsValid(draft)) { setError(t("invalidCoordinates")); return; }
+    if (!projectDetailsValid(draft)) { setError(t("invalidProjectValues")); return; }
     try {
       await onSavePersistedProject(draft);
       setSavedNotice(true);
@@ -241,9 +301,16 @@ export function LoanProjectsSection({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <TextField label={t("expectedRevenue")} value={draft.expectedMonthlyRevenue ?? ""} restrict="decimal" onChange={(value) => onChangeDraft((prev) => ({ ...prev, expectedMonthlyRevenue: value }))} />
+        <TextField label={t("expectedExpenditure")} value={draft.expectedMonthlyExpenditure ?? ""} restrict="decimal" onChange={(value) => onChangeDraft((prev) => ({ ...prev, expectedMonthlyExpenditure: value }))} />
+        <div className="rounded-lg border border-border bg-surface-muted/40 p-2.5 text-xs"><span className="text-muted">{t("calculatedNet")}</span><p className="mt-1 font-bold tabular-nums">{projectedNet == null ? "—" : money(projectedNet)}</p></div>
+      </div>
+      <p className="text-xs text-muted">{t("revenuePairHint")}</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <TextField
           label={t("expectedMonthlyNetIncome")}
           value={draft.expectedMonthlyNetIncome}
+          disabled={hasRevenuePair}
           restrict="decimal"
           onChange={(v) =>
             onChangeDraft((prev) => ({ ...prev, expectedMonthlyNetIncome: v }))
@@ -287,7 +354,13 @@ export function LoanProjectsSection({
         <SelectField label={t("existingProject")} value={draft.existingProject ?? ""} options={[{value:"1",label:t("yes")},{value:"0",label:t("no")}]} onChange={(value) => onChangeDraft((prev) => ({ ...prev, existingProject: value === "1" ? "1" : value === "0" ? "0" : "" }))} />
       </div>
 
-      <Alert tone="info">{t("backendFeasibilityNote")}</Alert>
+      <Alert tone="info">{t("feasibilityNote")}</Alert>
+      {persistedProject ? <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+        <p className="font-semibold">{t("feasibilityTitle")}</p>
+        {persistedProject.feasibility_approved_by === undefined || persistedProject.feasibility_approved_at === undefined ? <p>{t("approvalUnknown")}</p> : persistedProject.feasibility_approved_by && persistedProject.feasibility_approved_at ? <><p>{t("approvalApproved", { id: persistedProject.feasibility_approved_by, date: persistedProject.feasibility_approved_at })}</p>{persistedProject.feasibility_approval_remarks ? <p>{persistedProject.feasibility_approval_remarks}</p> : null}</> : <p>{t("approvalPending")}</p>}
+        {canApproveProject && persistedProject.feasibility_approved_by === null && persistedProject.feasibility_approved_at === null ? <><TextAreaField label={t("approvalRemarks")} value={approvalRemarks} maxLength={500} onChange={setApprovalRemarks} /><Button type="button" size="sm" disabled={approvalBusy || savingChild || approvalUncertain || !approvalRemarks.trim()} loading={approvalBusy} onClick={() => void handleApprove()}>{t("approveFeasibility")}</Button></> : null}
+        {approvalUncertain ? <Button type="button" variant="secondary" size="sm" disabled={approvalBusy} onClick={() => { setApprovalBusy(true); void refreshApproval().then(() => { setApprovalUncertain(false); setError(null); }).catch(() => setError(t("approvalUncertain"))).finally(() => setApprovalBusy(false)); }}>{t("refreshFeasibility")}</Button> : null}
+      </div> : null}
 
       {applicationId ? (
         <div>
@@ -295,7 +368,7 @@ export function LoanProjectsSection({
             type="button"
             size="sm"
             icon={Save}
-            disabled={!draft.projectName.trim() || savingChild}
+            disabled={!draft.projectName.trim() || savingChild || approvalBusy || approvalUncertain}
             loading={savingChild}
             onClick={handleSaveNow}
           >

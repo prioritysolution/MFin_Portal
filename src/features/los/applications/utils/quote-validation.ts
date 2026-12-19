@@ -15,8 +15,6 @@ const paise = (amount: number) => Math.round(amount * 100);
 export function validateLoanQuote(quote: LoanApplicationQuote, input: LoanApplicationQuoteInput, slabId: number, scheduleCode: number): QuoteValidation {
   const fail = (error: QuoteValidationError): QuoteValidation => ({ error, scheduleComplete: false });
   if (quote.scheme_id !== input.scheme_id || quote.slab_id !== slabId || quote.repay_schedule_cd !== scheduleCode || quote.repay_duration_cd !== input.repay_duration_cd || quote.principal_amount !== input.appl_amount || quote.tenure !== input.appl_tenure || quote.tenure > quote.slab_max_duration) return fail("termsMismatch");
-  const pair = scheduleCode === 1 ? 1 : scheduleCode === 2 ? 2 : scheduleCode === 3 || scheduleCode === 4 ? 4 : null;
-  if (pair == null || pair !== input.repay_duration_cd) return fail("termsMismatch");
   const stages = [0, 0, 0];
   for (const fee of quote.fees) {
     const stage = fee.deduct_during_cd === 1 ? 0 : fee.deduct_during_cd === 2 || fee.deduct_during_cd === 3 ? 1 : fee.deduct_during_cd === 4 || fee.deduct_during_cd === 5 ? 2 : -1;

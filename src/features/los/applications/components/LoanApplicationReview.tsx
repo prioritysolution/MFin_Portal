@@ -44,6 +44,7 @@ export function LoanApplicationReview({
   paymentModes,
   groupMembers,
   chargesCount,
+  depositLienCount,
   guarantorsCount,
   mortgagesCount,
   hasProject,
@@ -71,6 +72,7 @@ export function LoanApplicationReview({
   paymentModes: PaymentModeOption[];
   groupMembers: GroupMemberDraft[];
   chargesCount: number;
+  depositLienCount?: number;
   guarantorsCount: number;
   mortgagesCount: number;
   hasProject: boolean;
@@ -78,6 +80,7 @@ export function LoanApplicationReview({
   onConfirmSubmit: () => Promise<void>;
 }) {
   const t = useTranslations("los.applications.workspace.review");
+  const tLiens = useTranslations("los.applications.workspace.liens");
   const tRelease = useTranslations("los.applications.workspace.releaseUpdate");
   const tBatch = useTranslations("los.applications.workspace.memberBatch");
   const tHousehold = useTranslations("los.applications.workspace.householdContract");
@@ -197,6 +200,7 @@ export function LoanApplicationReview({
             )}
             <div className="mt-1 flex flex-wrap gap-1.5">
               <Badge tone="neutral">{t("chargesBadge", { count: chargesCount })}</Badge>
+              {depositLienCount ? <Badge tone="neutral">{tLiens("reviewCount", { count: depositLienCount })}</Badge> : null}
               <Badge tone="neutral">{t("guarantorsBadge", { count: guarantorsCount })}</Badge>
               <Badge tone="neutral">{t("mortgagesBadge", { count: mortgagesCount })}</Badge>
               <Badge tone={hasProject ? "success" : "neutral"}>
@@ -219,6 +223,7 @@ export function LoanApplicationReview({
           </div>)}
         </> : null}
 
+        {mode === "create" && depositLienCount ? <Alert tone="warning">{tLiens("warning")}</Alert> : null}
         {!memberTermsMode && ((scheme?.isGuarantorReqd && guarantorsCount === 0) || (scheme?.isMortgageReqd && mortgagesCount === 0)) ? <Alert tone="warning">{t("supportingIncomplete")}</Alert> : null}
         <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />

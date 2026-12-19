@@ -2,6 +2,10 @@
 
 ## 19 December 2026 contract update
 
+The updated project contract supports paired expected monthly revenue and expenditure, with server-calculated net income, and administrator feasibility approval. The portal sends and clears the pair together, displays the reported approval state and offers the authenticated approval action with read-back. The Laravel handover identifies a separate sanction-save schema mismatch; a successful sanction is not verified.
+
+The latest individual-create contract permits queued guarantors, mortgages and a project in the same atomic request. The workspace validates and sends those children on individual creation, reads them back, and does not repeat their child mutations. Consent documents and deposit liens remain separate. A failed or mismatched read-back blocks further saving until reconciliation; uncertain create outcomes are not retried automatically. Hosted authenticated behavior is unverified.
+
 The updated Basundhara loan contract temporarily suspends the loan Re-KYC age limit while still requiring an active, verified, unexpired document. The frontend relies on the authenticated borrower lookup and does not compute that age limit. The group member drawer now distinguishes lookup failure, KYC, overdue and pending-application information and permits retrying the lookup; roster document counts do not determine eligibility. Global settings already support the documented language list, editable IDs and setting 16 Yes/No values through the authenticated BFF. Hosted authenticated flows and the deployed backend behavior remain unverified.
 
 ## 1. Existing Problems Discovered

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -15,10 +16,16 @@ import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { MemberSearch } from "@/features/lookups";
+import { AsyncSearchField, type SearchResultItem } from "@/components/shared/search";
+import { fetchMemberById } from "@/features/onboarding/member-registration/services/member-client";
 import type { Member } from "@/features/onboarding/member-registration/types/member.types";
 import type { Member360 } from "@/features/onboarding/member-360/types/member-360.types";
 import type { LoanBorrowerLookupItem } from "../../types/los.types";
 import type { MemberLoanHistorySummary } from "../utils/loan-calculations";
+import { fetchBorrowerLookup } from "../../services/los-client";
+
+type BorrowerIdentity = { memberId: number; branchId: number };
+const BorrowerPicker = dynamic(() => import("@/components/shared/search/SearchPickerModal").then((module) => module.SearchPickerModal<BorrowerIdentity>), { ssr: false });
 
 export function LoanBorrowerSection({
   mode,
@@ -53,6 +60,50 @@ export function LoanBorrowerSection({
   const tRoot = useTranslations("los.applications");
   const format = useFormatter();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [keyword, setKeyword] = useState("");
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const profileRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => profileRequest.current?.abort(), [branchId]);
+
+  const searchPage = useCallback(async ({ keyword, page, perPage }: { keyword: string; page: number; perPage: number }, signal: AbortSignal) => {
+    const result = await fetchBorrowerLookup({
+      keyword: keyword.trim() || undefined,
+      branch_id: branchId ?? undefined,
+      cust_type_cd: 2,
+      eligible_only: true,
+      page,
+      per_page: perPage,
+    }, signal);
+    const items: SearchResultItem<BorrowerIdentity>[] = result.items.map((item) => ({
+      id: item.member_id, label: item.member_name, code: item.ref_code,
+      subtitle: [item.mobile_no, item.branch_name].filter(Boolean).join(" · "), raw: { memberId: item.member_id, branchId: item.branch_id },
+    }));
+    return { items, total: result.total, page, perPage, lastPage: Math.max(1, Math.ceil(result.total / perPage)) };
+  }, [branchId]);
+  const searchItems = useCallback(async (keyword: string, signal: AbortSignal) =>
+    (await searchPage({ keyword, page: 1, perPage: 8 }, signal)).items, [searchPage]);
+
+  const selectBorrower = async (item: SearchResultItem<BorrowerIdentity>) => {
+    profileRequest.current?.abort();
+    const controller = new AbortController();
+    profileRequest.current = controller;
+    setPickerOpen(false);
+    setProfileError(null);
+    setProfileLoading(true);
+    try {
+      const member = await fetchMemberById(item.raw.memberId, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!member || member.memberId !== item.raw.memberId || member.branchId !== item.raw.branchId) throw new Error("Borrower profile unavailable");
+      setKeyword("");
+      onSelectMember(member);
+    } catch {
+      if (!controller.signal.aborted) setProfileError(t("eligibilityUnavailable"));
+    } finally {
+      if (profileRequest.current === controller) setProfileLoading(false);
+    }
+  };
 
   const money = (v: number | null | undefined) =>
     v == null
@@ -71,21 +122,48 @@ export function LoanBorrowerSection({
 
   return (
     <div className="space-y-3">
-      <MemberSearch
+      {mode === "edit" ? <MemberSearch
         label={t("searchLabel")}
         required
-        disabled={mode === "edit"}
+        disabled
         value={selectedMember}
         excludeIds={excludeIds}
         filters={branchId ? { branchId } : undefined}
         showBranchFilterInModal={!branchId}
         error={error}
-        hint={mode === "edit" ? t("lockedOnEdit") : t("searchHint")}
+        hint={t("lockedOnEdit")}
         onSelect={onSelectMember}
         onClear={onClearMember}
-      />
+      /> : <AsyncSearchField<BorrowerIdentity>
+        label={t("searchLabel")}
+        required
+        disabled={profileLoading}
+        keyword={selectedMember ? `${selectedMember.memberName} (${selectedMember.refCode || selectedMember.memberCode})` : keyword}
+        onKeywordChange={(value) => {
+          setKeyword(value);
+          if (selectedMember) onClearMember();
+        }}
+        selectedItem={selectedMember ? { id: selectedMember.memberId, label: selectedMember.memberName, code: selectedMember.refCode, raw: { memberId: selectedMember.memberId, branchId: selectedMember.branchId } } : null}
+        excludeIds={excludeIds}
+        error={profileError ?? error}
+        hint={t("searchHint")}
+        searchItems={searchItems}
+        onSelect={(item) => void selectBorrower(item)}
+        onClear={() => { setProfileError(null); setKeyword(""); onClearMember(); }}
+        onOpenPicker={() => setPickerOpen(true)}
+      />}
+      {pickerOpen ? <BorrowerPicker
+        open
+        onClose={() => setPickerOpen(false)}
+        title={t("searchLabel")}
+        subtitle={t("searchHint")}
+        excludeIds={excludeIds}
+        filterKey={String(branchId ?? "")}
+        fetchPage={searchPage}
+        onSelectSingle={(item) => void selectBorrower(item)}
+      /> : null}
 
-      {memberDetailLoading ? (
+      {memberDetailLoading || profileLoading ? (
         <div className="rounded-xl border border-border bg-surface-muted/40 p-3 text-xs text-muted">
           {t("loadingProfile")}
         </div>

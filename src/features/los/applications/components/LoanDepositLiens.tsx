@@ -7,19 +7,22 @@ import { Button } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Form";
 import { fetchDepositAccounts } from "@/features/deposits/savings/services/deposit-account-client";
 import type { DepositAccount } from "@/features/deposits/savings/types/deposit-account.types";
-import { fetchDepositFreezes, isLosClientError, saveDepositFreeze } from "../../services/los-client";
+import { fetchDepositCandidates, fetchDepositFreezes, isLosClientError, saveDepositFreeze } from "../../services/los-client";
 import type { LoanApplicationDepositFreeze, LoanApplicationDetail } from "../../types/los.types";
 import { lienRecoveryKey, lienRecoverySchema, type LienRecovery } from "../utils/lien-recovery";
+import { isActiveDepositLien } from "../utils/deposit-lien-status";
 
 export function LoanDepositLiens({ applicationId, detail, recoveryScope = null, readOnly = false }: { applicationId: number | null; detail: LoanApplicationDetail | null; recoveryScope?: string | null; readOnly?: boolean }) {
   const t = useTranslations("los.applications.workspace.liens");
   const effectiveReadOnly = readOnly || detail?.appl_status_cd === 3 || detail?.ln_status_cd === 2;
   const format = useFormatter();
   const [rows, setRows] = useState<LoanApplicationDepositFreeze[]>([]);
-  const [accounts, setAccounts] = useState<DepositAccount[]>([]);
+  const [accounts, setAccounts] = useState<{ id: number; label: string }[]>([]);
   const [accountId, setAccountId] = useState("");
   const [amount, setAmount] = useState("");
   const [kind, setKind] = useState("2");
+  const [editing, setEditing] = useState<LoanApplicationDepositFreeze | null>(null);
+  const [accountsUnavailable, setAccountsUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [blocked, setBlocked] = useState(false);
@@ -71,6 +74,32 @@ export function LoanDepositLiens({ applicationId, detail, recoveryScope = null, 
   const read = useCallback(async (signal?: AbortSignal) => {
     if (!applicationId || !detail || detail.application_id !== applicationId) return;
     const memberIds = detail.cust_type_cd === 2 ? [detail.cust_id_primary, detail.cust_id_joint1, detail.cust_id_joint2].filter((id): id is number => Boolean(id)) : (detail.members ?? []).map((member) => member.customer_id);
+    if (detail.cust_type_cd === 2) {
+      const freezes = await fetchDepositFreezes(applicationId, signal);
+      if (signal?.aborted) return;
+      setRows(freezes);
+      setLoaded(true);
+      if (effectiveReadOnly) return freezes;
+      try {
+        const lists = await Promise.all([...new Set(memberIds)].map(async (member_id) => {
+          const found: typeof accounts = [];
+          for (let page = 1; page <= 1000; page++) {
+            const result = await fetchDepositCandidates({ member_id, branch_id: detail.branch_id || undefined, page, per_page: 50 }, signal);
+            found.push(...result.items.map((item) => ({ id: item.deposit_account_id, label: [item.account_no, item.scheme_name].filter(Boolean).join(" · ") })));
+            if (!result.hasMore) return found;
+          }
+          throw new Error("Account list incomplete");
+        }));
+        if (!signal?.aborted) {
+          const active = new Set(freezes.filter(isActiveDepositLien).map((row) => row.deposit_account_id));
+          setAccounts([...new Map(lists.flat().filter((account) => !active.has(account.id)).map((account) => [account.id, account])).values()]);
+          setAccountsUnavailable(false);
+        }
+      } catch {
+        if (!signal?.aborted) { setAccounts([]); setAccountsUnavailable(true); }
+      }
+      return freezes;
+    }
     const queries: { memberId?: number; groupId?: number }[] = [...new Set(memberIds)].map((memberId) => ({ memberId }));
     if (detail.cust_type_cd === 1) queries.push({ groupId: detail.cust_id_primary });
     const [freezes, lists] = await Promise.all([fetchDepositFreezes(applicationId, signal), Promise.all(queries.map(async (query) => {
@@ -86,11 +115,13 @@ export function LoanDepositLiens({ applicationId, detail, recoveryScope = null, 
       return found;
     }))]);
     if (signal?.aborted) return;
-    const active = new Set(freezes.filter((row) => !row.release_date).map((row) => row.deposit_account_id));
+    const active = new Set(freezes.filter(isActiveDepositLien).map((row) => row.deposit_account_id));
     const eligible = lists.flat().filter((a) => !a.isClosed && a.isActive && !active.has(a.accountId) && ((a.custTypeCd === 2 && memberIds.includes(a.custIdPrimary)) || (detail.cust_type_cd === 1 && a.custTypeCd === 1 && a.custIdPrimary === detail.cust_id_primary)));
-    setRows(freezes); setAccounts([...new Map(eligible.map((a) => [a.accountId, a])).values()]); setLoaded(true);
+    setRows(freezes);
+    setAccounts([...new Map(eligible.map((a) => [a.accountId, { id: a.accountId, label: [a.fullAccountNo || a.refAcNo || a.applNo, a.holderName, a.depositTypeDesc].filter(Boolean).join(" · ") }])).values()]);
+    setLoaded(true);
     return freezes;
-  }, [applicationId, detail]);
+  }, [applicationId, detail, effectiveReadOnly]);
   useEffect(() => { if (!applicationId || !detail) return; const controller = new AbortController(); const timer = setTimeout(() => { void read(controller.signal).catch(() => { if (!controller.signal.aborted) setError(t("loadError")); }); }, 0); return () => { clearTimeout(timer); controller.abort(); }; }, [applicationId, detail, read, t]);
   const refresh = async () => {
     setBusy(true);
@@ -112,13 +143,35 @@ export function LoanDepositLiens({ applicationId, detail, recoveryScope = null, 
     try { clearRecovery(); setBlocked(false); setError(null); } catch { setBlocked(true); setError(t("recoveryStorageError")); }
   };
   const submit = async () => {
-    if (lock.current || blocked || effectiveReadOnly || !recoveryChecked || !storageKey || !loaded || !applicationId || !accounts.some((a) => a.accountId === Number(accountId)) || !/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0 || Number(amount) > 9999999999.99) return;
+    if (lock.current || blocked || effectiveReadOnly || !recoveryChecked || !storageKey || !loaded || !applicationId || (!editing && !accounts.some((account) => account.id === Number(accountId))) || !/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0 || Number(amount) > 9999999999.99) return;
     if (!window.confirm(t("confirm"))) return;
     lock.current = true; setBusy(true); setError(null);
     let sent = false; let written = false;
-    try { recordRecovery({ action: "add", application_id: applicationId, deposit_account_id: Number(accountId) }); sent = true; const receipt = await saveDepositFreeze({ application_id: applicationId, deposit_account_id: Number(accountId), freeze_type_cd: Number(kind), freeze_amount: Number(amount) }, "add"); written = true; const refreshed = await read(); if (!Number.isInteger(receipt?.freeze_id) || !refreshed?.some((item) => item.freeze_id === receipt.freeze_id && item.deposit_account_id === Number(accountId) && !item.release_date)) throw new Error("Lien read-back incomplete"); clearRecovery(); setAccountId(""); setAmount(""); }
+    try {
+      const depositId = editing?.deposit_account_id ?? Number(accountId);
+      const terms = { freeze_type_cd: Number(kind), freeze_amount: Number(amount) };
+      const reference = { application_id: applicationId, deposit_account_id: depositId };
+      recordRecovery(editing ? { ...reference, action: "edit", freeze_id: editing.freeze_id } : { ...reference, action: "add" });
+      sent = true;
+      const receipt = editing
+        ? await saveDepositFreeze({ freeze_id: editing.freeze_id, ...terms }, "edit")
+        : await saveDepositFreeze({ application_id: applicationId, deposit_account_id: depositId, ...terms }, "add");
+      written = true;
+      const refreshed = await read();
+      const freezeId = editing?.freeze_id ?? receipt?.freeze_id;
+      if (!refreshed?.some((item) => item.freeze_id === freezeId && item.deposit_account_id === depositId && isActiveDepositLien(item)
+        && Number(item.freeze_type_cd) === terms.freeze_type_cd && (terms.freeze_type_cd === 1 || Number(item.freeze_amount) === terms.freeze_amount))) {
+        throw new Error("Lien read-back incomplete");
+      }
+      clearRecovery(); setEditing(null); setAccountId(""); setAmount("");
+    }
     catch (error) { if (!sent) { setBlocked(true); setError(t("recoveryStorageError")); } else if (!written && isLosClientError(error) && [401, 403, 404, 422].includes(error.status)) { try { clearRecovery(); setError(error.message); } catch { setBlocked(true); setError(t("recoveryStorageError")); } } else { setBlocked(true); setError(t("uncertain")); } }
     finally { lock.current = false; setBusy(false); }
+  };
+  const beginEdit = (row: LoanApplicationDepositFreeze) => {
+    setEditing(row);
+    setKind(String(row.freeze_type_cd));
+    setAmount(String(row.freeze_amount));
   };
   const release = async (freezeId: number) => {
     const row = rows.find((item) => item.freeze_id === freezeId);
@@ -127,7 +180,7 @@ export function LoanDepositLiens({ applicationId, detail, recoveryScope = null, 
     if (!reason || reason.length > 100 || !window.confirm(t("confirmRelease"))) return;
     lock.current = true; setBusy(true); setError(null);
     let sent = false; let written = false;
-    try { recordRecovery({ action: "release", application_id: applicationId, deposit_account_id: row.deposit_account_id, freeze_id: freezeId }); sent = true; await saveDepositFreeze({ freeze_id: freezeId, release_reason: reason }, "status"); written = true; const refreshed = await read(); if (!refreshed?.some((item) => item.freeze_id === freezeId && item.deposit_account_id === row.deposit_account_id && Boolean(item.release_date))) throw new Error("Lien release read-back incomplete"); clearRecovery(); }
+    try { recordRecovery({ action: "release", application_id: applicationId, deposit_account_id: row.deposit_account_id, freeze_id: freezeId }); sent = true; await saveDepositFreeze({ freeze_id: freezeId, release_reason: reason }, "status"); written = true; const refreshed = await read(); if (!refreshed?.some((item) => item.freeze_id === freezeId && item.deposit_account_id === row.deposit_account_id && Boolean(item.release_date))) throw new Error("Lien release read-back incomplete"); clearRecovery(); if (editing?.freeze_id === freezeId) { setEditing(null); setAmount(""); setKind("2"); } }
     catch (error) { if (!sent) { setBlocked(true); setError(t("recoveryStorageError")); } else if (!written && isLosClientError(error) && [401, 403, 404, 422].includes(error.status)) { try { clearRecovery(); setError(error.message); } catch { setBlocked(true); setError(t("recoveryStorageError")); } } else { setBlocked(true); setError(t("uncertain")); } }
     finally { lock.current = false; setBusy(false); }
   };
@@ -141,12 +194,22 @@ export function LoanDepositLiens({ applicationId, detail, recoveryScope = null, 
     {recovery ? <Alert tone="warning">{t("recoveryReference", { applicationId: recovery.application_id, accountId: recovery.deposit_account_id })}</Alert> : null}
     <Button size="sm" variant="secondary" disabled={busy} onClick={refresh}>{t("refresh")}</Button>
     {recovery && recoveryReviewed ? <Button size="sm" variant="secondary" disabled={busy} onClick={acknowledgeRecovery}>{t("reconciled")}</Button> : null}
-    {rows.length ? <div className="overflow-x-auto"><table className="w-full text-start text-xs"><thead className="bg-surface-muted"><tr><th className="p-2 text-start">{t("reference")}</th><th className="p-2 text-start">{t("account")}</th><th className="p-2 text-end">{t("amount")}</th><th className="p-2 text-start">{t("status")}</th><th className="p-2"><span className="sr-only">{t("release")}</span></th></tr></thead><tbody className="divide-y divide-border">{rows.map((row) => <tr key={row.freeze_id}><td className="p-2">{row.freeze_reference_no}</td><td className="p-2">{row.deposit_account_no} · {row.holder_name}</td><td className="p-2 text-end">{money(row.freeze_amount)}</td><td className="p-2">{row.freeze_status}</td><td className="p-2 text-end">{!row.release_date && !effectiveReadOnly ? <Button size="sm" variant="secondary" disabled={busy || blocked || !recoveryChecked || !storageKey} onClick={() => release(row.freeze_id)}>{t("release")}</Button> : null}</td></tr>)}</tbody></table></div> : loaded ? <p className="text-xs text-muted">{t("empty")}</p> : !error ? <p role="status" className="text-xs text-muted">{t("loading")}</p> : null}
-    {!effectiveReadOnly ? <div className="space-y-3 border-t border-border pt-3"><p className="text-sm font-medium">{t("add")}</p><p className="text-xs text-muted">{t("warning")}</p>
-      <SelectField label={t("account")} value={accountId} onChange={setAccountId} placeholder={t("chooseAccount")} options={accounts.map((a) => ({ value: String(a.accountId), label: [a.fullAccountNo || a.refAcNo || a.applNo, a.holderName, a.depositTypeDesc].filter(Boolean).join(" · ") }))} disabled={busy || blocked} />
+    {rows.length ? <div className="overflow-x-auto"><table className="w-full text-start text-xs"><thead className="bg-surface-muted"><tr><th className="p-2 text-start">{t("reference")}</th><th className="p-2 text-start">{t("account")}</th><th className="p-2 text-end">{t("amount")}</th><th className="p-2 text-start">{t("status")}</th><th className="p-2"><span className="sr-only">{t("release")}</span></th></tr></thead><tbody className="divide-y divide-border">{rows.map((row) => <tr key={row.freeze_id}>
+      <td className="p-2">{row.freeze_reference_no}</td><td className="p-2">{row.deposit_account_no} · {row.holder_name}</td><td className="p-2 text-end">{money(Number(row.freeze_amount))}</td><td className="p-2">{row.freeze_status}</td>
+      <td className="p-2 text-end">{isActiveDepositLien(row) && !effectiveReadOnly ? <div className="flex justify-end gap-2">
+        {detail.cust_type_cd === 2 ? <Button size="sm" variant="secondary" disabled={busy || blocked || !recoveryChecked || !storageKey} onClick={() => beginEdit(row)}>{t("edit")}</Button> : null}
+        <Button size="sm" variant="secondary" disabled={busy || blocked || !recoveryChecked || !storageKey} onClick={() => release(row.freeze_id)}>{t("release")}</Button>
+      </div> : null}</td>
+    </tr>)}</tbody></table></div> : loaded ? <p className="text-xs text-muted">{t("empty")}</p> : !error ? <p role="status" className="text-xs text-muted">{t("loading")}</p> : null}
+    {!effectiveReadOnly ? <div className="space-y-3 border-t border-border pt-3"><p className="text-sm font-medium">{editing ? t("edit") : t("add")}</p><p className="text-xs text-muted">{t("warning")}</p>
+      {editing ? <p className="text-sm">{editing.deposit_account_no}</p> : <SelectField label={t("account")} value={accountId} onChange={setAccountId} placeholder={t("chooseAccount")} options={accounts.map((account) => ({ value: String(account.id), label: account.label }))} disabled={busy || blocked || accountsUnavailable} />}
+      {accountsUnavailable && !editing ? <Alert tone="warning">{t("loadError")}</Alert> : null}
       {kind === "1" ? <Alert tone="info">{t("fullExplanation")}</Alert> : null}
       <div className="grid gap-3 sm:grid-cols-2"><SelectField label={t("type")} value={kind} onChange={setKind} options={[{value:"1",label:t("full")},{value:"2",label:t("partial")}]} disabled={busy || blocked} /><TextField label={t("amount")} value={amount} onChange={setAmount} restrict="decimal" disabled={busy || blocked} /></div>
-      <Button disabled={busy || blocked || !recoveryChecked || !storageKey || !loaded || !accountId || !/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0 || Number(amount) > 9999999999.99} loading={busy} onClick={submit}>{t("add")}</Button>
+      <div className="flex gap-2">
+        <Button disabled={busy || blocked || !recoveryChecked || !storageKey || !loaded || (!editing && !accountId) || !/^\d+(?:\.\d{1,2})?$/.test(amount) || Number(amount) <= 0 || Number(amount) > 9999999999.99} loading={busy} onClick={submit}>{editing ? t("saveEdit") : t("add")}</Button>
+        {editing ? <Button type="button" variant="secondary" disabled={busy} onClick={() => { setEditing(null); setAmount(""); setKind("2"); }}>{t("cancelEdit")}</Button> : null}
+      </div>
     </div> : null}
   </section>;
 }

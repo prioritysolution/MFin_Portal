@@ -1,14 +1,67 @@
 ﻿import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { fetchDepositFreezeList } from "../src/features/los/services/los-client";
+import { fetchDepositCandidates, fetchDepositFreezeList, submitLoanApplication } from "../src/features/los/services/los-client";
 import { depositFreezeAddSchema, depositFreezeEditSchema, depositFreezeQuerySchema, depositFreezeReleaseSchema } from "../src/features/los/schemas/loan-deposit-freeze.schema";
+import { individualChildrenSchema } from "../src/features/los/schemas/loan-individual-children.schema";
+import { convertApiDates } from "../src/lib/api/api-dates";
 import { lienRecoveryKey, lienRecoverySchema } from "../src/features/los/applications/utils/lien-recovery";
+import { atomicDepositLiensMatch, isActiveDepositLien } from "../src/features/los/applications/utils/deposit-lien-status";
+import type { LoanApplicationDepositFreeze } from "../src/features/los/types/los.types";
 import { loanQuoteRequestSchema, loanQuoteResponseSchema } from "../src/features/los/schemas/loan-quote.schema";
 
 const original = globalThis.fetch;
 afterEach(() => { globalThis.fetch = original; });
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 const row = { freeze_id: 4, loan_application_id: 13, deposit_account_id: 17 };
+
+test("saved lien read-back recognizes both Applied and Active without accepting released or mismatched liens", () => {
+ const applied = { ...row, freeze_type_cd: 1, freeze_status_cd: 1, freeze_status: "Applied", freeze_amount: 8656, release_date: null } as LoanApplicationDepositFreeze;
+ const active = { ...row, freeze_id: 5, deposit_account_id: 18, freeze_type_cd: 2, freeze_status_cd: 2, freeze_status: "Active", freeze_amount: 1000, release_date: null } as LoanApplicationDepositFreeze;
+ const detail = { application_id: 13, deposit_freezes: [applied, active] };
+ const queued = [
+   { deposit_account_id: 17, freeze_type_cd: 1 as const },
+   { deposit_account_id: 18, freeze_type_cd: 2 as const, freeze_amount: "1000.00" },
+ ];
+ assert.equal(atomicDepositLiensMatch(detail, queued), true);
+ assert.equal(atomicDepositLiensMatch({ ...detail, deposit_freezes: [applied] }, queued), false);
+ assert.equal(atomicDepositLiensMatch({ ...detail, application_id: 14 }, queued), false);
+ assert.equal(atomicDepositLiensMatch({ ...detail, deposit_freezes: [applied, { ...active, freeze_amount: 500 }] }, queued), false);
+ assert.equal(isActiveDepositLien({ ...active, release_date: "2026-12-19" }), false);
+ assert.equal(isActiveDepositLien({ ...applied, freeze_status: "Released" }), false);
+});
+
+test("individual creation sends full and partial liens in the same request and keeps business validation messages", async () => {
+ const deposit_freezes = [
+   { deposit_account_id: 17, freeze_type_cd: 1 as const },
+   { deposit_account_id: 18, freeze_type_cd: 2 as const, freeze_amount: "500.00" },
+ ];
+ const application = { cust_type_cd: 2, cust_id_primary: 123, scheme_id: 2, appl_amount: 10000, appl_tenure: 12, repay_duration_cd: 3, application_date: "2026-12-19", deposit_freezes };
+ assert.deepEqual(individualChildrenSchema.parse({ deposit_freezes }).deposit_freezes, deposit_freezes);
+ assert.equal(individualChildrenSchema.safeParse({ deposit_freezes: [deposit_freezes[0], deposit_freezes[0]] }).success, false);
+ assert.equal(individualChildrenSchema.safeParse({ deposit_freezes: [{ deposit_account_id: 18, freeze_type_cd: 2 }] }).success, false);
+ assert.equal(individualChildrenSchema.safeParse({ deposit_freezes: [{ deposit_account_id: 18, freeze_type_cd: 2, freeze_amount: "1.001" }] }).success, false);
+ assert.deepEqual(convertApiDates({ ...application, guarantors: [{ guarantor_id: 124, consent_date: "2026-12-18" }] }, "out"), {
+   ...application, application_date: "19/12/2026", guarantors: [{ guarantor_id: 124, consent_date: "18/12/2026" }],
+ });
+ globalThis.fetch = (async (input, options) => {
+   assert.equal(String(input), "/api/los/applications");
+   assert.deepEqual(JSON.parse(String(options?.body)), { action: "create", ...application });
+   return json({ success: false, message: "Insufficient available balance", errors: null, data: null }, 422);
+ }) as typeof fetch;
+ await assert.rejects(submitLoanApplication(application), { status: 422, message: "Insufficient available balance" });
+});
+
+test("deposit candidate lookup forwards the borrower, branch and page", async () => {
+ globalThis.fetch = (async (input) => {
+   const url = new URL(String(input), "https://portal.example");
+   assert.equal(url.pathname, "/api/los/deposit-candidates");
+   assert.equal(url.searchParams.get("member_id"), "123");
+   assert.equal(url.searchParams.get("branch_id"), "1");
+   assert.equal(url.searchParams.get("page"), "2");
+   return json({ success: true, data: { items: [], hasMore: false } });
+ }) as typeof fetch;
+ assert.deepEqual(await fetchDepositCandidates({ member_id: 123, branch_id: 1, page: 2 }), { items: [], hasMore: false });
+});
 
 test("lien lookup uses the BFF and requires application or freeze scope", async () => {
  const urls: string[] = [];

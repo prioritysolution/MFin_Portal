@@ -50,6 +50,25 @@ Read access to `/los/applications` also permits the scheme-slab, slab-charge and
 | `remarks` | Optional string, up to 500 characters. |
 | `payment_mode_cd`, `bank_name`, `prev_account_id`, `pay_mode_cd`, `adjustment_ref` | Prohibited: the application table has no corresponding storage. Payment mode is handled at disbursement. |
 
+Individual submission can also include optional `guarantors` and `mortgages` arrays and one `project` object in the same `POST /api/LoanApplicationAdd`. The existing application, charge, household and child procedures run in one tenant transaction: a child validation or save failure rolls back the application and all its children. Successful responses include the saved children in the application detail. Each guarantor or mortgage array accepts at most 20 records; duplicate guarantor IDs and unsupported child keys return `422`. Child fields follow the individual child endpoint rules below, except consent documents are uploaded separately after creation. Group applications cannot send these nested fields.
+
+```json
+{
+  "cust_type_cd": 2,
+  "cust_id_primary": 5,
+  "scheme_id": 1,
+  "appl_amount": "9000.00",
+  "appl_tenure": 30,
+  "repay_duration_cd": 2,
+  "household": {"family_member": 3, "earning_member": 1, "monthly_income": "20000.00"},
+  "guarantors": [{"guarantor_id": 6, "guarantee_amount": "1000.00"}],
+  "mortgages": [{"collateral_type_cd": 1, "mortgage_description": "Equipment", "market_value": "1000.00"}],
+  "project": {"project_name": "Dairy", "total_project_cost": "10000.00", "proposed_loan_amount": "9000.00", "expected_monthly_revenue": "12000.00", "expected_monthly_expenditure": "5000.00"}
+}
+```
+
+Deposit liens are separate balance-affecting operations and must be created after the application exists. Charge collection, individual request-ID recovery and durable server-side drafts are not supplied by this atomic submission. After an uncertain response, reconcile the application before retrying; do not automatically submit again. The existing `/los/applications` create permission and branch authorization cover submitted borrower and guarantor IDs.
+
 An individual can optionally submit `household` with `family_member`, `earning_member`, `monthly_income`, `agri_income`, `business_income`, `other_income`, `monthly_expenses`, `existing_loan_emi`, and `proposed_loan_emi`. Counts are integers from 0 to 127, and earning members cannot exceed family members. Monetary fields are nonnegative decimals up to `999999.99` with at most two decimal places. On edit, omit `household` to retain it, pass an object to update, or `null` to clear it. Unsupported keys return `422`.
 
 The server checks KYC, duplicate pending applications, scheme terms and configured mandatory eligibility rules. For Basundhara loans, the Re-KYC age limit (global setting 10) is temporarily suspended; a verified, active, unexpired KYC document is still required. It creates application-stage charge records when applicable, without opening an account, sanctioning, disbursing or persisting a final schedule. Calculated draft interest and installment values are not stored in the new application table. Use `LoanApplicationQuote` for an indicative calculation.
@@ -89,6 +108,8 @@ The list candidate returns loan-account financial fields only where a loan accou
 
 ## Quote and eligibility
 
+The portal should issue a fresh quote after the member, scheme, amount, tenure or duration changes and surface the quote API's validation message if it fails. If no quote request appears in the browser Network tab, check that the required form fields are populated and that the portal invokes its BFF quote route; a Laravel error cannot be diagnosed without a request reaching Laravel.
+
 `POST /api/LoanApplicationQuote` accepts `scheme_id`, optional `application_date`, `appl_amount`, `appl_tenure`, `repay_duration_cd`, optional `purpose_id` and optional `member_id`. It applies existing scheme, slab, charge and schedule calculation routines, returning indicative fees and `schedule_preview`. The calculation does not persist a loan schedule. `GET /api/LoanEligibilityCheck?application_id={id}` evaluates configured rules for a saved application; mandatory rules that cannot be evaluated are not treated as passing.
 
 ## Application child endpoints
@@ -127,7 +148,13 @@ For a mortgage, collateral type and description are required; market value is an
 {"application_id": 101, "project_name": "Dairy", "business_activity": "Milk production", "total_project_cost": 20000, "applicant_contribution": 5000, "proposed_loan_amount": 15000}
 ```
 
-Project name is required. Category, business activity, address, coordinates, start date, existing-project flag, project cost, contribution, other funding, proposed loan, expected net monthly income and existing monthly income are supported. Edit uses `project_id`. Separate expected-revenue, expected-expenditure and feasibility-approval fields are not available in this contract.
+Project name is required. Category, business activity, address, coordinates, start date, existing-project flag, project cost, contribution, other funding, proposed loan and existing monthly income are supported. Supply `expected_monthly_revenue` and `expected_monthly_expenditure` together as nonnegative amounts with at most two decimals, maximum `9999999999.99`. The database calculates `expected_monthly_net_income` as revenue minus expenditure; a loss returns a negative net. If both are omitted, the existing `expected_monthly_net_income` input remains available for legacy clients. On edit, omitted fields retain their values; clear the revenue and expenditure together using explicit nulls. Saving any project change clears its feasibility approval. Project creation is serialized per application to prevent duplicates.
+
+An administrator must approve every saved project before sanction. Call `POST /api/LoanApplicationProjectApprove` with `{"project_id":101,"remarks":"Feasibility reviewed"}`. The caller needs an active administrator role and `/los/applications` edit permission; the actor comes from the authenticated session, not the body. Remarks are required, up to 500 characters. The project response includes `feasibility_approved_by`, `feasibility_approved_at` and `feasibility_approval_remarks`; null approval means pending. A successful approval is audit-recorded transactionally. The sanction procedure blocks an application with an unapproved saved project. Project-required purpose rules remain separate. Application creation itself does not require approval.
+
+The feasibility blocker and preview were tested on an isolated fixture. The existing sanction-save routine still references `mst_loan_application_approval.Application_Amount`, which is absent from the supplied and current Basundhara schema. A successful sanction after feasibility approval is therefore not verified and requires separate sanction-schema alignment before production use. No sanction or disbursement was performed as part of this project change.
+
+These additional project fields and approval endpoint apply to the updated Basundhara release. Direct callers of `USP_LOAN_APPL_PROJECT_ADD_EDIT` must supply the original 18 arguments followed by nullable monthly revenue and expenditure. The list procedure retains its two arguments and appends the new columns.
 
 `POST /api/LoanApplicationChargeAdd`:
 
@@ -267,6 +294,8 @@ mariadb --defaults-extra-file=/secure/mysql-admin.cnf --database=priomicro_basun
 ```
 
 Routine DDL commits implicitly. If an application of the generated script fails, restore affected definitions individually from the verified backups and check `SHOW CREATE PROCEDURE`; do not assume a transaction can roll back the drops. Review the bulk FK separately: its `ALTER TABLE` also commits implicitly and must not be rerun without checking the existing constraint and child references.
+
+The optional atomic individual-submission check `tests/Integration/IndividualLoanAtomicMariaDbSmoke.php` uses the same isolated fixture and `LOAN_STEP1_SOCKET`. It requires eligible synthetic borrower 2, guarantor 1, no existing pending application for borrower 2, an active test scheme and collateral option. It creates a synthetic application; run it only on a disposable fixture. It verifies persisted guarantor, mortgage and project records and parent rollback on a child failure.
 
 The committed smoke test `tests/Integration/LoanApplicationMariaDbSmoke.php` requires an independently prepared synthetic fixture with the current tenant schema and routines, test organization/users/members, scheme, slab and purpose, and the `/los/applications` read/create/edit grants. It refuses servers without a `/tmp` datadir, a `/tmp` socket and `--skip-networking`. It inserts test applications and must only be used with a disposable fixture:
 

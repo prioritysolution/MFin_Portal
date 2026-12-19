@@ -201,3 +201,9 @@ The latest scheme and purpose contracts preserve nullable requirement flags. The
 The revised handover clarifies both bulk request modes and supports explicit null to clear previous outstanding. Frontend payloads and BFF validation were updated accordingly. Hosted authenticated testing and production release approval remain outstanding.
 
 Application-stage payment mode, bank name and previous account ID are no longer sent by individual create/edit. See [the implementation tracker](loan-application-implementation-status.md) and [new handover](../backend-contracts/LOAN_APPLICATION_BASUNDHARA_2026_12_19.md). Production release remains incomplete; the UI warning is not an enforcement mechanism and hosted authenticated verification has not been performed.
+# Individual atomic creation contract update
+
+The updated Basundhara project contract adds paired revenue/expenditure and administrator feasibility approval. Portal support uses the authenticated BFF and preserves the server sanction preview gates. The handover reports that the sanction-save routine references a missing `Application_Amount` column; backend schema alignment and authenticated hosted verification are still required before sanction can be considered ready.
+
+The portal now sends queued individual guarantors, mortgages and project data with `LoanApplicationAdd`, validates the documented child limits, and reconciles the saved child records before proceeding. Consent documents and deposit liens remain separate. This is a frontend integration against the supplied contract; hosted authenticated creation, transaction rollback and branch authorization have not been verified. No automated checks were run for this update.
+

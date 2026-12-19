@@ -177,10 +177,12 @@ export function validateDisbursementDraft(
     isGroupHeader?: boolean;
     requireSbAccountSelection?: boolean;
     allowMaskedAccount?: boolean;
+    destinationOnly?: boolean;
   } = {},
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   const mode = Number(draft.paymentModeCd);
+  if (options.destinationOnly && mode === 0) return errors;
   if (!Number.isFinite(mode) || mode <= 0) {
     errors.paymentModeCd = "modeRequired";
     return errors;
@@ -196,12 +198,13 @@ export function validateDisbursementDraft(
   }
 
   if (mode === PAY_MODE_BANK_TRANSFER) {
-    if (!draft.beneficiaryName.trim()) {
+    if (!options.destinationOnly && !draft.beneficiaryName.trim()) {
       errors.beneficiaryName = "beneficiaryRequired";
     }
     const acct = draft.bankAccountNo.trim();
     const isPreservedMasked =
       options.allowMaskedAccount === true && MASKED_ACCOUNT_PATTERN.test(acct);
+    if (options.destinationOnly && ((!acct && !draft.ifscCode.trim()) || isPreservedMasked)) return errors;
     if (!isPreservedMasked && !ACCOUNT_NO_PATTERN.test(acct)) {
       errors.bankAccountNo = "accountInvalid";
     }

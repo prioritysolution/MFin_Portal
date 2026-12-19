@@ -66,7 +66,8 @@ export function sanitizeClientErrors(details: unknown): unknown {
 
 function isUserFacingMessage(value: string): boolean {
   if (!value || value.length > 200) return false;
-  if (/[\\{}$<>]/.test(value)) return false;
+  // Business validation can use numeric comparisons, such as a minimum age.
+  if (/[\\{}$<>]/.test(value.replace(/[<>]=?\s*(?=\d)/g, ""))) return false;
   if (/https?:\/\//i.test(value)) return false;
   return true;
 }

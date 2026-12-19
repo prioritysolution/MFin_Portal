@@ -10,6 +10,7 @@ import { convertApiDates } from "@/lib/api/api-dates";
 import { isoDateToApi } from "@/lib/date-format";
 import type { GeneralSetting } from "@/features/master/general-settings/types/general-settings.types";
 import { loanQuoteResponseSchema } from "../schemas/loan-quote.schema";
+import type { DepositCandidate, DepositCandidateQuery } from "../schemas/loan-deposit-freeze.schema";
 import { loanBatchLookupSchema, loanBatchRecoverySchema, type LoanBatchLookup } from "../schemas/loan-batch-recovery.schema";
 import { creditAssessmentHistoryRowSchema, creditAssessmentPageSchema, creditAssessmentRequestSchema, type CreditAssessmentRequest } from "../schemas/credit-assessment.schema";
 import {
@@ -74,6 +75,12 @@ const LOS_INVALIDATION_KEYS = [
   "los:inspections:*",
   "los:children:*",
   "los:sanction-preview:*",
+];
+const DEPOSIT_LIEN_INVALIDATION_KEYS = [
+  ...LOS_INVALIDATION_KEYS,
+  "los:deposit-candidates:*",
+  "deposits:accounts:*",
+  "deposits:view:*",
 ];
 
 function toLosClientError(error: unknown): LosClientError {
@@ -164,10 +171,10 @@ async function losGet<T>(
   }
 }
 
-async function losPost<T>(body: unknown, path: string = endpoints.bff.loanApplications): Promise<T> {
+async function losPost<T>(body: unknown, path: string = endpoints.bff.loanApplications, invalidateKeys: readonly string[] = LOS_INVALIDATION_KEYS): Promise<T> {
   try {
     return await bffMutate<T>(path, body, {
-      invalidateKeys: LOS_INVALIDATION_KEYS,
+      invalidateKeys,
     });
   } catch (error) {
     throw toLosClientError(error);
@@ -274,7 +281,11 @@ export async function fetchLoanApplicationDetail(
 export async function submitLoanApplication(
   input: LoanApplicationAddInput,
 ): Promise<LoanApplicationDetail> {
-  return losPost<LoanApplicationDetail>({ action: "create", ...input });
+  return losPost<LoanApplicationDetail>(
+    { action: "create", ...input },
+    endpoints.bff.loanApplications,
+    input.deposit_freezes?.length ? DEPOSIT_LIEN_INVALIDATION_KEYS : LOS_INVALIDATION_KEYS,
+  );
 }
 
 export async function submitLoanApplicationBulk(
@@ -454,7 +465,20 @@ export async function saveProject(
   );
 }
 
+export async function approveProject(projectId: number, remarks: string): Promise<LoanApplicationProject> {
+  return losPost<LoanApplicationProject>({ action: "approve", project_id: projectId, remarks }, endpoints.bff.loanProjects);
+}
+
 /* ─── Deposit Freezes ─────────────────────────────────────────────────── */
+
+export async function fetchDepositCandidates(query: DepositCandidateQuery, signal?: AbortSignal) {
+  return losGet<{ items: DepositCandidate[]; hasMore: boolean }>(
+    `los:deposit-candidates:${query.member_id}:${query.branch_id ?? ""}:${query.deposit_type_cd ?? ""}:${query.page ?? 1}:${query.per_page ?? 50}`,
+    endpoints.bff.loanDepositCandidates,
+    query,
+    signal,
+  );
+}
 
 export async function fetchDepositFreezeList(
   query: import("../schemas/loan-deposit-freeze.schema").DepositFreezeQuery,
@@ -482,6 +506,7 @@ export async function saveDepositFreeze(
   return losPost<LoanApplicationDepositFreeze | { freeze_id: number }>(
     { action, ...data },
     endpoints.bff.loanDepositFreezes,
+    DEPOSIT_LIEN_INVALIDATION_KEYS,
   );
 }
 

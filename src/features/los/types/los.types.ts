@@ -255,6 +255,11 @@ export type LoanApplicationProject = {
   other_funding: number | null;
   proposed_loan_amount: number | null;
   expected_monthly_net_income: number | null;
+  expected_monthly_revenue?: number | null;
+  expected_monthly_expenditure?: number | null;
+  feasibility_approved_by?: number | null;
+  feasibility_approved_at?: string | null;
+  feasibility_approval_remarks?: string | null;
   existing_monthly_income: number | null;
   created_by: number;
   created_by_name: string;
@@ -367,6 +372,10 @@ export type LoanApplicationQuote = {
 };
 
 export type LoanApplicationAddInput = {
+  deposit_freezes?: import("../schemas/loan-individual-children.schema").IndividualLoanChildren["deposit_freezes"];
+  guarantors?: import("../schemas/loan-individual-children.schema").IndividualLoanChildren["guarantors"];
+  mortgages?: import("../schemas/loan-individual-children.schema").IndividualLoanChildren["mortgages"];
+  project?: import("../schemas/loan-individual-children.schema").IndividualLoanChildren["project"];
   household?: import("../schemas/loan-household.schema").LoanHouseholdInput | null;
   application_date?: string;
   cust_type_cd: number; // 2
@@ -458,7 +467,7 @@ export type LoanApplicationBulkAddInput = {
   members: LoanApplicationBulkAddMember[];
 };
 
-export type LoanApplicationEditInput = Partial<LoanApplicationAddInput> & {
+export type LoanApplicationEditInput = Partial<Omit<LoanApplicationAddInput, "guarantors" | "mortgages" | "project" | "deposit_freezes">> & {
   application_id: number;
   group_id?: number | null;
   members?: LoanApplicationBulkAddMember[];

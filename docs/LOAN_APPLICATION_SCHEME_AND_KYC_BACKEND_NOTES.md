@@ -2,7 +2,7 @@
 
 > Updated purpose handover: on Basundhara, application Add/Edit and quote validate supplied `purpose_id` against the active catalogue. Submission still does not itself enforce project or verification completion. Hosted authenticated behavior is unverified; the older statement below saying purpose validation is absent is superseded.
 
-> Latest purpose-master handover: `project_required` is true, false or null, and the current loan workflow does not yet validate the purpose catalogue or enforce project/verification requirements. Treat earlier claims about that enforcement as unverified and superseded. The updated scheme/purpose nullable flags require the updated Laravel deployment. Hosted authenticated verification remains outstanding.
+> Latest purpose-master handover: `project_required` is true, false or null. Basundhara validates supplied purpose IDs, while submission does not itself enforce project or verification completion. Every saved project requires administrator feasibility approval before sanction; project presence is evaluated separately. The updated flags and approval workflow require the updated Laravel deployment. Hosted authenticated verification remains outstanding.
 
 These notes compare the supplied contracts with the frontend and the reported screen. The hosted Laravel response, tenant settings and specific borrower's records have not been inspected. Do not change a borrower's KYC or bypass eligibility to resolve a UI warning.
 

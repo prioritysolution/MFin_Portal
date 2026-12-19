@@ -24,6 +24,7 @@ export type PendingGuarantorDraft = {
   relationship: string;
   guaranteeAmount: number | null;
   consentDate: string;
+  remarks?: string;
   docPath: string;
 };
 
@@ -62,6 +63,7 @@ export function LoanGuarantorSection({
     relationship_with_borrower?: string;
     guarantee_amount?: number;
     consent_date?: string;
+    remarks?: string;
     consent_document_path?: string;
     consent_document?: File;
   }) => Promise<void>;
@@ -69,12 +71,14 @@ export function LoanGuarantorSection({
   savingChild: boolean;
 }) {
   const t = useTranslations("los.applications.workspace.guarantor");
+  const tRequirement = useTranslations("los.applications.workspace.requirement");
   const format = useFormatter();
 
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const [relationship, setRelationship] = useState("");
   const [guaranteeAmount, setGuaranteeAmount] = useState("");
   const [consentDate, setConsentDate] = useState("");
+  const [remarks, setRemarks] = useState("");
   const [docPath, setDocPath] = useState("");
   const [consentDocument, setConsentDocument] = useState<File | null>(null);
   const [fileInputKey, setFileInputKey] = useState(0);
@@ -149,6 +153,7 @@ export function LoanGuarantorSection({
           relationship_with_borrower: relationship.trim() || undefined,
           guarantee_amount: amt ?? undefined,
           consent_date: consentDate || undefined,
+          remarks: remarks.trim() || undefined,
           consent_document_path: consentDocument ? undefined : docPath.trim() || undefined,
           consent_document: consentDocument ?? undefined,
         });
@@ -156,6 +161,7 @@ export function LoanGuarantorSection({
         setRelationship("");
         setGuaranteeAmount("");
         setConsentDate("");
+        setRemarks("");
         setDocPath("");
         setConsentDocument(null);
         setFileInputKey((value) => value + 1);
@@ -171,12 +177,14 @@ export function LoanGuarantorSection({
         relationship: relationship.trim(),
         guaranteeAmount: amt,
         consentDate,
+        remarks: remarks.trim(),
         docPath: docPath.trim(),
       });
       setSelectedMember(null);
       setRelationship("");
       setGuaranteeAmount("");
       setConsentDate("");
+      setRemarks("");
       setDocPath("");
     }
   };
@@ -334,6 +342,7 @@ export function LoanGuarantorSection({
               onChange={setDocPath}
             />
           </div>
+          <TextField label={tRequirement("remarks")} value={remarks} onChange={setRemarks} />
           {applicationId ? <FormField label={t("consentUpload")} hint={t("consentUploadHint")}><Input key={fileInputKey} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => setConsentDocument(event.target.files?.[0] ?? null)} /></FormField> : <p className="text-xs text-muted">{t("consentUploadAfterSave")}</p>}
           <Button
             type="button"

@@ -15,18 +15,19 @@ import { LoanChargesSection } from "./LoanChargesSection";
 import { LoanDepositLiens } from "./LoanDepositLiens";
 import { LoanGuarantorSection } from "./LoanGuarantorSection";
 import { LoanMortgageSection } from "./LoanMortgageSection";
-import { emptyProjectDraft, LoanProjectsSection, projectExtraFields } from "./LoanProjectsSection";
+import { emptyProjectDraft, LoanProjectsSection, projectExtraFields, projectIncomePayload } from "./LoanProjectsSection";
 
 type Section = "charges" | "guarantor" | "mortgage" | "projects" | "liens";
 const sections: Section[] = ["charges", "guarantor", "mortgage", "projects", "liens"];
 
 /** Mounted with a key equal to the reconciled application ID. No unsaved
  * group-level child data is copied into a member application. */
-export function LoanBatchChildren({ applicationId, memberId, batchId, scheme, schemeCharges, schemeChargesLoading, relationshipOptions, onBusyChange, recoveryScope = null }: {
+export function LoanBatchChildren({ applicationId, memberId, batchId, scheme, schemeCharges, schemeChargesLoading, relationshipOptions, onBusyChange, recoveryScope = null, canApproveProject = false }: {
   applicationId: number;
   memberId: number;
   batchId: number;
   recoveryScope?: string | null;
+  canApproveProject?: boolean;
   scheme: LoanSchemeSetup | null;
   schemeCharges: LoanSchemeCharge[];
   schemeChargesLoading: boolean;
@@ -38,6 +39,7 @@ export function LoanBatchChildren({ applicationId, memberId, batchId, scheme, sc
   const [detail, setDetail] = useState<LoanApplicationDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [blocked, setBlocked] = useState(false);
+  const [approvalBusy, setApprovalBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState(() => emptyProjectDraft());
   const [generation, setGeneration] = useState(0);
@@ -88,13 +90,13 @@ export function LoanBatchChildren({ applicationId, memberId, batchId, scheme, sc
     {blocked || (!loading && !detail) ? <Button disabled={loading} onClick={refresh}>{t("memberBatch.refreshChildren")}</Button> : null}
     {detail ? <>
       <nav className="flex flex-wrap gap-2" aria-label={t("sections.navAria")}>
-        {sections.map((key) => <Button key={key} size="sm" variant="secondary" disabled={loading} aria-pressed={section === key} onClick={() => setSection(key)}>{t(`sections.${key}`)}</Button>)}
+        {sections.map((key) => <Button key={key} size="sm" variant="secondary" disabled={loading || approvalBusy} aria-pressed={section === key} onClick={() => setSection(key)}>{t(`sections.${key}`)}</Button>)}
       </nav>
       {section === "charges" ? <LoanChargesSection key={`charges-${generation}`} applicationId={applicationId} quotations={quotation?.serverDetails ? [{ quote: quotation.serverDetails }] : []} quoteLoading={previewLoading || resolution.status === "loading"} schemeCharges={schemeCharges} schemeChargesLoading={schemeChargesLoading} persistedCharges={detail.charges ?? []} pendingCharges={[]} principalAmount={detail.appl_amount} savingChild={disabled} onAddPendingCharge={() => undefined} onRemovePendingCharge={() => undefined} onAddPersistedCharge={(input) => mutate(() => saveCharge({ ...input, application_id: applicationId }, "add"))} onDeletePersistedCharge={(id) => mutate(() => saveCharge({ loan_charge_id: id, tr_status_cd: 5 }, "status"))} /> : null}
       {section === "liens" ? <LoanDepositLiens applicationId={applicationId} detail={detail} recoveryScope={recoveryScope} /> : null}
       {section === "guarantor" ? <LoanGuarantorSection key={`guarantor-${generation}`} applicationId={applicationId} branchId={detail.branch_id} primaryMemberId={memberId} joint1Id={detail.cust_id_joint1} joint2Id={detail.cust_id_joint2} principalAmount={detail.appl_amount} otherBorrowerIds={(detail.members ?? []).map((member) => member.customer_id)} isGuarantorRequired={scheme?.isGuarantorReqd ?? null} relationshipOptions={relationshipOptions} persistedGuarantors={detail.guarantors ?? []} pendingGuarantors={[]} savingChild={disabled} onAddPendingGuarantor={() => undefined} onRemovePendingGuarantor={() => undefined} onAddPersistedGuarantor={(input) => mutate(() => saveGuarantor({ ...input, application_id: applicationId }, "add"))} onReleasePersistedGuarantor={(id) => mutate(() => saveGuarantor({ loan_guarantor_id: id }, "status"))} /> : null}
       {section === "mortgage" ? <LoanMortgageSection key={`mortgage-${generation}`} applicationId={applicationId} isMortgageRequired={scheme?.isMortgageReqd ?? null} principalAmount={detail.appl_amount} persistedMortgages={detail.mortgages ?? []} pendingMortgages={[]} savingChild={disabled} onAddPendingMortgage={() => undefined} onRemovePendingMortgage={() => undefined} onAddPersistedMortgage={(input) => mutate(() => saveMortgage({ ...input, application_id: applicationId }, "add"))} onReleasePersistedMortgage={(id) => mutate(() => saveMortgage({ mortgage_id: id }, "status"))} /> : null}
-      {section === "projects" ? <LoanProjectsSection key={`projects-${generation}`} applicationId={applicationId} persistedProject={detail.project} draft={draft} onChangeDraft={setDraft} savingChild={disabled} onSavePersistedProject={(d) => mutate(() => saveProject({ ...(detail.project ? { project_id: detail.project.project_id } : { application_id: applicationId }), project_name: d.projectName.trim(), project_category: d.projectCategory.trim() || undefined, business_activity: d.businessActivity.trim() || undefined, project_address: d.projectAddress.trim() || undefined, ...projectExtraFields(d), total_project_cost: d.totalProjectCost ? Number(d.totalProjectCost) : undefined, applicant_contribution: d.applicantContribution ? Number(d.applicantContribution) : undefined, other_funding: d.otherFunding ? Number(d.otherFunding) : undefined, proposed_loan_amount: d.proposedLoanAmount ? Number(d.proposedLoanAmount) : undefined, expected_monthly_net_income: d.expectedMonthlyNetIncome ? Number(d.expectedMonthlyNetIncome) : undefined, existing_monthly_income: d.existingMonthlyIncome ? Number(d.existingMonthlyIncome) : undefined }, detail.project ? "edit" : "add"))} /> : null}
+      {section === "projects" ? <LoanProjectsSection key={`projects-${generation}`} applicationId={applicationId} persistedProject={detail.project} canApproveProject={canApproveProject} onApprovalBusyChange={(busy) => { setApprovalBusy(busy); onBusyChange(busy); }} onProjectRefreshed={(project) => setDetail((current) => current ? { ...current, project } : current)} draft={draft} onChangeDraft={setDraft} savingChild={disabled} onSavePersistedProject={(d) => mutate(() => saveProject({ ...(detail.project ? { project_id: detail.project.project_id } : { application_id: applicationId }), project_name: d.projectName.trim(), project_category: d.projectCategory.trim() || undefined, business_activity: d.businessActivity.trim() || undefined, project_address: d.projectAddress.trim() || undefined, ...projectExtraFields(d), total_project_cost: d.totalProjectCost ? Number(d.totalProjectCost) : undefined, applicant_contribution: d.applicantContribution ? Number(d.applicantContribution) : undefined, other_funding: d.otherFunding ? Number(d.otherFunding) : undefined, proposed_loan_amount: d.proposedLoanAmount ? Number(d.proposedLoanAmount) : undefined, ...projectIncomePayload(d, detail.project), existing_monthly_income: d.existingMonthlyIncome ? Number(d.existingMonthlyIncome) : undefined }, detail.project ? "edit" : "add"))} /> : null}
     </> : null}
   </div>;
 }

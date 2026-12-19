@@ -6263,6 +6263,10 @@
         }
       },
       "workspace": {
+        "atomicChildren": {
+          "documentAfterSave": "Remove the queued guarantor document reference and add the document after the application is created.",
+          "invalid": "Check guarantor, mortgage and project details. At most 20 guarantors and 20 mortgages are allowed; guarantors must be unique."
+        },
         "memberBatch": {
           "previousAccount": "Previous loan account",
           "memberRemarks": "Member remarks",
@@ -6320,7 +6324,7 @@
         },
         "sidePanel": {"label": "Application details", "quotation": "Quotation", "household": "Household", "disbursement": "Disbursement"},
         "draft": {"save": "Save as draft", "restore": "Restore draft", "saved": "Draft saved for this browser session.", "restored": "Draft restored. Review the details before submission.", "saveError": "Could not save the session draft.", "restoreError": "Could not restore this session draft.", "replaceConfirm": "Replace the current unsaved form with the saved session draft?"},
-        "liens": {"title": "Deposit liens", "description": "Liens are linked to this saved application.", "saveFirst": "Save the application before adding a deposit lien.", "refresh": "Refresh liens and accounts", "reference": "Reference", "account": "Deposit account", "amount": "Amount", "status": "Status", "empty": "No deposit liens found.", "add": "Mark deposit lien", "warning": "Marking a lien can reduce the available savings balance. The server checks ownership and available balance.", "chooseAccount": "Select a deposit account", "type": "Freeze type", "full": "Full balance", "partial": "Partial balance", "loadError": "Could not load liens or deposit accounts.", "uncertain": "The result could not be confirmed. Refresh and review before trying again.", "confirm": "Mark this lien on the selected deposit account? The available savings balance may be reduced.", "loading": "Loading liens and deposit accounts?", "release": "Release lien", "reasonPrompt": "Enter the reason for releasing this lien:", "confirmRelease": "Release this lien? The server will enforce loan-status restrictions.", "fullExplanation": "Full freezes use the entire available balance. The API still requires a positive amount, but ignores the amount entered.", "recoveryStorageError": "Recovery storage is unavailable or invalid. Lien changes are disabled until it is available.", "recoveryReference": "Unresolved lien action: application #{applicationId}, deposit account ID #{accountId}. Refresh and review with an authorized officer.", "reviewRequired": "Read-back completed. A matching record does not prove which request committed. Reconcile the records with an authorized officer before continuing.", "reconciled": "Confirm reconciliation", "reconcileConfirm": "Have you reconciled the result with an authorized officer? This will allow another lien action."},
+        "liens": {"title": "Deposit liens", "description": "Liens are linked to this saved application.", "saveFirst": "Save the application before adding a deposit lien.", "refresh": "Refresh liens and accounts", "reference": "Reference", "account": "Deposit account", "amount": "Amount", "status": "Status", "empty": "No deposit liens found.", "add": "Mark deposit lien", "warning": "Marking a lien can reduce the available savings balance. The server checks ownership and available balance.", "chooseAccount": "Select a deposit account", "type": "Freeze type", "full": "Full balance", "partial": "Partial balance", "loadError": "Could not load liens or deposit accounts.", "uncertain": "The result could not be confirmed. Refresh and review before trying again.", "confirm": "Mark this lien on the selected deposit account? The available savings balance may be reduced.", "loading": "Loading liens and deposit accounts?", "release": "Release lien", "reasonPrompt": "Enter the reason for releasing this lien:", "confirmRelease": "Release this lien? The server will enforce loan-status restrictions.", "fullExplanation": "Full freezes use the entire available balance. The API still requires a positive amount, but ignores the amount entered.", "recoveryStorageError": "Recovery storage is unavailable or invalid. Lien changes are disabled until it is available.", "recoveryReference": "Unresolved lien action: application #{applicationId}, deposit account ID #{accountId}. Refresh and review with an authorized officer.", "reviewRequired": "Read-back completed. A matching record does not prove which request committed. Reconcile the records with an authorized officer before continuing.", "reconciled": "Confirm reconciliation", "reconcileConfirm": "Have you reconciled the result with an authorized officer? This will allow another lien action.", "queueDescription":"Queued liens are created when you submit the application. A rejected lien rolls back the entire submission.","queue":"Queue lien","removeQueued":"Remove","selectHolder":"Select a borrower or joint borrower to find eligible deposit accounts.","holder":"Borrower or joint borrower","removedHolder":"Remove the queued lien because its account holder is outside the selected borrower group or branch.","previousPage":"Previous accounts","nextPage":"Next accounts","amountExceedsBalance":"Amount exceeds the available savings balance.","reviewCount":"Deposit liens ({count})","edit":"Edit lien","saveEdit":"Save lien","cancelEdit":"Cancel","destinationTitle":"Disbursement instructions","noDestination":"No destination specified","bankDestination":"Bank details","savingsDestination":"Savings account", "invalidLoanAmount": "Enter an amount greater than zero and up to ₹9,999,999,999.99, with at most two decimal places."},
         "sections": {
           "liens": "Deposit Liens",
           "required": "Required",
@@ -6843,7 +6847,21 @@
           "requiredFinancing": "Net Financing Gap (Cost - Contrib.)",
           "address": "Business Location / Address",
           "addressPlaceholder": "Business premises address",
-          "backendFeasibilityNote": "Expected revenue, expected expenditure, and formal feasibility approval remarks require additional fields on LoanApplicationProject (BACKEND_REQUIRED).",
+        "expectedRevenue": "Expected monthly revenue",
+        "expectedExpenditure": "Expected monthly expenditure",
+        "calculatedNet": "Estimated monthly net",
+        "revenuePairHint": "Enter revenue and expenditure together. The server calculates the net; a loss can be negative.",
+        "invalidProjectValues": "Check revenue and expenditure together and verify the project coordinates.",
+        "feasibilityNote": "Every saved project needs administrator feasibility approval before sanction. Saving changes clears approval.",
+        "feasibilityTitle": "Feasibility approval",
+        "approvalUnknown": "Approval status unavailable. Refresh the project or check the backend version.",
+        "approvalPending": "Pending administrator approval",
+        "approvalApproved": "Approved by user ID {id} on {date}",
+        "approvalRemarks": "Approval remarks",
+        "approvalRemarksRequired": "Enter approval remarks (maximum 500 characters).",
+        "approveFeasibility": "Approve feasibility",
+        "approvalUncertain": "The approval outcome could not be confirmed. Refresh the project before trying again.",
+        "refreshFeasibility": "Refresh approval status",
           "saveProject": "Save Project Details",
           "updateProject": "Update Project Details",
           "errors": {

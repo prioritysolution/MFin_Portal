@@ -49,6 +49,7 @@ function modeIcon(code: number) {
 
 export function LoanDisbursementSection({
   isGroupMode,
+  destinationOnly = false,
   memberId,
   registeredBank,
   draft,
@@ -63,6 +64,7 @@ export function LoanDisbursementSection({
   onResetBankDetails,
 }: {
   isGroupMode: boolean;
+  destinationOnly?: boolean;
   memberId: number | null;
   registeredBank: MemberRegisteredBankDetails | null;
   draft: DisbursementDraft;
@@ -77,6 +79,7 @@ export function LoanDisbursementSection({
   onResetBankDetails: () => void;
 }) {
   const t = useTranslations("los.applications.workspace.disbursement");
+  const tDestination = useTranslations("los.applications.workspace.liens");
   const tLegacyDisb = useTranslations("los.applications.disbursement");
   const format = useFormatter();
   const [showFullAcct, setShowFullAcct] = useState(false);
@@ -100,7 +103,7 @@ export function LoanDisbursementSection({
     <div className="rounded-xl border border-border bg-surface p-4 shadow-[var(--shadow-card)] space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-foreground">
-          {t("title")}
+          {destinationOnly ? tDestination("destinationTitle") : t("title")}
         </h3>
         {isGroupMode ? (
           <Badge tone="neutral">{t("groupHeaderBadge")}</Badge>
@@ -208,7 +211,7 @@ export function LoanDisbursementSection({
 
             <TextField
               label={tLegacyDisb("beneficiaryName")}
-              required
+              required={!destinationOnly}
               value={draft.beneficiaryName}
               placeholder={tLegacyDisb("beneficiaryPlaceholder")}
               error={
@@ -225,7 +228,7 @@ export function LoanDisbursementSection({
               }
             />
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {!destinationOnly ? <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <TextField
                 label={tLegacyDisb("bankName")}
                 value={draft.bankName}
@@ -249,14 +252,14 @@ export function LoanDisbursementSection({
                   }))
                 }
               />
-            </div>
+            </div> : null}
 
             <div className="space-y-2">
               <div className="flex items-end gap-2">
                 <div className="min-w-0 flex-1">
                   <TextField
                     label={tLegacyDisb("accountNo")}
-                    required
+                    required={!destinationOnly || Boolean(draft.ifscCode.trim())}
                     type={showFullAcct ? "text" : "password"}
                     value={draft.bankAccountNo}
                     placeholder={tLegacyDisb("accountNoPlaceholder")}
@@ -295,7 +298,7 @@ export function LoanDisbursementSection({
 
               <TextField
                 label={tLegacyDisb("confirmAccountNo")}
-                required
+                required={!destinationOnly || Boolean(draft.bankAccountNo.trim())}
                 value={draft.confirmAccountNo}
                 placeholder={tLegacyDisb("confirmAccountNoPlaceholder")}
                 restrict="digits"
@@ -315,7 +318,7 @@ export function LoanDisbursementSection({
 
               <TextField
                 label={tLegacyDisb("ifsc")}
-                required
+                required={!destinationOnly || Boolean(draft.bankAccountNo.trim())}
                 value={draft.ifscCode}
                 placeholder={tLegacyDisb("ifscPlaceholder")}
                 hint={tLegacyDisb("ifscHint")}

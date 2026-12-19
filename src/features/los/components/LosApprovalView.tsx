@@ -82,6 +82,7 @@ export function LosApprovalView({
   const tModule = useTranslations("loanModule");
   const tCommon = useTranslations("common");
   const tApproval = useTranslations("financeApproval");
+  const tProject = useTranslations("los.applications.workspace.projects");
   const format = useFormatter();
 
   const [activeTab, setActiveTab] = useState<"pending" | "decided">("pending");
@@ -1143,6 +1144,7 @@ export function LosApprovalView({
                       <dt className="text-muted">{t("dossier.project")}</dt>
                       <dd className="text-foreground">
                         {dossierDetail?.project?.project_name ?? t("dossier.none")}
+                        {dossierDetail?.project ? <p className="mt-1 text-xs text-muted">{dossierDetail.project.feasibility_approved_by === undefined || dossierDetail.project.feasibility_approved_at === undefined ? tProject("approvalUnknown") : dossierDetail.project.feasibility_approved_by && dossierDetail.project.feasibility_approved_at ? tProject("approvalApproved", { id: dossierDetail.project.feasibility_approved_by, date: dossierDetail.project.feasibility_approved_at }) : tProject("approvalPending")}</p> : null}
                       </dd>
                     </div>
                     <div>

@@ -67,6 +67,14 @@ export function buildApplicationDestinationPayload(draft: DisbursementDraft) {
   return {};
 }
 
+function buildIndividualDestinationPayload(draft: DisbursementDraft) {
+  const destination = buildApplicationDestinationPayload(draft);
+  if (Number(draft.paymentModeCd) === PAY_MODE_BANK_TRANSFER && !destination.bank_account_no) {
+    return { beneficiary_name: destination.beneficiary_name };
+  }
+  return destination;
+}
+
 export function buildIndividualAddPayload(params: {
   household?: import("../../schemas/loan-household.schema").LoanHouseholdInput;
   applicationDate: string;
@@ -102,7 +110,7 @@ export function buildIndividualAddPayload(params: {
     branch_id: params.branchId ?? undefined,
     remarks: params.remarks.trim() || undefined,
     ...(params.previousOutstanding != null ? { prev_outs_amt: params.previousOutstanding } : {}),
-    ...buildApplicationDestinationPayload(params.disbursement),
+    ...buildIndividualDestinationPayload(params.disbursement),
   };
 }
 
@@ -139,7 +147,7 @@ export function buildIndividualEditPayload(params: {
     fo_id: params.foId ?? undefined,
     ...(params.remarksChanged ? { remarks: params.remarks.trim() || null } : {}),
     ...(params.previousChanged ? { prev_outs_amt: params.previousOutstanding ?? null } : {}),
-    ...buildApplicationDestinationPayload(params.disbursement),
+    ...buildIndividualDestinationPayload(params.disbursement),
   };
 }
 

@@ -12,8 +12,11 @@ import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { ApiError } from "@/lib/api/errors";
 import { loanLegacyBatchSchema, loanMemberBatchSchema } from "@/features/los/schemas/loan-member-batch.schema";
 import { loanHouseholdSchema } from "@/features/los/schemas/loan-household.schema";
+import { individualChildrenSchema } from "@/features/los/schemas/loan-individual-children.schema";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
 import type { LoanMemberBatchInput, LoanApplicationAddInput, LoanApplicationBulkAddInput, LoanApplicationEditInput, LoanApplicationStatusInput } from "@/features/los/types/los.types";
+
+const individualChildKeys = ["guarantors", "mortgages", "project", "deposit_freezes"] as const;
 
 function readOptionalNumber(raw: string | null): number | undefined {
   if (raw == null || raw === "") return undefined;
@@ -122,6 +125,7 @@ export async function POST(request: Request) {
 
     if (action === "edit") {
       assertNoProhibitedPaymentFields(body, true);
+      if (individualChildKeys.some((key) => key in body)) throw new ApiError({ status: 422, code: "VALIDATION", message: "Nested children are supported only during individual creation" });
       if (body.cust_id_primary != null && body.cust_type_cd == null) {
         throw new ApiError({ status: 422, code: "VALIDATION", message: "Customer type is required when primary borrower is specified" });
       }
@@ -151,6 +155,12 @@ export async function POST(request: Request) {
     }
 
     assertNoProhibitedPaymentFields(body, true);
+    if (individualChildKeys.some((key) => key in body)) {
+      if (body.cust_type_cd !== 2) throw new ApiError({ status: 422, code: "VALIDATION", message: "Nested children require an individual application" });
+      const children = individualChildrenSchema.safeParse(Object.fromEntries(individualChildKeys.filter((key) => key in body).map((key) => [key, body[key]])));
+      if (!children.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid application details", details: batchValidationDetails(children.error.issues) });
+      Object.assign(body, children.data);
+    }
     if ("household" in body) {
       const household = loanHouseholdSchema.safeParse(body.household);
       if (body.cust_type_cd !== 2 || !household.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid household assessment" });
