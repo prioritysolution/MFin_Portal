@@ -10,10 +10,9 @@ import { CheckboxField, SelectField, TextField } from "@/components/ui/Form";
 import type { ApplOption } from "@/features/master/appl-options";
 import type { AcctLedger } from "@/features/master/acct-ledger/types/acct-ledger.types";
 import {
-  DEPOSIT_DORMANT_ACTIVATION_TYPE_CODE,
-  DEPOSIT_INACTIVE_ACTIVATION_TYPE_CODE,
   FIGURE_FIXED_OPT_CODE,
   FIGURE_PERCENT_OPT_CODE,
+  isDepositThresholdChargeType,
 } from "../constants";
 import { chargeSetupSaveInputSchema } from "../schemas/charges-setup.schema";
 import type {
@@ -44,12 +43,26 @@ type FormState = {
   chargeRate: string;
   figureCd: string;
   maxAmount: string;
+  minBalance: string;
+  periodBased: string;
   taxPercent: string;
   duringCd: string;
   chargesGl: string;
   isRefundable: boolean;
   isActive: boolean;
 };
+
+const MIN_BALANCE_MAX = 999999.99;
+const PERIOD_DAYS_MAX = 32767;
+
+function sanitizePositiveDecimal(value: string): string {
+  const noSign = value.replace(/-/g, "");
+  const dotIndex = noSign.indexOf(".");
+  if (dotIndex === -1) return noSign;
+  const whole = dotIndex === 0 ? "0" : noSign.slice(0, dotIndex);
+  const decimals = noSign.slice(dotIndex + 1).replace(/\./g, "").slice(0, 2);
+  return `${whole}.${decimals}`;
+}
 
 function toFormState(charge: ChargeSetup | null): FormState {
   if (!charge) {
@@ -58,6 +71,8 @@ function toFormState(charge: ChargeSetup | null): FormState {
       chargeRate: "",
       figureCd: "",
       maxAmount: "",
+      minBalance: "",
+      periodBased: "",
       taxPercent: "",
       duringCd: "",
       chargesGl: "",
@@ -70,6 +85,8 @@ function toFormState(charge: ChargeSetup | null): FormState {
     chargeRate: charge.chargeRate != null ? String(charge.chargeRate) : "",
     figureCd: charge.figureCd != null ? String(charge.figureCd) : "",
     maxAmount: charge.maxAmount != null ? String(charge.maxAmount) : "",
+    minBalance: charge.minBalance != null ? String(charge.minBalance) : "",
+    periodBased: charge.periodBased != null ? String(charge.periodBased) : "",
     taxPercent: String(charge.taxPercent),
     duringCd: charge.duringCd != null ? String(charge.duringCd) : "",
     chargesGl: charge.chargesGl != null ? String(charge.chargesGl) : "",
@@ -186,15 +203,12 @@ function ChargesSetupFormBody({
   const adjustableEligible = selectedLedger?.adjustableEligible === true;
   const duringLabel =
     kind === "loan" ? t("fields.deductDuringCd") : t("fields.chargesDuringCd");
-  const hideMaxAmount = mode === "create" && Number(form.figureCd) === FIGURE_FIXED_OPT_CODE;
   const selectedTypeCode = chargeType !== "" ? Number(chargeType) : null;
   const isActivationType =
-    kind === "deposit" &&
-    (selectedTypeCode === DEPOSIT_INACTIVE_ACTIVATION_TYPE_CODE ||
-      selectedTypeCode === DEPOSIT_DORMANT_ACTIVATION_TYPE_CODE);
-  const hasReadOnlyThresholdData =
-    kind === "deposit" &&
-    (charge?.minBalance != null || charge?.periodBased != null);
+    kind === "deposit" && isDepositThresholdChargeType(selectedTypeCode);
+  const showLoanMaxAmount =
+    kind === "loan" &&
+    !(mode === "create" && Number(form.figureCd) === FIGURE_FIXED_OPT_CODE);
 
   function resolvedError(key: string): string | undefined {
     if (fieldErrors[key]) return fieldErrors[key];
@@ -203,11 +217,6 @@ function ChargesSetupFormBody({
     }
     return undefined;
   }
-
-  const minBalanceServerError =
-    kind === "deposit" ? resolvedError("minBalance") : undefined;
-  const periodBasedServerError =
-    kind === "deposit" ? resolvedError("periodBased") : undefined;
 
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -286,9 +295,17 @@ function ChargesSetupFormBody({
       ...(editPricing ? {
         chargeRate: form.chargeRate !== "" ? Number(form.chargeRate) : Number.NaN,
         figureCd: form.figureCd !== "" ? Number(form.figureCd) : 0,
-        maxAmount: !hideMaxAmount && form.maxAmount !== "" ? Number(form.maxAmount) : null,
+        ...(kind === "loan"
+          ? { maxAmount: showLoanMaxAmount && form.maxAmount !== "" ? Number(form.maxAmount) : null }
+          : {}),
         taxPercent: form.taxPercent !== "" ? Number(form.taxPercent) : 0,
       } : {}),
+      ...(isActivationType
+        ? {
+            minBalance: form.minBalance.trim() !== "" ? Number(form.minBalance) : Number.NaN,
+            periodBased: form.periodBased.trim() !== "" ? Number(form.periodBased) : Number.NaN,
+          }
+        : {}),
       duringCd: form.duringCd !== "" ? Number(form.duringCd) : 0,
       chargesGl: form.chargesGl !== "" ? Number(form.chargesGl) : null,
       ...(kind === "loan" ? { isRefundable: form.isRefundable } : {}),
@@ -305,6 +322,7 @@ function ChargesSetupFormBody({
         Number(form.figureCd) === FIGURE_PERCENT_OPT_CODE &&
         Number(form.chargeRate) > 100;
       const maxBelowRate =
+        kind === "loan" &&
         Number(form.figureCd) === FIGURE_FIXED_OPT_CODE &&
         form.maxAmount !== "" &&
         Number(form.maxAmount) < Number(form.chargeRate);
@@ -321,6 +339,8 @@ function ChargesSetupFormBody({
             ? t("errors.maxAmountBelowRate")
             : t("errors.maxAmount")
           : "",
+        minBalance: flat.minBalance ? t("errors.minBalance") : "",
+        periodBased: flat.periodBased ? t("errors.periodBased") : "",
         taxPercent: flat.taxPercent ? t("errors.taxPercent") : "",
         duringCd: flat.duringCd ? t("errors.chargesDuringCd") : "",
         chargesGl: flat.chargesGl ? t("errors.chargesGl") : "",
@@ -378,10 +398,19 @@ function ChargesSetupFormBody({
             onChange={(value) => {
               setChargeType(value);
               setChargeTypeChanged(value !== (charge?.chargeType != null ? String(charge.chargeType) : ""));
-              setFieldErrors((current) => ({ ...current, chargeType: "" }));
+              setFieldErrors((current) => ({
+                ...current,
+                chargeType: "",
+                maxAmount: "",
+                minBalance: "",
+                periodBased: "",
+              }));
               setDismissedServerErrors((current) => ({
                 ...current,
                 chargeType: true,
+                maxAmount: true,
+                minBalance: true,
+                periodBased: true,
               }));
             }}
           />
@@ -411,7 +440,59 @@ function ChargesSetupFormBody({
           options={figureSelectOptions}
           onChange={(value) => updateField("figureCd", value)}
         />
-        {!hideMaxAmount ? (
+        {isActivationType ? (
+          <>
+            <TextField
+              label={t("fields.minBalance")}
+              value={form.minBalance}
+              type="text"
+              inputMode="decimal"
+              restrict="decimal"
+              maxLength={9}
+              required
+              inputClassName="tabular-nums"
+              trailing={<span className="pointer-events-none text-xs font-semibold text-muted">₹</span>}
+              placeholder={t("placeholders.minBalance")}
+              error={resolvedError("minBalance")}
+              validate={(value, final) => {
+                const trimmed = value.trim();
+                if (!trimmed) return final ? t("errors.minBalance") : undefined;
+                if (final && !/^\d+(\.\d{1,2})?$/.test(trimmed)) return t("errors.minBalance");
+                if (!final && !/^\d*(\.\d{0,2})?$/.test(trimmed)) return t("errors.minBalance");
+                const numeric = Number(trimmed);
+                if (!Number.isFinite(numeric) || numeric < 0 || numeric > MIN_BALANCE_MAX) {
+                  return t("errors.minBalance");
+                }
+                return undefined;
+              }}
+              onChange={(value) => updateField("minBalance", sanitizePositiveDecimal(value))}
+            />
+            <TextField
+              label={t("fields.periodBased")}
+              value={form.periodBased}
+              type="text"
+              inputMode="numeric"
+              restrict="digits"
+              maxLength={5}
+              required
+              inputClassName="tabular-nums pe-14"
+              trailing={<span className="pointer-events-none text-xs font-semibold text-muted">{t("daysUnit")}</span>}
+              placeholder={t("placeholders.periodBased")}
+              error={resolvedError("periodBased")}
+              validate={(value, final) => {
+                const trimmed = value.trim();
+                if (!trimmed) return final ? t("errors.periodBased") : undefined;
+                if (!/^\d+$/.test(trimmed)) return t("errors.periodBased");
+                const days = Number(trimmed);
+                if (!Number.isInteger(days) || days < 1 || days > PERIOD_DAYS_MAX) {
+                  return t("errors.periodBased");
+                }
+                return undefined;
+              }}
+              onChange={(value) => updateField("periodBased", value)}
+            />
+          </>
+        ) : showLoanMaxAmount ? (
           <TextField
             label={t("fields.maxAmount")}
             value={form.maxAmount}
@@ -462,41 +543,6 @@ function ChargesSetupFormBody({
           />
         </div>
       </div>
-
-      {isActivationType || hasReadOnlyThresholdData || minBalanceServerError || periodBasedServerError ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
-          <p className="font-medium">{t("readOnlyThresholdTitle")}</p>
-          <p className="mt-0.5 text-amber-800 dark:text-amber-300">
-            {t("readOnlyThresholdNotice")}
-          </p>
-          {hasReadOnlyThresholdData ? (
-            <div className="mt-2 grid grid-cols-2 gap-2 border-t border-amber-200/80 pt-2 dark:border-amber-900/60">
-              <div>
-                <span className="text-[11px] opacity-80">{t("fields.minBalance")}: </span>
-                <span className="font-mono font-semibold tabular-nums">
-                  {charge?.minBalance != null ? charge.minBalance : "—"}
-                </span>
-              </div>
-              <div>
-                <span className="text-[11px] opacity-80">{t("fields.periodBased")}: </span>
-                <span className="font-mono font-semibold tabular-nums">
-                  {charge?.periodBased != null ? charge.periodBased : "—"}
-                </span>
-              </div>
-            </div>
-          ) : null}
-          {minBalanceServerError ? (
-            <p className="mt-1.5 font-medium text-rose-700 dark:text-rose-300" role="alert">
-              {minBalanceServerError}
-            </p>
-          ) : null}
-          {periodBasedServerError ? (
-            <p className="mt-1 font-medium text-rose-700 dark:text-rose-300" role="alert">
-              {periodBasedServerError}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
 
       {kind === "loan" ? (
         <div className="space-y-1">

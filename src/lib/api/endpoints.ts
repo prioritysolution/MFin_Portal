@@ -92,6 +92,7 @@ export const endpoints = {
     member360: "/api/onboarding/member-360",
     memberLedger: "/api/deposits/member-ledger",
     memberLedgerTransactions: "/api/deposits/member-ledger/transactions",
+    memberLedgerGroupAccounts: "/api/deposits/member-ledger/group-accounts",
     memberKyc: "/api/onboarding/member-kyc",
     memberKycFile: "/api/onboarding/member-kyc/file",
     groupKyc: "/api/onboarding/group-kyc",
@@ -113,7 +114,12 @@ export const endpoints = {
     fdSettlementCalculate: "/api/deposits/fd-settlement/calculate",
     fdSettlementActions: "/api/deposits/fd-settlement/actions",
     loanAccounts: "/api/lms/loan-accounts",
+    loanBook: "/api/lms/loan-book",
+    loanAccountDetail: "/api/lms/loan-accounts/detail",
+    loanMemberLedger: "/api/lms/member-ledger",
     loanApplications: "/api/los/applications",
+    loanApplicationBatch: "/api/los/applications/batch",
+    loanCreditAssessments: "/api/los/credit-assessments",
     loanBorrowerLookup: "/api/los/borrowers",
     loanApplicationCharges: "/api/los/charges",
     loanGuarantors: "/api/los/guarantors",
@@ -121,6 +127,7 @@ export const endpoints = {
     loanProjects: "/api/los/projects",
     loanDepositFreezes: "/api/los/deposit-freezes",
     loanInspections: "/api/los/inspections",
+    loanInspectionPhoto: "/api/los/inspections/photo",
     loanSanctionPreview: "/api/los/sanction-preview",
     loanApprovals: "/api/los/approvals",
     loanDisbursements: "/api/lms/disbursements",
@@ -235,6 +242,10 @@ export const endpoints = {
   },
   loanBorrowerLookup: "/api/LoanBorrowerLookup",
   loanApplication: {
+    creditAssessmentAdd: "/api/LoanCreditAssessmentAdd",
+    creditAssessmentList: "/api/LoanCreditAssessmentList",
+    batchGet: "/api/LoanApplicationBatchGet",
+    quote: "/api/LoanApplicationQuote",
     list: "/api/LoanApplicationList",
     get: "/api/LoanApplicationGet",
     add: "/api/LoanApplicationAdd",
@@ -275,6 +286,7 @@ export const endpoints = {
   },
   loanInspection: {
     list: "/api/LoanInspectionList",
+    photoGet: "/api/LoanInspectionPhotoGet",
     add: "/api/LoanInspectionAdd",
     edit: "/api/LoanInspectionEdit",
   },
@@ -292,6 +304,11 @@ export const endpoints = {
   },
   loanSchedule: {
     list: "/api/LoanScheduleList",
+  },
+  loanBook: {
+    list: "/api/LoanBookList",
+    get: "/api/LoanAccountGet",
+    memberLedger: "/api/LoanMemberLedger",
   },
   role: {
     list: "/api/RoleList",
@@ -422,6 +439,7 @@ export const endpoints = {
     get: "/api/Member360Get",
   },
   memberLedger: {
+    groupAccounts: "/api/MemberLedgerGroupAccounts",
     accounts: "/api/MemberLedger",
     savingsTransactions: "/api/MemberLedgerSavingsTransactions",
     termTransactions: "/api/MemberLedgerTermTransactions",

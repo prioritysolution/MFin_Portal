@@ -24,6 +24,7 @@ import {
   groupCollectionMembersDto,
 } from "../schemas/savings-group-collection.schema";
 import type { GroupCollectionBatchList } from "../types/savings-group-collection.types";
+import { STATUS_PENDING, STATUS_POSTED } from "../savings-transaction.constants";
 
 const paths = endpoints.savingsTransaction;
 
@@ -191,7 +192,9 @@ export async function submitGroupCollectionBatch(body: unknown) {
       new Set(batch.items.map((item) => item.memberId)).size !== requested.size ||
       batch.items.some((item) => {
         const original = requested.get(item.memberId);
-        return !original || original.accountId !== item.accountId || Number(original.amount) !== item.amount;
+        return !original || original.accountId !== item.accountId || Number(original.amount) !== item.amount ||
+          (item.status === STATUS_POSTED && (!item.voucherId || !item.voucherNo)) ||
+          (item.status === STATUS_PENDING && (item.voucherId != null || item.voucherNo != null || item.balanceAfter != null));
       })) {
     return unexpected();
   }

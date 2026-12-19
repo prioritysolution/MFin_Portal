@@ -7,8 +7,12 @@ import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { FormField, TextField } from "@/components/ui/Form";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { SelectField } from "@/components/ui/Form";
+import { apiDateToIso } from "@/lib/date-format";
 import { Textarea } from "@/components/ui/Textarea";
 import type { LoanApplicationProject } from "../../types/los.types";
+import { parseRupeesToPaise } from "../utils/loan-calculations";
 
 export type ProjectFormDraft = {
   projectId: number | null;
@@ -22,6 +26,10 @@ export type ProjectFormDraft = {
   proposedLoanAmount: string;
   expectedMonthlyNetIncome: string;
   existingMonthlyIncome: string;
+  latitude?: string;
+  longitude?: string;
+  projectStartDate?: string;
+  existingProject?: "" | "1" | "0";
 };
 
 export const emptyProjectDraft = (proposedLoan = ""): ProjectFormDraft => ({
@@ -36,7 +44,32 @@ export const emptyProjectDraft = (proposedLoan = ""): ProjectFormDraft => ({
   proposedLoanAmount: proposedLoan,
   expectedMonthlyNetIncome: "",
   existingMonthlyIncome: "",
+  latitude: "", longitude: "", projectStartDate: "", existingProject: "",
 });
+
+export function projectDetailsValid(draft: ProjectFormDraft): boolean {
+  return [[draft.latitude, -90, 90], [draft.longitude, -180, 180]].every(([raw, min, max]) => {
+    if (typeof raw !== "string" || !raw.trim()) return true;
+    const value = Number(raw);
+    return /^-?\d+(?:\.\d+)?$/.test(raw.trim()) && Number.isFinite(value) && value >= Number(min) && value <= Number(max);
+  });
+}
+
+export function projectExtraFields(draft: ProjectFormDraft) {
+  return {
+    latitude: draft.latitude?.trim() ? Number(draft.latitude) : undefined,
+    longitude: draft.longitude?.trim() ? Number(draft.longitude) : undefined,
+    project_start_date: draft.projectStartDate || undefined,
+    existing_project: draft.existingProject ? draft.existingProject === "1" : undefined,
+  };
+}
+
+export function projectFundingExceedsCost(draft: ProjectFormDraft): boolean {
+  if (!draft.totalProjectCost.trim()) return false;
+  const total = parseRupeesToPaise(draft.totalProjectCost);
+  const funding = [draft.applicantContribution, draft.otherFunding, draft.proposedLoanAmount].reduce((sum, value) => sum + parseRupeesToPaise(value), BigInt(0));
+  return funding > total;
+}
 
 export function LoanProjectsSection({
   applicationId,
@@ -69,6 +102,10 @@ export function LoanProjectsSection({
         projectCategory: persistedProject.project_category || "",
         businessActivity: persistedProject.business_activity || "",
         projectAddress: persistedProject.project_address || "",
+        latitude: persistedProject.latitude == null ? "" : String(persistedProject.latitude),
+        longitude: persistedProject.longitude == null ? "" : String(persistedProject.longitude),
+        projectStartDate: persistedProject.project_start_date ? (apiDateToIso(persistedProject.project_start_date) ?? "") : "",
+        existingProject: persistedProject.existing_project == null ? "" : persistedProject.existing_project ? "1" : "0",
         totalProjectCost:
           persistedProject.total_project_cost != null
             ? String(persistedProject.total_project_cost)
@@ -104,9 +141,10 @@ export function LoanProjectsSection({
       maximumFractionDigits: 2,
     });
 
-  const costNum = Number(draft.totalProjectCost) || 0;
-  const contribNum = Number(draft.applicantContribution) || 0;
-  const requiredFinancing = Math.max(0, costNum - contribNum);
+  const financingInputs = [draft.totalProjectCost, draft.applicantContribution, draft.otherFunding];
+  const requiredFinancingPaise = financingInputs.every((value) => /^\d+(?:\.\d{1,2})?$/.test(value.trim()))
+    ? parseRupeesToPaise(financingInputs[0]) - parseRupeesToPaise(financingInputs[1]) - parseRupeesToPaise(financingInputs[2]) : null;
+  const requiredFinancing = requiredFinancingPaise == null ? null : Number(requiredFinancingPaise > BigInt(0) ? requiredFinancingPaise : BigInt(0)) / 100;
 
   const handleSaveNow = async () => {
     setError(null);
@@ -115,6 +153,8 @@ export function LoanProjectsSection({
       setError(t("errors.projectNameRequired"));
       return;
     }
+    if (projectFundingExceedsCost(draft)) { setError(t("fundingExceeds")); return; }
+    if (!projectDetailsValid(draft)) { setError(t("invalidCoordinates")); return; }
     try {
       await onSavePersistedProject(draft);
       setSavedNotice(true);
@@ -220,11 +260,12 @@ export function LoanProjectsSection({
         <div className="rounded-lg border border-border bg-surface-muted/40 p-2.5 text-xs">
           <span className="text-[11px] text-muted">{t("requiredFinancing")}</span>
           <p className="mt-1 font-bold tabular-nums text-foreground">
-            {money(requiredFinancing)}
+            {requiredFinancing == null || !Number.isFinite(requiredFinancing) ? "—" : money(requiredFinancing)}
           </p>
         </div>
       </div>
 
+      <TextField label={t("otherFunding")} value={draft.otherFunding} restrict="decimal" onChange={(v) => onChangeDraft((prev) => ({ ...prev, otherFunding: v }))} />
       <FormField label={t("address")}>
         <Textarea
           rows={2}
@@ -238,6 +279,13 @@ export function LoanProjectsSection({
           }
         />
       </FormField>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <TextField label={t("latitude")} value={draft.latitude ?? ""} onChange={(value) => onChangeDraft((prev) => ({ ...prev, latitude: value }))} />
+        <TextField label={t("longitude")} value={draft.longitude ?? ""} onChange={(value) => onChangeDraft((prev) => ({ ...prev, longitude: value }))} />
+        <FormField label={t("startDate")}><DatePicker value={draft.projectStartDate ?? ""} onChange={(value) => onChangeDraft((prev) => ({ ...prev, projectStartDate: value }))} /></FormField>
+        <SelectField label={t("existingProject")} value={draft.existingProject ?? ""} options={[{value:"1",label:t("yes")},{value:"0",label:t("no")}]} onChange={(value) => onChangeDraft((prev) => ({ ...prev, existingProject: value === "1" ? "1" : value === "0" ? "0" : "" }))} />
+      </div>
 
       <Alert tone="info">{t("backendFeasibilityNote")}</Alert>
 

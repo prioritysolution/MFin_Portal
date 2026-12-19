@@ -22,6 +22,7 @@ type TimePickerProps = {
   id?: string;
   "aria-label"?: string;
   "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
 };
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
@@ -73,8 +74,8 @@ export function TimePicker({
   useEffect(() => {
     if (!open) return;
     const next = parseTime(value);
-    setHour(next?.hour ?? 0);
-    setMinute(next?.minute ?? 0);
+    const frame = requestAnimationFrame(() => { setHour(next?.hour ?? 0); setMinute(next?.minute ?? 0); });
+    return () => cancelAnimationFrame(frame);
   }, [open, value]);
 
   useLayoutEffect(() => {
@@ -146,6 +147,7 @@ export function TimePicker({
       <div className="relative">
         <button
           type="button"
+          role="combobox"
           id={id}
           disabled={disabled}
           aria-haspopup="dialog"
@@ -153,6 +155,7 @@ export function TimePicker({
           aria-controls={open ? panelId : undefined}
           aria-label={aria["aria-label"]}
           aria-invalid={aria["aria-invalid"]}
+          aria-describedby={aria["aria-describedby"]}
           onClick={() => {
             if (disabled) return;
             setOpen((prev) => !prev);

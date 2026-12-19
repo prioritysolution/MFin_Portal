@@ -16,10 +16,11 @@ import type {
   LoanApplicationMode,
 } from "../schemas/loan-application.schema";
 import {
-  computeHouseholdSummary,
   maskAccountNumber,
   type LoanQuotationResult,
 } from "../utils/loan-calculations";
+import { householdKeys, type HouseholdFields } from "../utils/loan-household";
+import type { PaymentModeOption } from "../hooks/useLoanDisbursement";
 import { PAY_MODE_BANK_TRANSFER, PAY_MODE_SB_ACCOUNT } from "../../los-disbursement.constants";
 
 export function LoanApplicationReview({
@@ -35,9 +36,12 @@ export function LoanApplicationReview({
   requestedAmount,
   tenure,
   quotation,
-  household,
+  householdEnabled = false,
+  householdFields,
   disbursement,
   paymentModeLabel,
+  memberTermsMode,
+  paymentModes,
   groupMembers,
   chargesCount,
   guarantorsCount,
@@ -59,8 +63,12 @@ export function LoanApplicationReview({
   tenure: number;
   quotation: LoanQuotationResult | null;
   household: HouseholdDraft;
+  householdEnabled?: boolean;
+  householdFields?: HouseholdFields;
   disbursement: DisbursementDraft;
   paymentModeLabel: string;
+  memberTermsMode: boolean;
+  paymentModes: PaymentModeOption[];
   groupMembers: GroupMemberDraft[];
   chargesCount: number;
   guarantorsCount: number;
@@ -70,6 +78,9 @@ export function LoanApplicationReview({
   onConfirmSubmit: () => Promise<void>;
 }) {
   const t = useTranslations("los.applications.workspace.review");
+  const tRelease = useTranslations("los.applications.workspace.releaseUpdate");
+  const tBatch = useTranslations("los.applications.workspace.memberBatch");
+  const tHousehold = useTranslations("los.applications.workspace.householdContract");
   const format = useFormatter();
 
   const money = (v: number | null | undefined) =>
@@ -81,10 +92,6 @@ export function LoanApplicationReview({
           maximumFractionDigits: 2,
         });
 
-  const hhSummary = computeHouseholdSummary(
-    household,
-    quotation?.monthlyEquivalentInstallment ?? 0,
-  );
   const validJoints = jointHolders.filter((m): m is Member => Boolean(m));
 
   return (
@@ -157,18 +164,18 @@ export function LoanApplicationReview({
                 {money(requestedAmount)}
               </span>
             </p>
-            <p className="text-muted">
+            {!memberTermsMode ? <p className="text-muted">
               {t("tenureAndInstallment", {
                 tenure,
                 freq: quotation?.frequency.label || scheme?.repayScheduleDesc || "—",
                 inst: quotation ? money(quotation.installmentAmount) : "—",
               })}
-            </p>
+            </p> : null}
           </div>
 
-          <div className="rounded-lg border border-border bg-surface-muted/40 p-3 space-y-1">
+          {!memberTermsMode ? <div className="rounded-lg border border-border bg-surface-muted/40 p-3 space-y-1">
             <p className="font-semibold text-foreground">{t("disbursementHeading")}</p>
-            <p>{paymentModeLabel || `#${disbursement.paymentModeCd}`}</p>
+            {appMode === "individual" ? <p className="text-muted">{tRelease("destination")}</p> : <p>{paymentModeLabel || (disbursement.paymentModeCd ? `#${disbursement.paymentModeCd}` : "—")}</p>}
             {Number(disbursement.paymentModeCd) === PAY_MODE_BANK_TRANSFER ? (
               <p className="font-mono text-muted">
                 {disbursement.beneficiaryName} ·{" "}
@@ -179,17 +186,12 @@ export function LoanApplicationReview({
                 SB #{disbursement.sbAccountId || "—"}
               </p>
             ) : null}
-          </div>
+          </div> : null}
 
-          <div className="rounded-lg border border-border bg-surface-muted/40 p-3 space-y-1">
+          {!memberTermsMode ? <div className="rounded-lg border border-border bg-surface-muted/40 p-3 space-y-1">
             <p className="font-semibold text-foreground">{t("householdAndChildren")}</p>
             {appMode === "individual" ? (
-              <p className="text-muted">
-                {t("householdLine", {
-                  income: money(hhSummary.monthlyIncome),
-                  remaining: money(hhSummary.remainingDisposableIncome),
-                })}
-              </p>
+              <div className="text-muted">{householdEnabled && householdFields ? householdKeys.filter((key) => householdFields[key]).map((key) => <p key={key}>{tHousehold(key)}: {householdFields[key]}</p>) : tHousehold("notIncluded")}</div>
             ) : (
               <p className="text-muted">{t("groupHouseholdEvaluated")}</p>
             )}
@@ -201,12 +203,26 @@ export function LoanApplicationReview({
                 {hasProject ? t("projectAttached") : t("projectNone")}
               </Badge>
             </div>
-          </div>
+          </div> : null}
         </div>
+        {memberTermsMode ? <>
+          <Alert tone="info">{tBatch("childrenAfterSave")}</Alert>
+          {groupMembers.map((member) => <div key={member.customerId} className="rounded-lg border border-border p-3 space-y-1">
+            <p className="font-semibold">{member.memberName} · {member.loanPurpose} · {money(Number(member.requestedAmount))}</p>
+            {member.householdEnabled && member.householdFields ? <div className="text-muted">{householdKeys.filter((key) => member.householdFields?.[key]).map((key) => <p key={key}>{tHousehold(key)}: {member.householdFields?.[key]}</p>)}</div> : null}
+            <p className="text-muted">{t("tenureAndInstallment", { tenure: member.tenure ?? 0, freq: member.quotation?.frequency.label ?? "—", inst: money(member.quotation?.installmentAmount) })}</p>
+            <p className="text-muted">{tRelease("destination")}</p>
+            <p>{paymentModes.find((mode) => String(mode.code) === member.disbursement?.paymentModeCd)?.label ?? "—"}
+              {member.disbursement?.paymentModeCd === "3" ? ` · ${maskAccountNumber(member.disbursement.bankAccountNo)}` : member.disbursement?.paymentModeCd === "4" ? ` · #${member.disbursement.sbAccountId}` : ""}</p>
+            {member.previousAccountId ? <p>{tBatch("previousAccount")}: #{member.previousAccountId} · {money(member.previousOutstanding)}</p> : null}
+            {member.remarks ? <p>{tBatch("memberRemarks")}: {member.remarks}</p> : null}
+          </div>)}
+        </> : null}
 
+        {!memberTermsMode && ((scheme?.isGuarantorReqd && guarantorsCount === 0) || (scheme?.isMortgageReqd && mortgagesCount === 0)) ? <Alert tone="warning">{t("supportingIncomplete")}</Alert> : null}
         <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-          <span>{t("readyConfirmMessage")}</span>
+          <span>{t("reviewBeforeSave")}</span>
         </div>
       </div>
     </Modal>

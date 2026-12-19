@@ -107,6 +107,7 @@ export async function toggleLoanPurposeStatus(
   item: LoanPurpose,
   isActive: boolean,
 ): Promise<LoanPurpose> {
+  if (item.projectRequired == null) throw new Error("Project requirement must be resolved before changing status");
   return saveLoanPurpose({
     purposeId: item.id,
     purposeName: item.purposeName,

@@ -1,13 +1,19 @@
 "use client";
 
-import { memo, useEffect, useRef, useState, type FormEvent } from "react";
-import { Search, Send, X } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Send } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { CollapsibleCard } from "@/components/shared/CollapsibleCard";
+import { AsyncSearchField } from "@/components/shared/search";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
 import { SAVINGS_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
+import {
+  exactLookupSavingsCustomerAccount,
+  savingsCustomerAccountToSearchItem,
+  searchSavingsCustomerAccounts,
+} from "@/features/lookups/adapters/account-lookup.adapter";
 import {
   STATUS_PENDING,
   STATUS_POSTED,
@@ -19,15 +25,18 @@ import {
 } from "../savings-transaction.constants";
 import {
   addSavingsTransaction,
+  fetchSavingsTransactions,
   isSavingsTransactionClientError,
 } from "../services/savings-transaction-client";
 import type { GroupCollectionType } from "../types/savings-group-collection.types";
 import type {
   SavingsAccountBalance,
   SavingsCustomerAccount,
+  SavingsTransaction,
 } from "../types/savings-transaction.types";
 import {
   cents,
+  formatAccountLabel,
   moneyAmount,
   validateSavingsTransactionFields,
   type ValidationFailure,
@@ -40,6 +49,7 @@ type Notice = { tone: "success" | "warning" | "error"; text: string };
 type SavingsTransactionFormProps = {
   transactionType: GroupCollectionType;
   writesEnabled: boolean;
+  recoveryScope?: string | null;
   today: string;
   selected: SavingsCustomerAccount | null;
   accountQuery: string;
@@ -53,9 +63,9 @@ type SavingsTransactionFormProps = {
   foId: string;
   money: (value: number | null) => string;
   onAccountInputChange: (next: string) => void;
+  onPickAccount: (account: SavingsCustomerAccount) => void;
   onClearAccount: () => void;
   onOpenPicker: (keyword?: string) => void;
-  onDirectAccountLookup: () => Promise<void>;
   onPostVouchers: () => void;
   onRetryBalance: () => void;
   onOfficerChange: (value: string) => void;
@@ -67,6 +77,7 @@ type SavingsTransactionFormProps = {
 export const SavingsTransactionForm = memo(function SavingsTransactionForm({
   transactionType,
   writesEnabled,
+  recoveryScope = null,
   today,
   selected,
   accountQuery,
@@ -80,9 +91,9 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
   foId,
   money,
   onAccountInputChange,
+  onPickAccount,
   onClearAccount,
   onOpenPicker,
-  onDirectAccountLookup,
   onPostVouchers,
   onRetryBalance,
   onOfficerChange,
@@ -105,8 +116,49 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
   const [narration, setNarration] = useState("");
   const [remarks, setRemarks] = useState("");
   const [saving, setSaving] = useState(false);
+  const [recovery, setRecovery] = useState<{ accountId: number; transTypeCd: 1 | 2 } | null>(null);
+  const [recoveryReady, setRecoveryReady] = useState(false);
+  const [recoveryReviewed, setRecoveryReviewed] = useState(false);
+  const [recoveryRows, setRecoveryRows] = useState<SavingsTransaction[]>([]);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const recoveryKey = recoveryScope ? `mfin.savings.recovery.v1:${recoveryScope}` : null;
   const submittingRef = useRef(false);
   const prevBusinessDateRef = useRef(today);
+
+  useEffect(() => {
+    const load = () => {
+      if (!recoveryKey) { setRecoveryError(t("form.recoveryStorageUnavailable")); setRecoveryReady(true); return; }
+      try {
+        const raw = localStorage.getItem(recoveryKey);
+        if (raw) {
+          const value = JSON.parse(raw) as { accountId?: unknown; transTypeCd?: unknown };
+          if (!Number.isInteger(value.accountId) || Number(value.accountId) <= 0 || (value.transTypeCd !== 1 && value.transTypeCd !== 2) || Object.keys(value).some((key) => key !== "accountId" && key !== "transTypeCd")) throw new Error("Invalid recovery reference");
+          setRecovery({ accountId: Number(value.accountId), transTypeCd: value.transTypeCd }); setRecoveryReviewed(false);
+        }
+      } catch { setRecoveryError(t("form.recoveryStorageUnavailable")); }
+      finally { setRecoveryReady(true); }
+    };
+    const timer = setTimeout(load, 0);
+    const onStorage = (event: StorageEvent) => { if (event.key === recoveryKey && event.newValue) load(); };
+    window.addEventListener("storage", onStorage);
+    return () => { clearTimeout(timer); window.removeEventListener("storage", onStorage); };
+  }, [recoveryKey, t]);
+
+  const reviewRecovery = async () => {
+    if (!recovery) return;
+    setSaving(true);
+    try {
+      const result = await fetchSavingsTransactions({ accountId: recovery.accountId, transTypeCd: recovery.transTypeCd, page: 1, perPage: 50 });
+      if (!result.meta || result.items.some((item) => item.accountId !== recovery.accountId || item.transTypeCd !== recovery.transTypeCd)) throw new Error("Invalid recovery history");
+      setRecoveryRows(result.items); setRecoveryReviewed(true); setRecoveryError(null); onSubmitted();
+    } catch { setRecoveryReviewed(false); setRecoveryError(t("form.recoveryReadFailed")); }
+    finally { setSaving(false); }
+  };
+  const acknowledgeRecovery = () => {
+    if (!recoveryKey || !recoveryReviewed || !window.confirm(t("form.recoveryConfirm"))) return;
+    try { localStorage.removeItem(recoveryKey); setRecovery(null); setRecoveryReviewed(false); setRecoveryRows([]); setRecoveryError(null); }
+    catch { setRecoveryError(t("form.recoveryStorageUnavailable")); }
+  };
 
   useEffect(() => {
     const prev = prevBusinessDateRef.current;
@@ -123,6 +175,31 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
   const mode: TransMode = activeEntryModeOptions.some((option) => option.value === userMode)
     ? userMode
     : (activeEntryModeOptions[0]?.value ?? "CA");
+
+  const selectedSearchItem = useMemo(
+    () => (selected ? savingsCustomerAccountToSearchItem(selected) : null),
+    [selected],
+  );
+
+  const searchAccounts = useCallback(
+    (keyword: string, signal: AbortSignal) => {
+      const effectiveKeyword =
+        selected && keyword.trim() === formatAccountLabel(selected) ? "" : keyword;
+      return searchSavingsCustomerAccounts(effectiveKeyword, signal);
+    },
+    [selected],
+  );
+
+  const exactLookupAccount = useCallback(
+    async (keyword: string, signal: AbortSignal) => {
+      const outcome = await exactLookupSavingsCustomerAccount(keyword, signal);
+      if (outcome.status === "ambiguous" || outcome.status === "incomplete") {
+        onOpenPicker(keyword);
+      }
+      return outcome;
+    },
+    [onOpenPicker],
+  );
 
   const currentBalance = balance?.currentBalance ?? selected?.currentBalance ?? null;
   const startDate = balance?.startDate ?? null;
@@ -152,7 +229,7 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!writesEnabled || saving || submittingRef.current) return;
+    if (!writesEnabled || saving || submittingRef.current || !recoveryReady || !recoveryKey || recovery || recoveryError) return;
 
     const failure = validateSavingsTransactionFields({
       selected,
@@ -181,6 +258,16 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
     setSaving(true);
     onNotice(null);
     try {
+      const existing = localStorage.getItem(recoveryKey);
+      if (existing) {
+        const value = JSON.parse(existing) as { accountId?: unknown; transTypeCd?: unknown };
+        if (Number.isInteger(value.accountId) && Number(value.accountId) > 0 && (value.transTypeCd === 1 || value.transTypeCd === 2)) setRecovery({ accountId: Number(value.accountId), transTypeCd: value.transTypeCd });
+        throw new Error("Unresolved transaction");
+      }
+      localStorage.setItem(recoveryKey, JSON.stringify({ accountId: selected.accountId, transTypeCd: transactionType }));
+      setRecovery({ accountId: selected.accountId, transTypeCd: transactionType });
+    } catch { setRecoveryError(t("form.recoveryStorageUnavailable")); setSaving(false); submittingRef.current = false; return; }
+    try {
       const result = await addSavingsTransaction({
         accountId: selected.accountId,
         transTypeCd: transactionType,
@@ -199,12 +286,15 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
       const { item, message } = result;
       const pending = item.statusCd === STATUS_PENDING;
       const posted = item.statusCd === STATUS_POSTED;
+      if ((!pending && !posted) || item.accountId !== selected.accountId || item.transTypeCd !== transactionType || item.transAmount !== parsed) throw new Error("Transaction response mismatch");
       const voucherUnconfirmed = posted && (!item.voucherId || !item.voucherNo);
+      if (voucherUnconfirmed || (pending && (item.voucherId || item.voucherNo || item.balanceAfter != null))) throw new Error("Transaction receipt is incomplete");
+      localStorage.removeItem(recoveryKey); setRecovery(null); setRecoveryReviewed(false);
       onNotice({
         tone: voucherUnconfirmed ? "warning" : "success",
         text: voucherUnconfirmed
           ? t("form.voucherUnconfirmed")
-          : [message || (pending ? t("form.sentForApproval") : ""), posted ? item.voucherNo : ""]
+          : [message || (pending ? t("form.sentForApproval") : t("form.posted")), posted ? item.voucherNo : ""]
               .filter(Boolean)
               .join(" · "),
       });
@@ -217,6 +307,9 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
       setEffectDate(today);
       onSubmitted();
     } catch (caught) {
+      if (isSavingsTransactionClientError(caught) && [401, 403, 404, 422].includes(caught.status)) {
+        try { localStorage.removeItem(recoveryKey); setRecovery(null); } catch { setRecoveryError(t("form.recoveryStorageUnavailable")); }
+      } else { setRecoveryError(t("form.recoveryUncertain")); onSubmitted(); }
       onNotice({
         tone: "error",
         text: isSavingsTransactionClientError(caught) ? caught.message : t("form.amountInvalid"),
@@ -229,44 +322,37 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
 
   return (
     <CollapsibleCard title={t("form.title")}>
+      {recoveryError ? <Alert tone="warning">{recoveryError}</Alert> : null}
+      {recovery ? <Alert tone="warning"><p>{t("form.recoveryReference", { accountId: recovery.accountId })}</p><p>{t("form.recoveryUncertain")}</p>{recoveryReviewed ? <div className="mt-2 space-y-1"><p>{t("form.recoveryRecent")}</p>{recoveryRows.map((row) => <p key={row.transId}>{row.transNo || `#${row.transId}`} · {row.transDate} · {money(row.transAmount)} · {row.statusDesc || "—"}</p>)}</div> : null}<div className="mt-2 flex flex-wrap gap-2"><Button type="button" size="sm" variant="secondary" disabled={saving} onClick={reviewRecovery}>{t("form.recoveryReview")}</Button>{recoveryReviewed ? <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={acknowledgeRecovery}>{t("form.recoveryAcknowledge")}</Button> : null}</div></Alert> : null}
       <form autoComplete="off" onSubmit={(event) => void submit(event)}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 [&>*]:min-w-0">
           <div className="sm:col-span-2">
-            <div className="grid w-full max-w-2xl grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-              <TextField
+            <div className="w-full max-w-2xl">
+              <AsyncSearchField<SavingsCustomerAccount>
                 label={t("form.accountSearch")}
-                value={accountQuery}
                 required
                 maxLength={150}
                 placeholder={t("form.accountPlaceholder")}
-                onChange={onAccountInputChange}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
-                  event.preventDefault();
-                  void onDirectAccountLookup();
+                keyword={accountQuery}
+                onKeywordChange={onAccountInputChange}
+                selectedItem={selectedSearchItem}
+                onSelect={(item) => onPickAccount(item.raw)}
+                onClear={onClearAccount}
+                allowEmptySearch
+                searchItems={searchAccounts}
+                exactLookup={exactLookupAccount}
+                onOpenPicker={() => onOpenPicker(selected ? "" : accountQuery)}
+                pickerButtonLabel={t("form.search")}
+                emptyMessage={t("picker.empty")}
+                errorMessage={t("form.accountLookupError")}
+                exactStatusMessages={{
+                  loading: t("form.accountLookupLoading"),
+                  notFound: t("form.accountLookupNotFound"),
+                  ambiguous: t("form.accountLookupAmbiguous"),
+                  incomplete: t("form.accountLookupAmbiguous"),
+                  error: t("form.accountLookupError"),
                 }}
-                trailing={
-                  accountQuery ? (
-                    <button
-                      type="button"
-                      onClick={onClearAccount}
-                      aria-label={t("form.accountClear")}
-                      className="rounded-md p-1 text-muted hover:bg-surface-muted hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  ) : undefined
-                }
               />
-              <Button
-                type="button"
-                variant="secondary"
-                icon={Search}
-                className="w-full sm:w-auto"
-                onClick={() => onOpenPicker(selected ? "" : accountQuery)}
-              >
-                {t("form.search")}
-              </Button>
             </div>
             {accountLookup !== "idle" ? (
               <p role={accountLookup === "error" ? "alert" : "status"} className="mt-1 text-xs text-muted">
@@ -423,7 +509,7 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
             icon={Send}
             loading={saving}
             disabled={
-              !writesEnabled || saving ||
+              !writesEnabled || saving || !recoveryReady || !recoveryKey || Boolean(recovery) || Boolean(recoveryError) ||
               transactionBlocked ||
               !selected ||
               !balance ||

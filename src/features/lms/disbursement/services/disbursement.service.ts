@@ -54,6 +54,7 @@ function assertSuccess<T>(
 
 export async function fetchDisbursementList(
   query: LoanDisbursementListQuery = {},
+  signal?: AbortSignal,
 ): Promise<LoanDisbursementListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -62,6 +63,7 @@ export async function fetchDisbursementList(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           disbursement_id: query.disbursement_id,
           loan_account_id: query.loan_account_id,
@@ -100,6 +102,7 @@ export async function fetchDisbursementList(
 
 export async function fetchDisbursementPreview(
   query: LoanDisbursementPreviewQuery,
+  signal?: AbortSignal,
 ): Promise<LoanDisbursementPreviewResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -108,6 +111,7 @@ export async function fetchDisbursementPreview(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           loan_account_id: query.loan_account_id,
           gross_amount: query.gross_amount,
@@ -123,7 +127,15 @@ export async function fetchDisbursementPreview(
 
 export async function createDisbursement(
   input: LoanDisbursementAddInput,
+  signal?: AbortSignal,
 ): Promise<LoanDisbursementAddResult> {
+  if (![1, 3, 4].includes(input.payment_mode_cd)) {
+    throw new ApiError({
+      message: "Unsupported disbursement payment mode. Use Cash (1), Bank transfer (3), or S/B account (4).",
+      status: 422,
+      code: "VALIDATION",
+    });
+  }
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const payload = await api.post<LaravelResponse<LoanDisbursementAddResult>>(
@@ -132,6 +144,7 @@ export async function createDisbursement(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
       },
     );
 
@@ -142,6 +155,7 @@ export async function createDisbursement(
 
 export async function approveDisbursement(
   input: LoanDisbursementApproveInput,
+  signal?: AbortSignal,
 ): Promise<LoanDisbursementAddResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -151,6 +165,7 @@ export async function approveDisbursement(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
       },
     );
 

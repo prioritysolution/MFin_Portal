@@ -8,9 +8,13 @@ import { clearDedupe, dedupeRequest, type DedupeScope } from "./request-dedupe";
 
 export type BffErrorCode =
   | "UNAUTHORIZED"
+  | "FORBIDDEN"
   | "VALIDATION"
   | "NOT_FOUND"
   | "TIMEOUT"
+  | "NETWORK"
+  | "SERVER"
+  | "CONFIG"
   | "UNEXPECTED";
 
 export type BffClientError = {
@@ -23,6 +27,7 @@ export type BffClientError = {
 export type BffEnvelope<T> = {
   success?: boolean;
   message?: string;
+  code?: string;
   data?: T;
   meta?: unknown;
   errors?: unknown;
@@ -108,11 +113,29 @@ export function parsePaginationMeta(
   return { total, page, perPage, lastPage, hasMore };
 }
 
-function mapBffErrorCode(status: number): BffErrorCode {
+const KNOWN_BFF_ERROR_CODES = new Set<BffErrorCode>([
+  "UNAUTHORIZED",
+  "FORBIDDEN",
+  "VALIDATION",
+  "NOT_FOUND",
+  "TIMEOUT",
+  "NETWORK",
+  "SERVER",
+  "CONFIG",
+  "UNEXPECTED",
+]);
+
+function mapBffErrorCode(status: number, payloadCode?: string): BffErrorCode {
+  if (payloadCode && KNOWN_BFF_ERROR_CODES.has(payloadCode as BffErrorCode)) {
+    return payloadCode as BffErrorCode;
+  }
   if (status === 401) return "UNAUTHORIZED";
+  if (status === 403) return "FORBIDDEN";
   if (status === 422) return "VALIDATION";
   if (status === 404) return "NOT_FOUND";
   if (status === 408 || status === 504) return "TIMEOUT";
+  if (status === 502 || status === 503) return "SERVER";
+  if (status === 0) return "NETWORK";
   return "UNEXPECTED";
 }
 
@@ -129,7 +152,7 @@ export async function parseBffEnvelope<T>(response: Response): Promise<T> {
       status: response.status || 500,
       message: payload.message || `Request failed (${response.status})`,
       details: payload.errors ?? null,
-      code: mapBffErrorCode(response.status),
+      code: mapBffErrorCode(response.status, payload.code),
     } satisfies BffClientError;
   }
 
@@ -203,7 +226,14 @@ async function fetchBffJson<T>(
         code: "TIMEOUT",
       } satisfies BffClientError;
     }
-    throw error;
+    if (isBffClientError(error)) {
+      throw error;
+    }
+    throw {
+      status: 0,
+      message: "Network request failed",
+      code: "NETWORK",
+    } satisfies BffClientError;
   } finally {
     cleanup();
   }

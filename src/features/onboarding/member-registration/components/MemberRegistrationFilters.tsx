@@ -166,12 +166,14 @@ export function MemberRegistrationFilters({
       </div>
 
       {/* Group */}
-      <div className="min-w-[10rem] sm:max-w-[13rem]">
+      <div className="min-w-[10rem] sm:!min-w-[20rem] sm:!max-w-none sm:!flex-[2_1_26rem]">
         <SelectField
           label={t("group")}
           value={values.groupId}
           placeholder={t("all")}
           disabled={!values.branchId}
+          menuMinWidth={420}
+          menuFitContent
           onChange={(groupId) => onChange({ ...values, groupId })}
           options={groupSelectOptions}
         />

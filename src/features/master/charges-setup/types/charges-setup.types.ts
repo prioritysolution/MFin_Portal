@@ -9,7 +9,7 @@ export type ChargeSetup = {
   chargeRate: number | null;
   figureCd: number | null;
   figureDesc: string;
-  maxAmount: number | null;
+  maxAmount?: number | null;
   minBalance?: number | null;
   periodBased?: number | null;
   taxPercent: number;
@@ -58,6 +58,8 @@ export type ChargeSetupSaveInput = {
   chargeRate?: number;
   figureCd?: number;
   maxAmount?: number | null;
+  minBalance?: number | null;
+  periodBased?: number | null;
   taxPercent?: number | null;
   duringCd: number;
   chargesGl?: number | null;

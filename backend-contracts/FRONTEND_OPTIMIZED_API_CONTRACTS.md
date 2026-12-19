@@ -1,4 +1,4 @@
-# Frontend optimized API contracts (Phase 04A)
+﻿# Frontend optimized API contracts (Phase 04A)
 
 Source inspection: 2026-12-10. This describes the checked-in implementation, not a claim that any particular tenant has deployed it. All examples below are illustrative synthetic fixtures, not observed customer data. See the capability JSON for evidence and unknowns. Source references are repository-relative identifiers; this document contains the integration material needed without the repository.
 

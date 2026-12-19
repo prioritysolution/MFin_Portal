@@ -322,5 +322,25 @@
         "differences": []
       }
     }
+  },
+  "prompt6_2026_12_18": {
+    "verification": "local source and CLI route registration only; deployment and authenticated HTTP not verified",
+    "source_implemented": {
+      "credit_assessment_add": true,
+      "credit_assessment_list": true,
+      "credit_assessment_timeline": true,
+      "application_batch_recovery": true,
+      "schedule_completeness_fields": true,
+      "disbursement_savings_status": true,
+      "loan_account_batch_id_filter": false,
+      "deposit_list_exposes_application_approval_status": false
+    },
+    "deployment_verified": null,
+    "notes": [
+      "Credit assessments do not have a verified application branch-scope check.",
+      "Savings eligibility cannot be confirmed from DepositAccountList alone.",
+      "See PROMPT_6_API_INTEGRATION_GUIDE.md for limitations."
+    ],
+    "routine_metadata": "Basundhara: ten selected routines exist with parameter counts verified; order, types and body not compared"
   }
 }

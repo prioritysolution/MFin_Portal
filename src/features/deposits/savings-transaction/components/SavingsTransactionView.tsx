@@ -61,6 +61,7 @@ const SavingsGroupBatchModal = dynamic(
 type SavingsTransactionViewProps = {
   transactionType: GroupCollectionType;
   writesEnabled: boolean;
+  recoveryScope?: string | null;
   /** Preselects this account in the form and scopes the list to it. */
   initialAccountId?: number | null;
   reportContext: SavingsTransactionReportContext;
@@ -69,6 +70,7 @@ type SavingsTransactionViewProps = {
 export function SavingsTransactionView({
   transactionType,
   writesEnabled,
+  recoveryScope = null,
   initialAccountId = null,
   reportContext,
 }: SavingsTransactionViewProps) {
@@ -245,6 +247,7 @@ export function SavingsTransactionView({
         <SavingsTransactionForm
           transactionType={transactionType}
           writesEnabled={writesEnabled}
+          recoveryScope={recoveryScope}
           today={today}
           selected={selection.selected}
           accountQuery={selection.accountQuery}
@@ -258,9 +261,9 @@ export function SavingsTransactionView({
           foId={selection.foId}
           money={money}
           onAccountInputChange={selection.handleAccountInputChange}
+          onPickAccount={selection.pickAccount}
           onClearAccount={selection.clearAccount}
           onOpenPicker={selection.openPicker}
-          onDirectAccountLookup={selection.submitDirectAccountLookup}
           onPostVouchers={() => void postVouchers()}
           onRetryBalance={refreshBalance}
           onOfficerChange={selection.setFoId}

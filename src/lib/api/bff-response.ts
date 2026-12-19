@@ -2,7 +2,7 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 import { ApiError, isApiError, type ApiErrorCode } from "@/lib/api/errors";
-import { isProductionEnv } from "@/lib/config/env";
+import { isEnvConfigError, isProductionEnv } from "@/lib/config/env";
 
 const SAFE_MESSAGE: Record<ApiErrorCode, string> = {
   UNAUTHORIZED: "Unauthorized",
@@ -10,7 +10,7 @@ const SAFE_MESSAGE: Record<ApiErrorCode, string> = {
   NOT_FOUND: "Resource not found",
   VALIDATION: "Validation failed",
   TIMEOUT: "Request timed out",
-  NETWORK: "Network request failed",
+  NETWORK: "Backend server is unreachable. Check your connection and try again.",
   SERVER: "Something went wrong",
   UNEXPECTED: "Something went wrong",
 };
@@ -157,8 +157,32 @@ export function toBffErrorResponse(error: unknown): NextResponse {
     return new NextResponse(null, { status: 499 });
   }
 
+  if (isEnvConfigError(error)) {
+    return NextResponse.json(
+      {
+        success: false,
+        message: "Service configuration is incomplete. Please contact your administrator.",
+        code: "CONFIG",
+        errors: null,
+        data: null,
+        ...(isProductionEnv()
+          ? {}
+          : {
+              debug: {
+                missingEnv: error.issues.map((issue) => ({
+                  key: issue.key,
+                  message: issue.message,
+                })),
+              },
+            }),
+      },
+      { status: 503 },
+    );
+  }
+
   if (isApiError(error)) {
     const debug = debugUpstream(error);
+    const status = error.status || (error.code === "NETWORK" ? 503 : 500);
     return NextResponse.json(
       {
         success: false,
@@ -171,7 +195,7 @@ export function toBffErrorResponse(error: unknown): NextResponse {
         data: null,
         ...(debug ? { debug } : {}),
       },
-      { status: error.status || 500 },
+      { status },
     );
   }
 

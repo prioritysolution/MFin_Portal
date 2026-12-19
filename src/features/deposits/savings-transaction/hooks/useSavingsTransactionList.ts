@@ -39,10 +39,8 @@ function filtersEqual(left: TransactionHistoryFilters, right: TransactionHistory
   );
 }
 
-export function defaultHistoryFilters(groupView: boolean, today: string): TransactionHistoryFilters {
-  return groupView
-    ? { ...emptyTransactionHistoryFilters, fromDate: today, toDate: today }
-    : emptyTransactionHistoryFilters;
+export function defaultHistoryFilters(_groupView: boolean, today: string): TransactionHistoryFilters {
+  return { ...emptyTransactionHistoryFilters, fromDate: today, toDate: today };
 }
 
 export function useSavingsTransactionList(options: {
@@ -83,7 +81,6 @@ export function useSavingsTransactionList(options: {
     const prev = prevBusinessDateRef.current;
     if (prev === today) return;
     prevBusinessDateRef.current = today;
-    if (!groupView) return;
     queueMicrotask(() => {
       setFilters((current) =>
         current.fromDate === prev && current.toDate === prev
@@ -96,7 +93,7 @@ export function useSavingsTransactionList(options: {
           : current,
       );
     });
-  }, [today, groupView]);
+  }, [today]);
 
   const listQuery = useMemo(
     () => ({

@@ -564,6 +564,23 @@
     "message": "ଠିକଣା ଭୁଲ୍ ହୋଇଥାଇପାରେ, କିମ୍ବା ପୃଷ୍ଠା ସ୍ଥାନାନ୍ତରିତ ହୋଇଛି। ଡ୍ୟାସବୋର୍ଡକୁ ଫେରନ୍ତୁ।",
     "home": "ଡ୍ୟାସବୋର୍ଡକୁ ଫେରନ୍ତୁ"
   },
+  "serviceUnavailable": {
+    "configStatus": "କନଫିଗରେସନ୍ ଆବଶ୍ୟକ",
+    "configTitle": "ଆପ୍ଲିକେସନ୍ କନଫିଗରେସନ୍ ଅସମ୍ପୂର୍ଣ୍ଣ",
+    "configMessage": "ଆବଶ୍ୟକୀୟ ଏନଭାୟରନମେଣ୍ଟ ସେଟିଂସ ମିଳୁନାହିଁ କିମ୍ବା ଅବୈଧ ଅଟେ। ଦୟାକରି କନଫିଗରେସନ୍ ଯାଞ୍ଚ କରନ୍ତୁ କିମ୍ବା ପ୍ରଶାସକଙ୍କ ସହ ଯୋଗାଯୋଗ କରନ୍ତୁ।",
+    "configHint": ".env ଫାଇଲରେ ନିମ୍ନଲିଖିତ ଏନଭାୟରନମେଣ୍ଟ କିଗୁଡ଼ିକ ଯାଞ୍ଚ କରନ୍ତୁ:",
+    "backendStatus": "ସର୍ଭର ଉପଲବ୍ଧ ନାହିଁ",
+    "backendTitle": "ସର୍ଭର ସହ ସଂଯୋଗ ହୋଇପାରୁନାହିଁ",
+    "backendMessage": "ବ୍ୟାକଏଣ୍ଡ ସେବା ବର୍ତ୍ତମାନ ଉପଲବ୍ଧ ନାହିଁ କିମ୍ବା ସମୟ ସମାପ୍ତ ହୋଇଛି। ଦୟାକରି ସର୍ଭର ସଂଯୋଗ ଯାଞ୍ଚ କରି ପୁନର୍ବାର ଚେଷ୍ଟା କରନ୍ତୁ।",
+    "forbiddenStatus": "ପ୍ରବେଶ ସୀମିତ",
+    "forbiddenTitle": "ଏହି ପୃଷ୍ଠାକୁ ଆପଣଙ୍କର ଅନୁମତି ନାହିଁ",
+    "forbiddenMessage": "ଆପଣଙ୍କର ବର୍ତ୍ତମାନର ଭୂମିକା ଏହି ମଡ୍ୟୁଲ୍ ଖୋଲିବାକୁ ଅନୁମତି ଦିଏ ନାହିଁ। ଡ୍ୟାସବୋର୍ଡକୁ ଫେରନ୍ତୁ କିମ୍ବା ପ୍ରଶାସକଙ୍କ ସହ ଯୋଗାଯୋଗ କରନ୍ତୁ।",
+    "errorStatus": "ସେବା ତ୍ରୁଟି",
+    "errorTitle": "କିଛି ଭୁଲ୍ ହୋଇଛି",
+    "errorMessage": "ଏହି ପୃଷ୍ଠା ଲୋଡ୍ କରିବା ସମୟରେ ଏକ ଅପ୍ରତ୍ୟାଶିତ ତ୍ରୁଟି ଘଟିଛି। ଦୟାକରି ପୁନର୍ବାର ଚେଷ୍ଟା କରନ୍ତୁ।",
+    "retry": "ପୁନର୍ବାର ଚେଷ୍ଟା କରନ୍ତୁ",
+    "home": "ଡ୍ୟାସବୋର୍ଡକୁ ଫେରନ୍ତୁ"
+  },
   "ui": {
     "loadingTitle": "ଲୋଡ୍ ହେଉଛି",
     "loading": "ଲୋଡ୍ ହେଉଛି…",
@@ -981,6 +998,7 @@
     "notFound": "ଅନୁରୋଧିତ ସମ୍ପଦ ମିଳିଲା ନାହିଁ।",
     "validation": "ଫର୍ମ ଯାଞ୍ଚ କରି ହାଇଲାଇଟ୍ ହୋଇଥିବା କ୍ଷେତ୍ରଗୁଡ଼ିକ ଠିକ୍ କରନ୍ତୁ।",
     "server": "ସର୍ଭର ତ୍ରୁଟି ହୋଇଛି। ପରେ ପୁନର୍ବାର ଚେଷ୍ଟା କରନ୍ତୁ।",
+    "configUnavailable": "ସେବା କନଫିଗରେସନ୍ ଅସମ୍ପୂର୍ଣ୍ଣ। ଦୟାକରି ପ୍ରଶାସକଙ୍କ ସହ ଯୋଗାଯୋଗ କରନ୍ତୁ।",
     "unexpected": "ଏକ ଅପ୍ରତ୍ୟାଶିତ ତ୍ରୁଟି ଘଟିଛି।"
   },
   "master": {
@@ -2469,8 +2487,6 @@
       "chargeNamesError": "ଚାର୍ଜ ନାମ କିମ୍ବା ବିଦ୍ୟମାନ ଚାର୍ଜ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ। ପୁନଃ ଚେଷ୍ଟା ପାଇଁ ଫର୍ମ ବନ୍ଦ କରି ଖୋଲନ୍ତୁ।",
       "chargeTypeLabel": "ଚାର୍ଜ ପ୍ରକାର",
       "chargeTypeLoadError": "ଚାର୍ଜ ପ୍ରକାର ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ। ପୁନଃ ଚେଷ୍ଟା ପାଇଁ ଫର୍ମ ବନ୍ଦ କରି ଖୋଲନ୍ତୁ।",
-      "readOnlyThresholdTitle": "ବ୍ୟାଲେନ୍ସ ସୀମା ଏବଂ ଅବଧି ନିୟମ",
-      "readOnlyThresholdNotice": "ବ୍ୟାକଏଣ୍ଡ ସେଭ୍ ଏବଂ ପୋଷ୍ଟିଂ ନିୟମ ପ୍ରକାଶ ନହେବା ପର୍ଯ୍ୟନ୍ତ ସର୍ବନିମ୍ନ ବ୍ୟାଲେନ୍ସ ଏବଂ ନିଷ୍କ୍ରିୟ/ସୁପ୍ତ ଦିନ ନିୟମ ଏହି ରିଲିଜ୍‌ରେ କେବଳ ପଠନୀୟ ଏବଂ କନଫିଗର କରାଯାଇପାରିବ ନାହିଁ।",
       "optionsError": "କିଛି ଡ୍ରପଡାଉନ୍ ତାଲିକା ଲୋଡ୍ ହେଲା ନାହିଁ। ପୃଷ୍ଠା ରିଫ୍ରେସ୍ କରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
       "tabs": {
         "deposit": "ଜମା ଚାର୍ଜ",
@@ -2518,8 +2534,8 @@
         "chargesDuringCd": "ଚାର୍ଜ ସମୟ",
         "deductDuringCd": "କଟାଣ ସମୟ",
         "chargesGl": "ଚାର୍ଜ ଜିଏଲ୍",
-        "minBalance": "ସର୍ବନିମ୍ନ ବ୍ୟାଲେନ୍ସ (କେବଳ ପଠନୀୟ)",
-        "periodBased": "ଅବଧି ଦିନ (କେବଳ ପଠନୀୟ)",
+        "minBalance": "ସର୍ବନିମ୍ନ ବ୍ୟାଲେନ୍ସ",
+        "periodBased": "ଅବଧି (ଦିନ)",
         "isActive": "ସକ୍ରିୟ",
         "isRefundable": "ଫେରସ୍ତଯୋଗ୍ୟ"
       },
@@ -2528,6 +2544,8 @@
         "chargeName": "ଚାର୍ଜ ନାମ ଲେଖନ୍ତୁ",
         "chargeRate": "ଚାର୍ଜ ହାର ଲେଖନ୍ତୁ",
         "maxAmount": "ସର୍ବାଧିକ ରାଶି ଲେଖନ୍ତୁ",
+        "minBalance": "ସର୍ବନିମ୍ନ ବ୍ୟାଲେନ୍ସ ଲେଖନ୍ତୁ",
+        "periodBased": "ଦିନ ଲେଖନ୍ତୁ (୧–୩୨୭୬୭)",
         "taxPercent": "କର ଶତକଡ଼ା ଲେଖନ୍ତୁ",
         "selectFigure": "ଫିଗର ବାଛନ୍ତୁ",
         "selectDuring": "ଚାର୍ଜ କେବେ ଲାଗୁ ହେବ ବାଛନ୍ତୁ",
@@ -2541,6 +2559,8 @@
         "figureCd": "ଫିଗର ଆବଶ୍ୟକ",
         "maxAmount": "ଏକ ବୈଧ ସର୍ବାଧିକ ରାଶି ଲେଖନ୍ତୁ",
         "maxAmountBelowRate": "ସର୍ବାଧିକ ରାଶି ସ୍ଥିର ଚାର୍ଜ ହାରଠାରୁ କମ୍ ହୋଇପାରିବ ନାହିଁ",
+        "minBalance": "ଏକ ବୈଧ ସର୍ବନିମ୍ନ ବ୍ୟାଲେନ୍ସ ଲେଖନ୍ତୁ (୦ ରୁ ୯,୯୯,୯୯୯.୯୯, ସର୍ବାଧିକ ୨ ଦଶମିକ ସ୍ଥାନ)",
+        "periodBased": "ପୂର୍ଣ୍ଣ ଦିନରେ ଏକ ବୈଧ ଅବଧି ଲେଖନ୍ତୁ (୧ ରୁ ୩୨,୭୬୭)",
         "taxPercent": "କର ପ୍ରତିଶତ ୦ରୁ ୧୦୦ ମଧ୍ୟରେ ହେବା ଆବଶ୍ୟକ",
         "chargesDuringCd": "ଚାର୍ଜ ସମୟ ଆବଶ୍ୟକ",
         "chargesGl": "ଚାର୍ଜ ଲେଜର ଆବଶ୍ୟକ"
@@ -2551,7 +2571,9 @@
       "tabHints": {
         "deposit": "ଜମା ଖାତାର ଶୁଳ୍କ ମଦ",
         "loan": "ଋଣ ଖାତାର ଶୁଳ୍କ ମଦ"
-      }
+      },
+      "periodDaysValue": "{days} ଦିନ",
+      "daysUnit": "ଦିନ"
     },
     "loanSchemes": {
       "title": "ଋଣ ଯୋଜନା",
@@ -3783,8 +3805,8 @@
         "3": "ବ୍ୟାଙ୍କ ଟ୍ରାନ୍ସଫର"
       },
       "statuses": {
-        "1": "ଏଣ୍ଟ୍ରି ହୋଇଛି",
-        "2": "ଅନୁମୋଦିତ",
+        "1": "ଅନୁମୋଦିତ",
+        "2": "ଏଣ୍ଟ୍ରି ହୋଇଛି",
         "3": "ପ୍ରତ୍ୟାଖ୍ୟାତ",
         "4": "ରିଭର୍ସ ହୋଇଛି",
         "5": "ବିଲୋପ ହୋଇଛି"
@@ -4398,29 +4420,92 @@
       "verifyResult": "ପ୍ରଦାନ ଫଳାଫଳ ନିଶ୍ଚିତ ହୋଇନାହିଁ। ପୁଣି ଚେଷ୍ଟା ପୂର୍ବରୁ ତାଲିକା ଦେଖନ୍ତୁ।"
     },
     "memberLedger": {
+      "workspace": {"showAccounts": "ଖାତା ଦେଖାନ୍ତୁ", "hideAccounts": "ଖାତା ଲୁଚାନ୍ତୁ", "expandLedger": "ଲେଜର ବଡ଼ କରନ୍ତୁ", "restoreLedger": "କାର୍ଯ୍ୟକ୍ଷେତ୍ର ଫେରାନ୍ତୁ", "filters": "ଫିଲ୍ଟର ({count})", "advanced": "ଅଧିକ ଫିଲ୍ଟର"},
       "metaTitle": "ସଦସ୍ୟ ଖାତା",
-      "metaDescription": "ଜଣେ ସଦସ୍ୟଙ୍କ ସଞ୍ଚୟ ଓ ମିଆଦି ଜମା ଖାତା",
+      "metaDescription": "ସଞ୍ଚୟ ଓ ମିଆଦି ଜମା ଖାତା ଡ୍ୟାସବୋର୍ଡ",
       "tabsLabel": "ଜମା ପ୍ରକାର",
       "savings": "ସଞ୍ଚୟ ଜମା",
       "term": "ମିଆଦି ଜମା",
       "savingsCount": "ସଞ୍ଚୟ ଜମା ({count})",
       "termCount": "ମିଆଦି ଜମା ({count})",
+      "savingsLoading": "ସଞ୍ଚୟ ଜମା (…)",
+      "termLoading": "ମିଆଦି ଜମା (…)",
       "dash": "—",
       "closed": "ବନ୍ଦ",
       "loading": "ଲୋଡ୍ ହେଉଛି…",
       "loadError": "ସଦସ୍ୟ ଖାତା ଲୋଡ୍ ହେଲା ନାହିଁ।",
       "dateOrder": "ଶେଷ ତାରିଖ ଆରମ୍ଭ ତାରିଖ ପୂର୍ବରୁ ହୋଇପାରିବ ନାହିଁ।",
       "selectAccount": "ଖାତା ବାଛନ୍ତୁ",
-      "selectAccountHint": "ଖାତା ଦେଖିବାକୁ ଏକ ଖାତା ବାଛନ୍ତୁ।",
-      "noAccounts": "ଏହି ବିଭାଗରେ କୌଣସି ଖାତା ନାହିଁ।",
+      "selectAccountHint": "ସାରାଂଶ ଓ କାରବାର ଦେଖିବାକୁ ତାଲିକାରୁ ଏକ ଖାତା ବାଛନ୍ତୁ।",
+      "noAccounts": "ସକ୍ରିୟ ଫିଲ୍ଟର ସହିତ କୌଣସି ଖାତା ମେଳ ଖାଉନାହିଁ।",
       "pendingApproval": "ଅନୁମୋଦନ ବାକି",
       "emptyTitle": "ଏହି ଅବଧିରେ କୌଣସି କାରବାର ନାହିଁ",
-      "emptyMessage": "ବଛାଯାଇଥିବା ଖାତାର ପୋଷ୍ଟ ଏଣ୍ଟ୍ରି ଏଠାରେ ଦେଖାଯିବ।",
+      "emptyMessage": "ବଛାଯାଇଥିବା ଫିଲ୍ଟର ସହିତ ମେଳ ଖାଉଥିବା ଏଣ୍ଟ୍ରି ଏଠାରେ ଦେଖାଯିବ।",
       "accountTitle": "{account} · {holder}",
       "sectionSummary": "ବାଲାନ୍ସ {balance} · ଜମା {credit} · ଡେବିଟ {debit}",
+      "hierarchy": {
+        "branch": "ଶାଖା",
+        "allBranches": "ସମସ୍ତ ଶାଖା",
+        "branchFixed": "ବର୍ତ୍ତମାନ ଶାଖା",
+        "group": "ଦଳ",
+        "allGroups": "ସମସ୍ତ ଦଳ",
+        "findGroup": "ଦଳ ଖୋଜନ୍ତୁ…",
+        "groupsFailed": "ଦଳ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।",
+        "member": "ସଦସ୍ୟ",
+        "allMembers": "ସମସ୍ତ ସଦସ୍ୟ",
+        "findMember": "ସଦସ୍ୟ ଖୋଜନ୍ତୁ…",
+        "membersFailed": "ସଦସ୍ୟ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।",
+        "scheme": "ସ୍କିମ୍",
+        "allSchemes": "ସମସ୍ତ ସ୍କିମ୍",
+        "accountStatus": "ଖାତା ସ୍ଥିତି",
+        "statusAll": "ସମସ୍ତ ସ୍ଥିତି",
+        "statusOpen": "ସକ୍ରିୟ / ଖୋଲା",
+        "statusClosed": "ବନ୍ଦ",
+        "resetFilters": "ଫିଲ୍ଟର ରିସେଟ୍"
+      },
+      "explorer": {
+        "title": "ଖାତା ତାଲିକା",
+        "matchingCount": "{count}ଟି ଖାତା ମିଳିଛି",
+        "listLabel": "ମେଳ ଖାଉଥିବା ଜମା ଖାତା",
+        "active": "ସକ୍ରିୟ",
+        "loadMore": "ଆଉ ଲୋଡ୍ କରନ୍ତୁ ({loaded} / {total})",
+        "showingRange": "{total}ଟି ମଧ୍ୟରୁ {loaded}ଟି ଖାତା ଦେଖାଯାଉଛି",
+        "chooseAccount": "ଖାତା ବାଛନ୍ତୁ",
+        "hideAccounts": "ତାଲିକା ଲୁଚାନ୍ତୁ",
+        "groupMemberLimitHint": "ପ୍ରଥମ 25 ଜଣ ସକ୍ରିୟ ଦଳ ସଦସ୍ୟଙ୍କ ଖାତା ଦେଖାଯାଉଛି। ଅନ୍ୟମାନଙ୍କୁ ଦେଖିବାକୁ ଉପରେ ସଦସ୍ୟ ବାଛନ୍ତୁ।"
+      },
+      "profile": {
+        "accountSubline": "{account} · {scheme}",
+        "currentBalance": "ବର୍ତ୍ତମାନ ଖାତା ବାଲାନ୍ସ",
+        "accountNo": "ଖାତା ନଂ",
+        "group": "ଦଳ",
+        "branch": "ଶାଖା",
+        "scheme": "ସ୍କିମ୍",
+        "openingDate": "ଖୋଲିବା ତାରିଖ",
+        "depositAmount": "ଜମା ବାଲାନ୍ସ",
+        "installmentAmount": "କିସ୍ତି ପରିମାଣ",
+        "tenure": "ଅବଧି",
+        "installmentsCount": "{count} କିସ୍ତି",
+        "maturityDate": "ପରିପକ୍ୱତା ତାରିଖ",
+        "maturityAmount": "ପରିପକ୍ୱତା ରାଶି"
+      },
+      "analytics": {
+        "title": "ଗ୍ରାଫିକାଲ୍ ବିଶ୍ଳେଷଣ",
+        "balanceTrend": "ଖାତା ବାଲାନ୍ସ ଧାରା",
+        "latest200": "ଶେଷ 200ଟି ପୋଷ୍ଟ ଏଣ୍ଟ୍ରି",
+        "pointsCount": "{count}ଟି ପୋଷ୍ଟ ଏଣ୍ଟ୍ରି",
+        "noTrendData": "ଏହି ତାରିଖ ସୀମାରେ କୌଣସି ପୋଷ୍ଟ ବାଲାନ୍ସ ତଥ୍ୟ ନାହିଁ।",
+        "flowComparison": "ଜମା ବନାମ ଉଠାଣ",
+        "netFlow": "ନିଟ୍ {amount}",
+        "noFlowData": "ସଦସ୍ୟ ଖାତା ବାଛିଲେ ଅବଧି ତୁଳନା ଦେଖାଯିବ।",
+        "posted": "ପୋଷ୍ଟେଡ୍",
+        "pending": "ବାକି",
+        "rejected": "ନାକଚ",
+        "groupUnavailable": "ବ୍ୟକ୍ତିଗତ ସଦସ୍ୟ ଜମା ଖାତା ପାଇଁ ବାଲାନ୍ସ ଧାରା ବିଶ୍ଳେଷଣ ଉପଲବ୍ଧ।"
+      },
       "search": {
         "label": "ଖାତା",
-        "placeholder": "ଖାତା କିମ୍ବା ଧାରକ ଖୋଜନ୍ତୁ",
+        "placeholder": "ଖାତା ନଂ, ସଦସ୍ୟ କିମ୍ବା ସ୍କିମ୍",
         "clear": "ଖୋଜା ସଫା କରନ୍ତୁ",
         "hint": "ଖାତା ଖୋଲିବାକୁ ଜଣେ ସଦସ୍ୟ ଖୋଜନ୍ତୁ।",
         "searching": "ଖୋଜାଯାଉଛି…",
@@ -4434,16 +4519,54 @@
       "filters": {
         "from": "ଠାରୁ",
         "to": "ପର୍ଯ୍ୟନ୍ତ",
+        "dateRange": "ତାରିଖ ସୀମା",
         "pending": "ବାକି ଦେଖାନ୍ତୁ",
         "sort": "କ୍ରମ",
         "newest": "ନୂଆ ଆଗରେ",
-        "passbook": "ପାସବୁକ୍ କ୍ରମ"
+        "passbook": "ପାସବୁକ୍ କ୍ରମ",
+        "presetsLabel": "ତ୍ୱରିତ ଅବଧି",
+        "finYearUnavailable": "ଆର୍ଥିକ ବର୍ଷର ତାରିଖ ଉପଲବ୍ଧ ନାହିଁ। ଏହା ବଦଳରେ ତାରିଖ ପରିସର ବାଛନ୍ତୁ।",
+        "presets": {
+          "all": "ସମସ୍ତ ତାରିଖ",
+          "today": "ଆଜି",
+          "this_month": "ଏହି ମାସ",
+          "last_month": "ଗତ ମାସ",
+          "fin_year": "ଚଳିତ ଆର୍ଥିକ ବର୍ଷ"
+        },
+        "type": "ପ୍ରକାର",
+        "typeAll": "ସମସ୍ତ ପ୍ରକାର",
+        "typeDeposit": "ଜମା",
+        "typeWithdrawal": "ଉଠାଣ",
+        "status": "ସ୍ଥିତି",
+        "statusPosted": "କେବଳ ପୋଷ୍ଟେଡ୍",
+        "statusPostedPending": "ପୋଷ୍ଟେଡ୍ ଓ ବାକି",
+        "statusPendingOnly": "କେବଳ ବାକି",
+        "statusRejectedOnly": "କେବଳ ନାକଚ",
+        "txnSearch": "କାରବାର ଖୋଜନ୍ତୁ",
+        "txnSearchPlaceholder": "କାରବାର ନଂ, ଭାଉଚର କିମ୍ବା ବିବରଣୀ…",
+        "clearTxnSearch": "କାରବାର ଖୋଜା ସଫା କରନ୍ତୁ",
+        "sortLimitedNotice": "ସଦସ୍ୟ ଖାତାରେ ବହୁ-ପୃଷ୍ଠା ପାସବୁକ୍ ଆରୋହୀ କ୍ରମ ପାଇଁ ପ୍ରକାର 'ସମସ୍ତ' ଏବଂ ସ୍ଥିତି 'ପୋଷ୍ଟେଡ୍' କିମ୍ବା 'ପୋଷ୍ଟେଡ୍ ଓ ବାକି' ବାଛନ୍ତୁ।"
       },
       "summary": {
         "opening": "ପ୍ରାରମ୍ଭିକ ବାଲାନ୍ସ",
         "credit": "ମୋଟ ଜମା",
         "debit": "ମୋଟ ଡେବିଟ",
-        "closing": "ଅନ୍ତିମ ବାଲାନ୍ସ"
+        "closing": "ଅନ୍ତିମ ବାଲାନ୍ସ",
+        "totalDeposits": "ମୋଟ ଜମା",
+        "totalWithdrawals": "ମୋଟ ଉଠାଣ",
+        "periodClosing": "ଅବଧି ଅନ୍ତିମ ବାଲାନ୍ସ",
+        "byBalance": "ପ୍ରାରମ୍ଭିକ ବାଲାନ୍ସ",
+        "openingMismatch": "ଖାତାର ପ୍ରାରମ୍ଭିକ ଜମା ({amount}) ପୋଷ୍ଟ ହୋଇଥିବା ଲେଜର ସହିତ ମେଳ ଖାଉନାହିଁ। ରାଶି ବ୍ୟବହାର ପୂର୍ବରୁ ଖାତା ମେଳ କରନ୍ତୁ।",
+        "pageRange": "ପୃଷ୍ଠା: {first} ରୁ {last}",
+        "pageOpening": "ପୃଷ୍ଠା ପ୍ରାରମ୍ଭିକ ବାଲାନ୍ସ",
+        "pageClosing": "ପୃଷ୍ଠା ଶେଷ ବାଲାନ୍ସ",
+        "groupBalance": "ଗୋଷ୍ଠୀ ବିଭାଗ ବାଲାନ୍ସ",
+        "groupBalanceIncomplete": "ଅସମ୍ପୂର୍ଣ୍ଣ: {count} ଖାତାର ବାଲାନ୍ସ ଅଜଣା।",
+        "postedCount": "ପୋଷ୍ଟେଡ୍: {count}",
+        "pendingCount": "ବାକି: {count}",
+        "rejectedCount": "ନାକଚ: {count}",
+        "currentBalanceComparison": "ବର୍ତ୍ତମାନ ଖାତା ବାଲାନ୍ସ: {current}",
+        "groupSummaryUnavailable": "ଅବଧି ପ୍ରାରମ୍ଭିକ/ଜମା/ଉଠାଣ ଯୋଗ ବ୍ୟକ୍ତିଗତ ସଦସ୍ୟ ଖାତା ପାଇଁ ପ୍ରଯୁଜ୍ୟ।"
       },
       "columns": {
         "date": "ତାରିଖ",
@@ -4469,8 +4592,8 @@
         "transactionCount": "{count, plural, one {# କାରବାର} other {# କାରବାର}}"
       },
       "tabHints": {
-        "savings": "ଏହି ସଦସ୍ୟଙ୍କ ସଞ୍ଚୟ ଖାତା",
-        "term": "ଏହି ସଦସ୍ୟଙ୍କ ସ୍ଥାୟୀ ଓ ପୁନରାବୃତ୍ତ ଜମା"
+        "savings": "ଫିଲ୍ଟର ସହ ମେଳ ଖାଉଥିବା ସଞ୍ଚୟ ଖାତା",
+        "term": "ଫିଲ୍ଟର ସହ ମେଳ ଖାଉଥିବା ସ୍ଥାୟୀ ଓ ପୁନରାବୃତ୍ତ ଜମା"
       }
     },
     "specimenUpdate": {
@@ -5572,6 +5695,15 @@
         "reject": "ପ୍ରତ୍ୟାଖ୍ୟାନ"
       },
       "form": {
+        "recoveryStorageUnavailable": "କାରବାର ପୁନରୁଦ୍ଧାର ସଂରକ୍ଷଣ ଉପଲବ୍ଧ ନାହିଁ। ପୋଷ୍ଟ କରିବା ବନ୍ଦ ଅଛି।",
+        "recoveryReadFailed": "ଖାତା ଇତିହାସ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
+        "recoveryConfirm": "ଆପଣ ଜଣେ ଅଧିକୃତ ଅଧିକାରୀଙ୍କ ସହ ଏହି ଖାତା ଯାଞ୍ଚ କରିଛନ୍ତି କି? ମେଳ ଖାଉଥିବା ରେକର୍ଡ କେଉଁ ଅନୁରୋଧ ସମ୍ପୂର୍ଣ୍ଣ ହୋଇଛି ତାହା ପ୍ରମାଣ କରେ ନାହିଁ।",
+        "recoveryUncertain": "କାରବାରର ଫଳାଫଳ ଅନିଶ୍ଚିତ। ପୁଣି ଦାଖଲ କରିବା ପୂର୍ବରୁ ଅଧିକୃତ ଅଧିକାରୀଙ୍କ ସହ ଖାତା ଇତିହାସ ଯାଞ୍ଚ କରନ୍ତୁ।",
+        "recoveryReference": "ଖାତା ID #{accountId} ପାଇଁ ଅସମାଧିତ କାରବାର।",
+        "recoveryRecent": "ସାମ୍ପ୍ରତିକ ମେଳ ଖାଉଥିବା କାରବାର (ସର୍ବାଧିକ ୫୦):",
+        "recoveryReview": "ଖାତା ଇତିହାସ ଦେଖନ୍ତୁ",
+        "recoveryAcknowledge": "ଯାଞ୍ଚ ନିଶ୍ଚିତ କରନ୍ତୁ",
+        "posted": "କାରବାର ପୋଷ୍ଟ ହୋଇଛି",
         "title": "ନୂଆ କାରବାର",
         "accountSearch": "ଖାତା ଖୋଜନ୍ତୁ",
         "accountPlaceholder": "ଖାତା ନଂ, ଧାରକ, ଆବେଦନ ନଂ",
@@ -6131,6 +6263,38 @@
         }
       },
       "workspace": {
+        "memberBatch": {
+          "previousAccount": "ପୂର୍ବ ଋଣ ଖାତା",
+          "memberRemarks": "ସଦସ୍ୟ ମନ୍ତବ୍ୟ",
+
+          "savedMembersFixed": "ଦାଖଲ ବ୍ୟାଚର ସଦସ୍ୟତା ସ୍ଥିର। ସଦସ୍ୟ ବଦଳାଇବା ପୂର୍ବରୁ ପରିବର୍ତ୍ତନ ସଂରକ୍ଷଣ କିମ୍ବା ବାତିଲ କରନ୍ତୁ।",
+          "recoverTitle": "????? ????? ??????????",
+          "recoveryInvalid": "??? ?????? ID, ????? ID ?????? ??? ????????",
+          "recoveryHelp": "ସଦସ୍ୟ-ଭିତ୍ତିକ ଗୋଷ୍ଠୀ ଆବେଦନ ଦାଖଲ କଲେ ପୋର୍ଟାଲ ଅନୁରୋଧ ID ତିଆରି କରେ; ବ୍ୟାଚ୍ ତିଆରି ହେଲେ ସର୍ଭର ବ୍ୟାଚ୍ ID ଦିଏ। ଥିବା ବ୍ୟାଚ୍ ଖୋଜିବାକୁ ଯେକୌଣସି ଗୋଟିଏ ID ବ୍ୟବହାର କରନ୍ତୁ। ନିଜେ ID ତିଆରି କରନ୍ତୁ ନାହିଁ।",
+          "recoveryForbidden": "??? ????? ?????????? ???? ?????? ??????",
+          "recoveryNotFound": "????? ?????? ?????? ????? ????? ???? ????? ???? ??? ?????? ??? ?????? ???? ?????? ???????",
+          "recoveryFailed": "????? ????? ????????? ?????? ??? ????? ???? ?????? ?????; ???? ?????? ???????",
+
+          "unknown": "ଗ୍ରୁପ୍ ସଦସ୍ୟ ଯୋଡ଼ିବା ପୂର୍ବରୁ ସଂସ୍ଥାର ସେଟିଂ ଯାଞ୍ଚ କରନ୍ତୁ।",
+          "enabled": "ସଦସ୍ୟ ଅନୁସାରେ ଗ୍ରୁପ୍ ଋଣ ସକ୍ରିୟ। ପ୍ରତ୍ୟେକ ସଦସ୍ୟଙ୍କ ଋଣ ସର୍ତ୍ତ ଓ ପେମେଣ୍ଟ ନିର୍ଦ୍ଦେଶ ଅଲଗା।",
+          "disabled": "ସଦସ୍ୟ ଅନୁସାରେ ଏଣ୍ଟ୍ରି ବନ୍ଦ। ପୁରୁଣା ଗ୍ରୁପ୍ ଏଣ୍ଟ୍ରି ଉପଲବ୍ଧ।",
+          "title": "ଗ୍ରୁପ୍ ଆବେଦନ ବ୍ୟାଚ୍",
+          "requestId": "ଅନୁରୋଧ ଆଇଡି",
+          "batchId": "ବ୍ୟାଚ୍ ଆଇଡି",
+          "saved": "ବ୍ୟାଚ୍ ସଂରକ୍ଷିତ ହୋଇଛି ଏବଂ ସଦସ୍ୟ ଆବେଦନ ମେଳାଯାଇଛି।",
+          "reconcile": "ବ୍ୟାଚ୍ ଅଛି, କିନ୍ତୁ ସଦସ୍ୟ ପରିଚୟ ମେଳିନାହିଁ। ଅନ୍ୟ ରେକର୍ଡ ପୂର୍ବରୁ ପୁଣି ଯାଞ୍ଚ କରନ୍ତୁ।",
+          "conflict": "ଏହି ଅନୁରୋଧ ଆଇଡି ପୂର୍ବ ବ୍ୟାଚ୍ ସହ ବିରୋଧ କରୁଛି। ପୁଣି ଦାଖଲ ନକରି ଅଧିକୃତ ଅଧିକାରୀଙ୍କୁ ଯାଞ୍ଚ କରିବାକୁ କୁହନ୍ତୁ।",
+          "uncertain": "ଫଳାଫଳ ଅନିଶ୍ଚିତ। ନୂଆ ଆବେଦନ ବଦଳରେ ସେହି ଅନୁରୋଧ ପୁଣି ପଠାନ୍ତୁ।",
+          "retry": "ସେହି ଅନୁରୋଧ ପୁଣି ପଠାନ୍ତୁ",
+          "retryReconcile": "ପୁଣି ମେଳାନ୍ତୁ",
+          "selectMember": "ସଦସ୍ୟ ଆବେଦନ ବାଛନ୍ତୁ",
+          "keepOpen": "ବ୍ୟାଚ୍ ଫଳାଫଳ ସ୍ପଷ୍ଟ ହେବା ପର୍ଯ୍ୟନ୍ତ ଏହି ପୃଷ୍ଠା ଖୋଲା ରଖନ୍ତୁ। ନୂଆ ବ୍ୟାଚ୍ ଆରମ୍ଭ କରନ୍ତୁ ନାହିଁ।",
+          "childrenAfterSave": "ପ୍ରଥମେ ବ୍ୟାଚ୍ ସଂରକ୍ଷଣ କରନ୍ତୁ। ପରେ ପ୍ରତ୍ୟେକ ସଦସ୍ୟଙ୍କ ଚାର୍ଜ, ଜାମିନଦାର, ବନ୍ଧକ ଓ ପ୍ରକଳ୍ପ ଅଲଗା ଦିଅନ୍ତୁ। ଦାଖଲ ପୂର୍ବରୁ ସାଧାରଣ ଡ୍ରାଫ୍ଟ ହଟାନ୍ତୁ।",
+          "memberApplication": "ସଦସ୍ୟ ଆବେଦନ #{id}",
+          "loading": "ସଂରକ୍ଷିତ ରେକର୍ଡ ଲୋଡ୍ ହେଉଛି…",
+          "refreshChildren": "ସଂରକ୍ଷିତ ରେକର୍ଡ ରିଫ୍ରେଶ କରନ୍ତୁ",
+          "childUncertain": "ରେକର୍ଡ ସଂରକ୍ଷଣ କିମ୍ବା ନିଶ୍ଚିତକରଣ ବିଫଳ। ପୁଣି ଯୋଡ଼ିବା ପୂର୍ବରୁ ରେକର୍ଡ ଯାଞ୍ଚ କରନ୍ତୁ।"
+        },
         "header": {
           "breadcrumbLabel": "Breadcrumb",
           "newShort": "ନୂଆ ଆବେଦନ",
@@ -6154,7 +6318,13 @@
             "description": "ପ୍ରଥମେ ଗୋଷ୍ଠୀ ସୂଚନା ପୂରଣ କରନ୍ତୁ, ତାପରେ ସଦସ୍ୟ ତାଲିକାରୁ ଯୋଡ଼ନ୍ତୁ।"
           }
         },
+        "sidePanel": {"label": "????? ??????", "quotation": "????", "household": "??????", "disbursement": "?????"},
+        "draft": {"save": "??????? ???????", "restore": "??????? ??????????", "saved": "??? ??????? ???? ???? ??????? ?????????", "restored": "??????? ?????????? ?????? ???? ??????? ????? ???????", "saveError": "???? ??????? ??????? ????????? ??????", "restoreError": "???? ??????? ?????????? ????????? ??????", "replaceConfirm": "?????????? ????????? ?????? ???????? ???? ????????? ????????"},
+        "liens": {"title": "??? ?????", "description": "????? ??? ???????? ????? ?? ???????????", "saveFirst": "????? ??????? ??????? ????? ??????? ???????", "refresh": "????? ? ???? ??????? ??????", "reference": "???????", "account": "??? ????", "amount": "????", "status": "??????", "empty": "????? ??? ????? ?????? ??????", "add": "??? ????? ??????? ??????", "warning": "????? ??? ?????? ?????? ??????? ???????? ????? ???????? ? ??????? ????? ????", "chooseAccount": "??? ???? ???????", "type": "?????? ??????", "full": "?????????? ???????", "partial": "????? ???????", "loadError": "????? ?????? ??? ???? ???? ????????? ??????", "uncertain": "????? ??????? ????????? ?????????? ??????? ??????? ??? ????? ???????", "confirm": "??? ??? ?????? ????? ?????? ?????? ????? ??????? ????????", "loading": "????? ? ??? ???? ???? ??????", "release": "????? ????? ??????", "reasonPrompt": "????? ????? ?????? ???? ???????:", "confirmRelease": "????? ????? ?????? ????? ?? ??????? ???? ???? ?????", "fullExplanation": "?????????? ?????? ?? ????? ?????? ??????? ????? API ?? ??????? ???? ?????, ?????? ?????????? ???? ??????? ??? ??????", "recoveryStorageError": "?????????? ??????? ?????? ????? ?????? ????? ??? ?????? ????? ???? ????? ?????????? ?????", "recoveryReference": "??????? ????? ???????: ????? #{applicationId}, ??? ???? ID #{accountId}? ??????? ??? ?????? ?????????? ?? ????? ???????", "reviewRequired": "?????? ???? ???????? ??? ???? ?????? ???? ?????? ??? ???? ????? ?????? ?????? ???? ?????? ??????? ?????? ?????????? ?? ????? ???????", "reconciled": "????? ??????? ??????", "reconcileConfirm": "?????? ?????????? ?? ????? ????? ???????? ??? ??? ????????? ????? ????????? ?????? ????"},
         "sections": {
+          "liens": "??? ?????",
+          "required": "ଆବଶ୍ୟକ",
+          "optional": "ଇଚ୍ଛାଧୀନ",
           "navAria": "ଋଣ ଆବେଦନ ବିଭାଗ",
           "basic": "ମୌଳିକ ସୂଚନା",
           "charges": "ଋଣ ଶୁଳ୍କ",
@@ -6163,6 +6333,7 @@
           "projects": "ପ୍ରକଳ୍ପ ଓ ବ୍ୟବସାୟ"
         },
         "borrower": {
+          "registeredIncome": "ପଞ୍ଜୀକୃତ ମାସିକ ଆୟ",
           "searchLabel": "Primary borrower",
           "searchHint": "Search by member name, member code, reference code, or mobile number.",
           "lockedOnEdit": "Primary borrower cannot be changed while editing an existing application.",
@@ -6179,8 +6350,11 @@
           "activeLoans": "Active Loans",
           "outstanding": "Outstanding",
           "overdue": "Overdue",
-          "ineligibleWarning": "Borrower flagged as ineligible by lookup check.",
-          "existingPendingAppl": "Borrower already has {count} pending or resubmission loan application(s).",
+          "eligibilityUnavailable": "ଯୋଗ୍ୟତା ସୂଚନା ଉପଲବ୍ଧ ନାହିଁ କିମ୍ବା ଚୟନିତ ଋଣଗ୍ରହୀତା ମିଳିଲେ ନାହିଁ। ଏହା ଯୋଗ୍ୟତା ପ୍ରମାଣ କରେ ନାହିଁ।",
+          "retryEligibility": "ଯୋଗ୍ୟତା ପୁଣି ଯାଞ୍ଚ କରନ୍ତୁ",
+          "eligibilityOverdue": "ଋଣଗ୍ରହୀତାଙ୍କ ବକେୟା ରାଶି {amount} ଦେଖାଯାଇଛି।",
+          "ineligibleWarning": "ଋଣଗ୍ରହୀତା ଯାଞ୍ଚ ଅନୁସାରେ KYC ଯାଞ୍ଚ ହୋଇନାହିଁ। ସକ୍ରିୟ, ଯାଞ୍ଚ ହୋଇଥିବା ଓ ମିଆଦ ନସରିଥିବା ଦଲିଲ ଅଧିକାରୀଙ୍କ ସହ ଯାଞ୍ଚ କରନ୍ତୁ।",
+          "existingPendingAppl": "ଋଣଗ୍ରହୀତାଙ୍କ ଏକ ଆବେଦନ ବିଚାରାଧୀନ: {count}।",
           "showDetails": "Show registration details",
           "hideDetails": "Hide registration details",
           "fatherHusband": "Father / Husband Name",
@@ -6217,6 +6391,12 @@
           }
         },
         "history": {
+          "previousUnavailable": "ପୂର୍ବ ଋଣ ଖାତା ଯାଞ୍ଚ ହୋଇନାହିଁ।",
+
+          "previousAccountSelect": "ପୂର୍ବ ଋଣ ଖାତା (ବୈକଳ୍ପିକ)",
+          "noPreviousAccount": "କୌଣସି ପୂର୍ବ ଋଣ ବଛାଯାଇନାହିଁ",
+          "previousOutstandingInput": "ପୂର୍ବ ବକେୟା ରାଶି",
+
           "loading": "Loading previous loan history and cycle…",
           "loadUnavailable": "Historical loan summary could not be retrieved right now.",
           "pendingWarningTitle": "Existing pending applications found",
@@ -6292,6 +6472,24 @@
           "title": "Live Repayment Quotation",
           "emptyHint": "Select a scheme, valid amount matching an active ROI slab, and tenure to preview calculations.",
           "refreshing": "Syncing backend quote…",
+          "retry": "???? ?????? ??????",
+          "finalInstallment": "??? ??????",
+          "applicationCharges": "????? ?????",
+          "sanctionCharges": "??????? ?????",
+          "disbursementCharges": "????? ?????",
+          "savingsRequirement": "????? ???? / ??????",
+          "partialSchedule": "????? ????? ??????????? ??????",
+          "termsMismatch": "??????? ????? ?????? ?? ??? ?????????",
+          "unknownChargeStage": "???????? ???? ????? ???????? ????",
+          "feeMismatch": "??????? ????? ???????? ??? ?? ??? ?????????",
+          "scheduleMismatch": "??????? ?????? ????? ??? ?????????",
+          "required": "???????? ???????????? ???? ?????????? ????? ??????? ???????",
+          "unavailable": "??????? ?????? ?????; ?? ?????? ????? ???????",
+          "changed": "??????? ?????? ??????; ??????? ??????? ????? ???????",
+          "scheduleUnavailable": "?????? ?????? ???? ?????? ????? ?????? ??????? ??????",
+          "scheduleComplete": "?????????? ??? ??? ??????? ????",
+          "schedulePartial": "????? ????",
+          "scheduleUnverified": "????? ??????????? ?????????? ???? ??????? ?????????",
           "authoritativeBadge": "Backend Preview",
           "indicativeBadge": "Indicative Estimate",
           "principal": "Principal Amount",
@@ -6316,6 +6514,8 @@
             "total": "Total"
           }
         },
+        "releaseUpdate": {"destination": "ବିତରଣ ସମୟରେ ପରିଶୋଧ ପଦ୍ଧତି ବାଛନ୍ତୁ; ପଦ୍ଧତି ଓ ବ୍ୟାଙ୍କ ନାମ ଆବେଦନରେ ସଂରକ୍ଷିତ ହୁଏ ନାହିଁ। ହିତାଧିକାରୀ, ସମ୍ପୂର୍ଣ୍ଣ ଖାତା ନମ୍ବର, IFSC କିମ୍ବା ଯୋଗ୍ୟ ସଞ୍ଚୟ ଖାତା ସଂରକ୍ଷଣ କରାଯାଇପାରେ।", "previousOutstanding": "ଜଣାଥିଲେ ପୂର୍ବ ବକେୟା ରାଶି ଲେଖନ୍ତୁ। ପୂର୍ବ ଋଣ ଖାତାର ସନ୍ଦର୍ଭ ଏହି ଆବେଦନରେ ସଂରକ୍ଷିତ ହୁଏ ନାହିଁ।", "uncertainCreate": "ଆବେଦନର ଫଳାଫଳ ଅନିଶ୍ଚିତ। ପୁଣି ଦାଖଲ ପୂର୍ବରୁ ଅଧିକୃତ ଅଧିକାରୀଙ୍କ ସହ ଆବେଦନ ତାଲିକା ଯାଞ୍ଚ କରନ୍ତୁ। ତାଲିକାରେ ନମିଳିବା ଅନୁରୋଧ ବିଫଳ ହେବାର ପ୍ରମାଣ ନୁହେଁ।", "checkApplications": "ଆବେଦନ ତାଲିକା ଦେଖନ୍ତୁ", "purposePolicy": "ଉଦ୍ଦେଶ୍ୟର ଆବଶ୍ୟକତା ତାଲିକା ସୂଚନା। ବର୍ତ୍ତମାନ ବ୍ୟାକଏଣ୍ଡ ପ୍ରକଳ୍ପ କିମ୍ବା ଯାଞ୍ଚ ଆବଶ୍ୟକତା ଏପର୍ଯ୍ୟନ୍ତ କାର୍ଯ୍ୟକାରୀ କରୁନାହିଁ; ଅନୁମୋଦନ ପୂର୍ବରୁ ନିଶ୍ଚିତ କରନ୍ତୁ।"},
+        "householdContract": {"title": "ପରିବାର ମୂଲ୍ୟାଙ୍କନ", "description": "ଏହି ଆବେଦନ ପାଇଁ ସମର୍ଥିତ ପରିବାର ମୋଟ ବିବରଣୀ ଦାଖଲ କରନ୍ତୁ।", "include": "ପରିବାର ମୂଲ୍ୟାଙ୍କନ ଅନ୍ତର୍ଭୁକ୍ତ କରନ୍ତୁ", "optional": "ଅଜଣା ମୂଲ୍ୟ ଖାଲି ଛାଡନ୍ତୁ। ଆୟ ଶ୍ରେଣୀଗୁଡ଼ିକ ଦୋହରାଇବା ଉଚିତ୍ ନୁହେଁ।", "family_member": "ପରିବାର ସଦସ୍ୟ", "earning_member": "ଉପାର୍ଜନକ୍ଷମ ସଦସ୍ୟ", "monthly_income": "ମାସିକ ଆୟ", "agri_income": "କୃଷି ଆୟ", "business_income": "ବ୍ୟବସାୟିକ ଆୟ", "other_income": "ଅନ୍ୟାନ୍ୟ ଆୟ", "total_monthly_income": "ମୋଟ ମାସିକ ଆୟ", "monthly_expenses": "ମାସିକ ଖର୍ଚ୍ଚ", "existing_loan_emi": "ବିଦ୍ୟମାନ ଋଣ EMI", "proposed_loan_emi": "ପ୍ରସ୍ତାବିତ ମାସିକ EMI", "proposedHint": "ଖାଲି ଛାଡ଼ିଲେ ସର୍ଭର ମାସିକ ସମତୁଲ୍ୟ କିସ୍ତି ଗଣନା କରିପାରେ।", "invalid": "ଅତିକମରେ ଗୋଟିଏ ବୈଧ ମୂଲ୍ୟ ଦାଖଲ କରନ୍ତୁ। ସଂଖ୍ୟା 0–127 ହେବା ଆବଶ୍ୟକ, ଉପାର୍ଜନକ୍ଷମ ସଦସ୍ୟ ପରିବାର ସଦସ୍ୟଙ୍କଠାରୁ ଅଧିକ ହେବ ନାହିଁ ଏବଂ ରାଶି 0–999999.99 ମଧ୍ୟରେ ସର୍ବାଧିକ ଦୁଇ ଦଶମିକ ସ୍ଥାନ ସହ ହେବା ଉଚିତ୍।", "unavailable": "ଆବେଦନ ଉତ୍ତରରେ ପରିବାର ସୂଚନା ଅନ୍ତର୍ଭୁକ୍ତ ନଥିଲା। ପରିବର୍ତ୍ତନ ପୂର୍ବରୁ ରିଫ୍ରେଶ୍ କରନ୍ତୁ।", "notIncluded": "କୌଣସି ପରିବାର ମୂଲ୍ୟାଙ୍କନ ଅନ୍ତର୍ଭୁକ୍ତ ହୋଇନାହିଁ।", "saved": "ଏହି ଆବେଦନ ପାଇଁ ପରିବାର ମୂଲ୍ୟାଙ୍କନ ସଂରକ୍ଷିତ ଅଛି।", "notSaved": "ଏହି ଆବେଦନ ପାଇଁ କୌଣସି ପରିବାର ମୂଲ୍ୟାଙ୍କନ ସଂରକ୍ଷିତ ନାହିଁ।", "clearNote": "ଏହାକୁ ଅଣଚେକ୍ ରଖି ଦାଖଲ କଲେ ସଂରକ୍ଷିତ ପରିବାର ମୂଲ୍ୟାଙ୍କନ ହଟିଯିବ।"},
         "household": {
           "title": "Household Assessment",
           "subtitle": "Income, non-loan expenses & FOIR",
@@ -6377,6 +6577,7 @@
           "showAcct": "Show account number",
           "hideAcct": "Hide account number",
           "maskedAccountPreview": "Masked Account: {masked}",
+          "savingsUnverified": "ଅନୁମୋଦନ, କାର୍ଯ୍ୟକ୍ଷମ ସ୍ଥିତି, ବନ୍ଦ ତାରିଖ କିମ୍ବା ସଞ୍ଚୟ ବିବରଣୀ ନଥିବାରୁ କିଛି ଖାତା ଯାଞ୍ଚ ହୋଇନାହିଁ। ସେଗୁଡ଼ିକ ବାଛିହେବ ନାହିଁ।",
           "singleSbAutoSelected": "Single active savings account auto-selected.",
           "multipleSbPrompt": "{count} active savings accounts found; select the target account."
         },
@@ -6390,9 +6591,20 @@
           "groupLabel": "Select Group (JLG / SHG)",
           "groupHint": "Branch and centre auto-populate from the selected group.",
           "groupMeta": "Branch: {branch} · Centre: {center}",
-          "headerContractNote": "Verified LoanApplicationBulkAdd contract stores tenure, repayment unit, and disbursement mode at the group header level. Per-member tenure/payment overrides are BACKEND_REQUIRED."
+          "headerContractNote": "Verified LoanApplicationBulkAdd contract stores tenure, repayment unit, and disbursement mode at the group header level. Per-member tenure/payment overrides are BACKEND_REQUIRED.",
+          "memberContractNote": "ପ୍ରତ୍ୟେକ ସଦସ୍ୟଙ୍କ ଉଦ୍ଦେଶ୍ୟ, ଅବଧି ଓ ପେମେଣ୍ଟ ଗନ୍ତବ୍ୟ ଅଲଗା। ବଛାଯାଇଥିବା ସ୍କିମ୍ ଓ ଅଧିକାରୀ ସମସ୍ତଙ୍କ ପାଇଁ।"
         },
         "groupMemberDrawer": {
+          "borrowerNotVerified": "ବଛାଯାଇଥିବା ଦଳ ସଦସ୍ୟଙ୍କ ଋଣଗ୍ରହୀତା ଯୋଗ୍ୟତା ଯାଞ୍ଚ ହୋଇନାହିଁ।",
+          "eligibilityChecking": "ଋଣଗ୍ରହୀତାଙ୍କ ଯୋଗ୍ୟତା ଯାଞ୍ଚ ଚାଲିଛି।",
+          "eligibilityPending": "ଋଣଗ୍ରହୀତାଙ୍କ ଏକ ଆବେଦନ ବିଚାରାଧୀନ: {reference}।",
+          "previousAccount": "ପୂର୍ବ ଋଣ ଖାତା",
+          "previousNone": "କୌଣସି ପୂର୍ବ ଋଣ ନାହିଁ",
+          "previousOutstanding": "ପୂର୍ବ ବକେୟା",
+          "memberRemarks": "ସଦସ୍ୟ ମନ୍ତବ୍ୟ",
+          "previousInvalid": "ବଛାଯାଇଥିବା ପୂର୍ବ ଖାତା କିମ୍ବା ରାଶି ଯାଞ୍ଚ ହୋଇନାହିଁ।",
+          "previousUnavailable": "ପୂର୍ବ ଋଣ ଖାତା ଯାଞ୍ଚ ହୋଇନାହିଁ।",
+
           "addTitle": "Add Group Member",
           "editTitle": "Edit Group Member",
           "viewTitle": "View Group Member Details",
@@ -6407,8 +6619,8 @@
           "rosterLoading": "Loading group roster…",
           "rosterEmpty": "No matching members found in this group roster.",
           "rosterLoadError": "Could not load group roster.",
-          "kycOk": "KYC OK",
-          "kycPending": "KYC Pending",
+          "kycOk": "ଯାଞ୍ଚ ହୋଇଥିବା ଦଲିଲ",
+          "kycPending": "ଯାଞ୍ଚ ଦଲିଲ ନାହିଁ",
           "alreadyInGroup": "Added",
           "pageIndicator": "Page {page} of {lastPage}",
           "prevPage": "Prev",
@@ -6416,6 +6628,7 @@
           "loanPurpose": "Member Loan Purpose",
           "loanPurposePlaceholder": "Enter business or income purpose",
           "headerTermsNote": "Group Header governs Tenure ({tenure} · {schedule}) and Payment Mode #{mode} for persistence (member-level overrides BACKEND_REQUIRED).",
+          "goToHeader": "??????? ????? ???? ???????",
           "memberQuotationTitle": "Member Repayment Preview",
           "historyLoadWarning": "Historical loan records could not be loaded.",
           "errors": {
@@ -6424,7 +6637,9 @@
             "amountRequired": "Enter a requested amount greater than zero.",
             "validSlabRequired": "Requested amount must resolve cleanly to a single active ROI slab.",
             "tenureExceedsSlab": "Group tenure exceeds this member slab maximum of {max} installments."
-          }
+          },
+          "memberTermsInvalid": "ଠିକ୍ ଉଦ୍ଦେଶ୍ୟ, ଅବଧି, ସର୍ଭର କୋଟେସନ୍ ଓ ପେମେଣ୍ଟ ଗନ୍ତବ୍ୟ ବାଛନ୍ତୁ।",
+          "householdUnavailable": "ବର୍ତ୍ତମାନ ଡାଟାବେସ୍ ଚୁକ୍ତିରେ ସଦସ୍ୟ ଆବେଦନର ପରିବାର ବିବରଣୀ ସଂରକ୍ଷଣ ସମ୍ଭବ ନୁହେଁ।"
         },
         "groupTable": {
           "title": "Participating Group Members ({count})",
@@ -6466,7 +6681,21 @@
           "installments": "Installment Totals"
         },
         "charges": {
+          "waiverReasonRequired": "ଛାଡ଼ର କାରଣ ଆବଶ୍ୟକ।",
+          "pendingStatus": "ବିଚାରାଧୀନ",
+          "collectedStatus": "ସଂଗୃହୀତ",
+
           "previewSafetyNotice": "Charge previews never create savings debits, financial transactions, or accounting vouchers until authorized collection.",
+          "slabChargesTitle": "???????? ????? ???",
+          "slabChargesSubtitle": "??? ?? ?????? ???? ?????? ????????? ????? ??? ???????? ??? ?????? ???????",
+          "slabAutomaticNotice": "????? ??????? ????? ????? ????? ????????? ??? ??? ???? ???? ??? ??? ??? ?????????? ???? ????",
+          "slabQuoteUnavailable": "????? ??? ???????? ?? ?????? ???? ??? ??? ???? ????????",
+          "noSlabCharges": "??? ????? ???? ????? ??? ?????? ??????",
+          "someQuotesUnavailable": "???? ???????? ??? ???? ?????? ?????; ???????? ??? ?????????????",
+          "stageApplication": "?????",
+          "stageSanction": "???????",
+          "stageDisbursement": "?????",
+          "additionalCharges": "???????? ??? ??? ??????",
           "schemeChargesTitle": "Scheme Applicable Charges",
           "schemeChargesSubtitle": "Configured charges and tax rules on selected scheme",
           "countBadge": "{count} configured",
@@ -6506,6 +6735,10 @@
           }
         },
         "guarantor": {
+          "consentUpload": "ସମ୍ମତି ଦଲିଲ",
+          "consentUploadHint": "ସର୍ବାଧିକ ୫ MB PDF, JPG କିମ୍ବା PNG। ଫାଇଲ ବାଛିଲେ ପଥ ବଦଳରେ ଫାଇଲ ପଠାଯିବ।",
+          "consentUploadAfterSave": "ସମ୍ମତି ଦଲିଲ ଅପଲୋଡ୍ ପାଇଁ ପ୍ରଥମେ ଆବେଦନ ସଂରକ୍ଷଣ କରନ୍ତୁ।",
+          "requirementUnknown": "ଯୋଜନାର ଆବଶ୍ୟକତା ସୂଚନା ଉପଲବ୍ଧ ନାହିଁ; ଋଣ ଅଧିକାରୀଙ୍କ ସହ ନିଶ୍ଚିତ କରନ୍ତୁ।",
           "title": "Loan Guarantors",
           "requiredSubtitle": "Selected scheme requires at least one eligible guarantor.",
           "optionalSubtitle": "Guarantors are optional for the selected scheme.",
@@ -6530,12 +6763,17 @@
           "errors": {
             "memberRequired": "Select a guarantor member.",
             "selfNotAllowed": "Primary borrower or joint holders cannot guarantee their own loan.",
+            "invalidConsentFile": "ସର୍ବାଧିକ ୫ MB PDF, JPG କିମ୍ବା PNG ଫାଇଲ ବାଛନ୍ତୁ।",
+            "relationshipTooLong": "ସମ୍ପର୍କ ବିବରଣୀ ସର୍ବାଧିକ ୫୦ ଅକ୍ଷର ହେବା ଆବଶ୍ୟକ।",
             "relationshipRequired": "Select the relationship with borrower.",
             "invalidAmount": "Enter a valid guarantee amount.",
             "saveFailed": "Could not save guarantor."
           }
         },
         "mortgage": {
+          "requirementUnknown": "ଯୋଜନାର ଆବଶ୍ୟକତା ସୂଚନା ଉପଲବ୍ଧ ନାହିଁ; ଋଣ ଅଧିକାରୀଙ୍କ ସହ ନିଶ୍ଚିତ କରନ୍ତୁ।",
+          "expiryDate": "ସମାପ୍ତି ତାରିଖ",
+          "invalidDates": "କାର୍ଯ୍ୟକାରୀ ତାରିଖ ଭବିଷ୍ୟତରେ ହୋଇପାରିବ ନାହିଁ ଏବଂ ମିଆଦ ତାରିଖ କାର୍ଯ୍ୟକାରୀ ତାରିଖ ପୂର୍ବରୁ ହୋଇପାରିବ ନାହିଁ।",
           "title": "Mortgage & Collateral",
           "requiredSubtitle": "Selected scheme requires pledged collateral.",
           "optionalSubtitle": "Collateral details are optional for the selected scheme.",
@@ -6576,6 +6814,15 @@
           }
         },
         "projects": {
+          "latitude": "ଅକ୍ଷାଂଶ",
+          "longitude": "ଦ୍ରାଘିମା",
+          "startDate": "ପ୍ରକଳ୍ପ ଆରମ୍ଭ ତାରିଖ",
+          "existingProject": "ବିଦ୍ୟମାନ ପ୍ରକଳ୍ପ",
+          "yes": "ହଁ",
+          "no": "ନା",
+          "invalidCoordinates": "ଅକ୍ଷାଂଶ -୯୦ ରୁ ୯୦ ଏବଂ ଦ୍ରାଘିମା -୧୮୦ ରୁ ୧୮୦ ମଧ୍ୟରେ ଲେଖନ୍ତୁ।",
+          "otherFunding": "ଅନ୍ୟ ଅର୍ଥାୟନ",
+          "fundingExceeds": "ଅର୍ଥାୟନ ଅଂଶ ମୋଟ ପ୍ରକଳ୍ପ ଖର୍ଚ୍ଚ ଠାରୁ ଅଧିକ ହୋଇପାରିବ ନାହିଁ।",
           "title": "Loan Project & Business Activity",
           "subtitle": "Business profile, project cost, contribution, and projected income",
           "savedBadge": "Saved",
@@ -6605,6 +6852,9 @@
           }
         },
         "review": {
+          "supportingIncomplete": "ଆବଶ୍ୟକ ସହାୟକ ରେକର୍ଡ ନାହିଁ। ଆବେଦନ ସଂରକ୍ଷଣ ହେବ, କିନ୍ତୁ ପରବର୍ତ୍ତୀ ପର୍ଯ୍ୟାୟ ପାଇଁ ପ୍ରସ୍ତୁତ ନୁହେଁ।",
+          "reviewBeforeSave": "ଆବେଦନ ସଂରକ୍ଷଣ ପୂର୍ବରୁ ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ।",
+
           "title": "Review Loan Application",
           "backToEdit": "Back to Edit",
           "confirmSubmit": "Submit Application",
@@ -6655,6 +6905,11 @@
           "updated": "Loan application updated successfully."
         },
         "errors": {
+          "editNotAllowed": "ଏହି ଅବସ୍ଥାରେ କିମ୍ବା ଋଣ ଖାତା ଖୋଲିବା ପରେ ଆବେଦନ ସମ୍ପାଦନ କରିହେବ ନାହିଁ।",
+          "readBackRequired": "ଆବେଦନ ସଂରକ୍ଷିତ, କିନ୍ତୁ ବିବରଣୀ ପଢ଼ିହେଲା ନାହିଁ। ପୁଣି ଦାଖଲ ନକରି ତଥ୍ୟ ପଢ଼ନ୍ତୁ।",
+          "previousAccountInvalid": "ବଛାଯାଇଥିବା ପୂର୍ବ ଋଣ ଖାତା ଓ ବକେୟା ରାଶି ଯାଞ୍ଚ କରନ୍ତୁ।",
+          "borrowerLookupUnavailable": "ଋଣଗ୍ରହୀତାଙ୍କ ଯୋଗ୍ୟତା ଯାଞ୍ଚ ହୋଇପାରିଲା ନାହିଁ। ଦାଖଲ ପୂର୍ବରୁ ପୁଣି ଯାଞ୍ଚ କରନ୍ତୁ।",
+          "borrowerNotVerified": "ବଛାଯାଇଥିବା ଋଣଗ୍ରହୀତାଙ୍କ ଯୋଗ୍ୟତା ଯାଞ୍ଚ ହୋଇନାହିଁ।",
           "loadEditFailed": "Could not load loan application for editing.",
           "dateRequired": "Application date is required.",
           "branchRequired": "Branch is required.",
@@ -6668,7 +6923,7 @@
           "fieldOfficerRequired": "Select an assigned field officer.",
           "groupMembersRequired": "Add at least one member from the group roster.",
           "invalidGroupMemberRow": "Member {name} has incomplete or invalid amount/purpose/slab values.",
-          "guarantorRequiredByScheme": "This scheme requires at least one active guarantor before submission.",
+          "guarantorRequiredByScheme": "??? ?????? ????????? ??????? ???????? ???? ?????? ?????????? ???????",
           "mortgageRequiredByScheme": "This scheme requires at least one pledged collateral asset before submission.",
           "fixValidationBeforeSave": "Please resolve the highlighted validation errors before saving.",
           "saveFailed": "Could not save loan application."
@@ -6721,7 +6976,11 @@
           "actionBy": "କାର୍ଯ୍ୟ: {name}",
           "outcome": "ଫଳାଫଳ: {result}",
           "amount": "ରାଶି: {amount}",
-          "ref": "ରେଫ: {ref}"
+          "ref": "ରେଫ: {ref}",
+          "batchMemberLabel": "ବ୍ୟାଚ୍ ସଦସ୍ୟ ଆବେଦନ",
+          "batchNote": "ସଦସ୍ୟ-ଆଧାରିତ ଗୋଷ୍ଠୀ ବ୍ୟାଚ୍ — ଟାଇମ୍‌ଲାଇନ୍ ଦେଖିବାକୁ ସଦସ୍ୟ ବାଛନ୍ତୁ।",
+          "missingAssessmentNote": "କ୍ରେଡିଟ୍ ମୂଲ୍ୟାଙ୍କନ LoanEligibilityCheck ରୁ ତୁରନ୍ତ ହିସାବ ହୁଏ ଏବଂ ପୃଥକ ଟାଇମ୍‌ଲାଇନ୍ ସ୍ତର ଭାବେ ସଂରକ୍ଷିତ ନୁହେଁ।",
+          "missingRecommendationNote": "ସ୍ୱତନ୍ତ୍ର ସୁପାରିଶ ସ୍ତର ବର୍ତ୍ତମାନ ବ୍ୟାକ୍‌ଏଣ୍ଡରେ ସଂରକ୍ଷିତ ନୁହେଁ।"
         },
         "lifecycle": {
           "checklistTitle": "ଦସ୍ତାବିଜ୍ ଏବଂ କେୱାଇସି ଯାଞ୍ଚ ତାଲିକା",
@@ -6751,8 +7010,10 @@
             "approval": "ଋଣ ମଞ୍ଜୁରୀ",
             "agreement": "ଚୁକ୍ତିନାମା ଏବଂ ଦସ୍ତାବିଜ୍",
             "accountCreated": "ଋଣ ଖାତା ଖୋଲା",
-            "disbursement": "ଋଣ ବିତରଣ"
-          }
+            "disbursement": "ଋଣ ବିତରଣ",
+            "closed": "ଋଣ ବନ୍ଦ"
+          },
+          "unrecordedNote": "ବ୍ୟାକ୍‌ଏଣ୍ଡ ଟାଇମ୍‌ଲାଇନ୍‌ରେ ପୃଥକ ଭାବେ ସଂରକ୍ଷିତ ନୁହେଁ"
         }
       },
       "creditAssessment": {
@@ -6764,6 +7025,135 @@
           "requested": "ଅନୁରୋଧିତ",
           "purpose": "ଉଦ୍ଦେଶ୍ୟ",
           "recommendation": "ସୁପାରିଶ"
+        },
+        "assessEligibility": "ଯୋଗ୍ୟତା ମୂଲ୍ୟାଙ୍କନ",
+        "modalTitle": "ଆଭ୍ୟନ୍ତରୀଣ ଋଣ ମୂଲ୍ୟାଙ୍କନ ରିପୋର୍ଟ — {appNo}",
+        "modalSubtitle": "{borrower} · ଆବେଦିତ: {amount}",
+        "recommendation": {
+  "title": "ଋଣ ସୁପାରିଶ",
+  "notSanction": "ସୁପାରିଶ ମଞ୍ଜୁରି ନୁହେଁ। ସିବିଲ ଓ ବାଧ୍ୟତାମୂଳକ ଯାଞ୍ଚ ଲାଗୁ ରହିବ।",
+  "decision": "ସୁପାରିଶ",
+  "approve": "ଅନୁମୋଦନ",
+  "conditional": "ସର୍ତ୍ତମୂଳକ",
+  "revision": "ସଂଶୋଧନ",
+  "reject": "ପ୍ରତ୍ୟାଖ୍ୟାନ",
+  "amount": "ସୁପାରିଶ ରାଶି",
+  "tenure": "ସୁପାରିଶ ଅବଧି",
+  "notes": "ମୂଲ୍ୟାଙ୍କନ ଟିପ୍ପଣୀ",
+  "conditions": "ସର୍ତ୍ତଗୁଡ଼ିକ",
+  "condition": "ସର୍ତ୍ତ",
+  "remove": "ହଟାନ୍ତୁ",
+  "addCondition": "ସର୍ତ୍ତ ଯୋଗ କରନ୍ତୁ",
+  "save": "ସୁପାରିଶ ସଂରକ୍ଷଣ",
+  "saving": "ସଂରକ୍ଷଣ ହେଉଛି",
+  "invalid": "ତଥ୍ୟ ଯାଞ୍ଚ କରନ୍ତୁ।",
+  "baselineError": "ଇତିହାସ ପଢ଼ିହେଲା ନାହିଁ; କିଛି ଦାଖଲ ହୋଇନାହିଁ।",
+  "uncertain": "ଫଳ ଅନିଶ୍ଚିତ। ପୁଣି ଦାଖଲ କରନ୍ତୁ ନାହିଁ; ଇତିହାସ ଦେଖନ୍ତୁ।",
+  "reconcileError": "ଇତିହାସ ମେଳ ହୋଇନାହିଁ।",
+  "saved": "ସୁପାରିଶ ସଂରକ୍ଷିତ।",
+  "savedRefreshError": "ସଂରକ୍ଷିତ, କିନ୍ତୁ ତଥ୍ୟ ସତେଜ ହୋଇନାହିଁ।",
+  "checkHistory": "ଇତିହାସ ଯାଞ୍ଚ",
+  "possibleMatches": "ସମ୍ଭାବ୍ୟ ଅଡିଟ ରେକର୍ଡ",
+  "newRecommendation": "ନୂଆ ସୁପାରିଶ",
+  "history": "ସୁପାରିଶ ଇତିହାସ",
+  "loading": "ଇତିହାସ ଲୋଡ୍ ହେଉଛି",
+  "historyError": "ଇତିହାସ ଉପଲବ୍ଧ ନାହିଁ କିମ୍ବା ଅନୁମତି ନାହିଁ।",
+  "empty": "ସୁପାରିଶ ନାହିଁ।",
+  "officerId": "ଅଧିକାରୀ ID",
+  "time": "ସମୟ",
+  "historicalSnapshot": "ସଂରକ୍ଷିତ ଯୋଗ୍ୟତା ତଥ୍ୟ",
+  "previous": "ପୂର୍ବ",
+  "next": "ପରବର୍ତ୍ତୀ",
+  "page": "ପୃଷ୍ଠା {page} / {total}"
+},
+        "internalReportBanner": "ଆଭ୍ୟନ୍ତରୀଣ ଋଣ ମୂଲ୍ୟାଙ୍କନ ରିପୋର୍ଟ — ଏହା ସରକାରୀ CIBIL ରିପୋର୍ଟ ନୁହେଁ।",
+        "loadAssessmentError": "ଯୋଗ୍ୟତା ରିପୋର୍ଟ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।",
+        "unavailable": "ଉପଲବ୍ଧ ନୁହେଁ",
+        "allMembers": "ସମସ୍ତ ସଦସ୍ୟ",
+        "memberFilter": "ସଦସ୍ୟ ଅନୁଯାୟୀ ଫିଲ୍ଟର୍",
+        "batchMemberSelect": "ବ୍ୟାଚ୍ ସଦସ୍ୟ ଆବେଦନ",
+        "sections": {
+          "overview": "୧. ଆବେଦନକାରୀ ଓ ଆବେଦନ ସାରାଂଶ",
+          "creditExposure": "୨. ବିଦ୍ୟମାନ ଋଣ ଓ କ୍ରେଡିଟ୍ ସ୍ଥିତି",
+          "householdIncome": "୩. ପରିବାର ଓ ଆୟ କ୍ଷମତା",
+          "foirRatio": "୪. ଆୟ-ଋଣ ଅନୁପାତ (FOIR)",
+          "previousLoans": "୫. ପୂର୍ବବର୍ତ୍ତୀ ଋଣ ଇତିହାସ",
+          "eligibilityTable": "୬. ଯୋଗ୍ୟତା ନିୟମ ମୂଲ୍ୟାଙ୍କନ",
+          "savingsLink": "୭. ସଞ୍ଚୟ ସଂଯୋଗ",
+          "bureauAndScore": "୮. ଆଭ୍ୟନ୍ତରୀଣ ସ୍କୋର ଓ ବ୍ୟୁରୋ ଯାଞ୍ଚ",
+          "recommendation": "୯. ମୂଲ୍ୟାଙ୍କନ ଫଳାଫଳ ଓ ସୁପାରିଶ"
+        },
+        "labels": {
+          "borrower": "ଆବେଦନକାରୀ",
+          "refCode": "ସଦସ୍ୟ କୋଡ୍",
+          "appType": "ଆବେଦନ ପ୍ରକାର",
+          "branchFo": "ଶାଖା ଓ ଅଫିସର",
+          "scheme": "ଋଣ ଯୋଜନା",
+          "purpose": "ଉଦ୍ଦେଶ୍ୟ",
+          "loanCycle": "ଋଣ ଚକ୍ର",
+          "appliedAmount": "ଆବେଦିତ ରାଶି",
+          "tenureFreq": "ଅବଧି ଓ କିସ୍ତି",
+          "roi": "ସୁଧ ହାର",
+          "activeLoans": "ଚାଲୁ ଋଣ",
+          "closedLoans": "ବନ୍ଦ ଋଣ",
+          "outstandingPrincipal": "ବକେୟା ମୂଳଧନ",
+          "overdueAmount": "ବକେୟା ଅର୍ଥ",
+          "maxDpd": "ସର୍ବାଧିକ ବକେୟା ଦିନ (DPD)",
+          "monthlyIncome": "ମାସିକ ଆୟ",
+          "incomeBasis": "ଆୟର ଆଧାର",
+          "incomeBasisHousehold": "ସଂରକ୍ଷିତ ପରିବାର ମୂଲ୍ୟାଙ୍କନ",
+          "incomeBasisMember": "ସଦସ୍ୟ ପଞ୍ଜୀକରଣ / ଆବେଦନ ତଥ୍ୟ",
+          "incomeBasisBulkMember": "ଗୋଷ୍ଠୀ ସଦସ୍ୟ ଆବେଦନ ବିବରଣୀ",
+          "monthlyExpenses": "ମାସିକ ଖର୍ଚ୍ଚ",
+          "householdNotPersisted": "ବିସ୍ତୃତ ପରିବାର ଖର୍ଚ୍ଚ ତଥ୍ୟ ବ୍ୟାକ୍‌ଏଣ୍ଡରେ ସଂରକ୍ଷିତ ନାହିଁ।",
+          "internalDebt": "ଆଭ୍ୟନ୍ତରୀଣ ମାସିକ ଦାୟ",
+          "externalDebt": "ବାହ୍ୟ ମାସିକ ଦାୟ",
+          "existingObligation": "ମୋଟ ବିଦ୍ୟମାନ ଦାୟ",
+          "proposedInstallment": "ପ୍ରସ୍ତାବିତ ମାସିକ କିସ୍ତି",
+          "totalObligations": "ମୋଟ ମାସିକ ପରିଶୋଧ",
+          "disposableIncome": "ଆନୁମାନିକ ବଳକା ଆୟ",
+          "foirPercent": "FOIR %",
+          "maxEligibleAmount": "ସର୍ବାଧିକ ଯୋଗ୍ୟ ରାଶି",
+          "savingsRequired": "ସଞ୍ଚୟ ସଂଯୁକ୍ତ ଯୋଜନା",
+          "savingsBalance": "ସଞ୍ଚୟ ଜମା",
+          "requiredSavings": "ଆବଶ୍ୟକ ସଞ୍ଚୟ",
+          "savingsPassed": "ସଞ୍ଚୟ ଯାଞ୍ଚ",
+          "chkCibilEnabled": "CIBIL ଗେଟ୍ ସେଟିଂ (ChkCibil)",
+          "bureauStatus": "ବ୍ୟୁରୋ ଯାଞ୍ଚ ସ୍ଥିତି",
+          "bureauUnavailable": "ବ୍ୟୁରୋ ଯାଞ୍ଚ ଉପଲବ୍ଧ ନୁହେଁ (CIBIL ସକ୍ରିୟ ନୁହେଁ)।",
+          "internalScore": "ଆଭ୍ୟନ୍ତରୀଣ ସ୍କୋର",
+          "scoreUnavailable": "ଆଭ୍ୟନ୍ତରୀଣ କ୍ରେଡିଟ୍ ସ୍କୋର ଉପଲବ୍ଧ ନୁହେଁ।",
+          "fieldRecommended": "ଫିଲ୍ଡ ଅଫିସର ସୁପାରିଶ",
+          "fieldRemarks": "ଫିଲ୍ଡ ଅଫିସର ମନ୍ତବ୍ୟ",
+          "noIndependentRecommendation": "ସ୍ୱତନ୍ତ୍ର କ୍ରେଡିଟ୍ ସୁପାରିଶ ବ୍ୟାକ୍‌ଏଣ୍ଡରେ ନାହିଁ।",
+          "enabled": "ସକ୍ରିୟ",
+          "disabled": "ନିଷ୍କ୍ରିୟ",
+          "yes": "ହଁ",
+          "no": "ନା",
+          "passed": "ଉତ୍ତୀର୍ଣ୍ଣ",
+          "failed": "ବିଫଳ",
+          "notEvaluated": "ମୂଲ୍ୟାଙ୍କିତ ନୁହେଁ",
+          "noPreviousLoans": "ପୂର୍ବ ଋଣ ତଥ୍ୟ ଉପଲବ୍ଧ ନାହିଁ।",
+          "disbursed": "ବିତରିତ",
+          "outstanding": "ବକେୟା",
+          "status": "ସ୍ଥିତି"
+        },
+        "table": {
+          "member": "ସଦସ୍ୟ",
+          "parameter": "ପାରାମିଟର",
+          "rule": "ନିୟମ",
+          "actual": "ପ୍ରକୃତ ମୂଲ୍ୟ",
+          "mandatory": "ବାଧ୍ୟତାମୂଳକ",
+          "result": "ଫଳାଫଳ",
+          "mandatoryBadge": "ବାଧ୍ୟତାମୂଳକ",
+          "advisoryBadge": "ପରାମର୍ଶମୂଳକ",
+          "nullMandatoryNote": "{count}ଟି ନିୟମ ମୂଲ୍ୟାଙ୍କନ ହୋଇପାରିଲା ନାହିଁ; ଅସମ୍ପୂର୍ଣ୍ଣ ବାଧ୍ୟତାମୂଳକ ନିୟମ ଉତ୍ତୀର୍ଣ୍ଣ ହୁଏ ନାହିଁ।"
+        },
+        "verdict": {
+          "passedTitle": "ଯୋଗ୍ୟତା ଯାଞ୍ଚ ଉତ୍ତୀର୍ଣ୍ଣ",
+          "passedDesc": "ସମସ୍ତ ବାଧ୍ୟତାମୂଳକ ଯୋଗ୍ୟତା ନିୟମ ପୂରଣ ହୋଇଛି।",
+          "failedTitle": "ଯୋଗ୍ୟତା ଯାଞ୍ଚ ବିଫଳ",
+          "failedDesc": "ଏକ ବା ଅଧିକ ବାଧ୍ୟତାମୂଳକ ନିୟମ ପୂରଣ ହୋଇନାହିଁ।"
         }
       },
       "fieldVerification": {
@@ -6865,6 +7255,74 @@
             "foRequired": "ଫିଲ୍ଡ ଅଧିକାରୀ ବାଛନ୍ତୁ।",
             "saveFailed": "କ୍ଷେତ୍ର ଯାଞ୍ଚ ସଂରକ୍ଷଣ ହୋଇପାରିଲା ନାହିଁ।"
           }
+        },
+        "overview": {
+          "applicationNo": "ଆବେଦନ ନମ୍ବର",
+          "applicant": "ଆବେଦନକାରୀ ଓ ସଦସ୍ୟ କୋଡ୍",
+          "applicationType": "ଆବେଦନ ପ୍ରକାର",
+          "individualType": "ବ୍ୟକ୍ତିଗତ",
+          "groupMemberType": "ଗୋଷ୍ଠୀ / ବ୍ୟାଚ୍ ସଦସ୍ୟ",
+          "groupBatchRef": "ଗୋଷ୍ଠୀ / ବ୍ୟାଚ୍ ସୂଚନା",
+          "branchCenter": "ଶାଖା ଓ କେନ୍ଦ୍ର",
+          "fieldOfficer": "ନିଯୁକ୍ତ ଫିଲ୍ଡ ଅଫିସର",
+          "scheme": "ଋଣ ଯୋଜନା",
+          "purpose": "ଋଣର ଉଦ୍ଦେଶ୍ୟ",
+          "appliedAmount": "ଆବେଦିତ ରାଶି",
+          "tenure": "ଋଣ ଅବଧି",
+          "frequency": "ପରିଶୋଧ ବ୍ୟବଧାନ",
+          "roi": "ଆବେଦିତ ସୁଧ ହାର",
+          "estimatedInstallment": "ଆନୁମାନିକ କିସ୍ତି",
+          "loanCycle": "ଋଣ ଚକ୍ର",
+          "existingOutstanding": "ବିଦ୍ୟମାନ ଋଣ ବକେୟା",
+          "status": "ଆବେଦନ ସ୍ଥିତି",
+          "unavailable": "ଉପଲବ୍ଧ ନୁହେଁ"
+        },
+        "workspace": {
+          "backToQueue": "ଯାଞ୍ଚ ତାଲିକାକୁ ଫେରନ୍ତୁ",
+          "overviewTitle": "ଯାଞ୍ଚିତ ଆବେଦନ ବିବରଣୀ",
+          "entryTitle": "ଫିଲ୍ଡ ଯାଞ୍ଚ ପ୍ରବେଶ",
+          "checklistTitle": "ବାଧ୍ୟତାମୂଳକ ଯାଞ୍ଚ ତାଲିକା",
+          "checklistHint": "ସକାରାତ୍ମକ ଫଳାଫଳ ପାଇଁ ସମସ୍ତ ୫ଟି ଯାଞ୍ଚ ଓ ଫଟୋ ଅପଲୋଡ୍ ଆବଶ୍ୟକ।",
+          "allVerifiedLabel": "ସାମଗ୍ରିକ ଯାଞ୍ଚ ସ୍ଥିତି (ସର୍ଭର-ଆଧାରିତ)",
+          "allVerifiedComplete": "ସମସ୍ତ ୫ଟି ଯାଞ୍ଚ ସମ୍ପୂର୍ଣ୍ଣ",
+          "allVerifiedPending": "ଅସମ୍ପୂର୍ଣ୍ଣ",
+          "checks": {
+            "applicant_verified": "୧. ଆବେଦନକାରୀଙ୍କ ପରିଚୟ ଯାଞ୍ଚିତ",
+            "residence_verified": "୨. ବାସସ୍ଥାନ ଯାଞ୍ଚିତ",
+            "income_verified": "୩. ଆୟର ଉତ୍ସ ଯାଞ୍ଚିତ",
+            "business_verified": "୪. ବ୍ୟବସାୟ କିମ୍ବା ଉଦ୍ଦେଶ୍ୟ ଯାଞ୍ଚିତ",
+            "doc_photo_verified": "୫. ନଥିପତ୍ର ଓ ଫଟୋ ଯାଞ୍ଚିତ"
+          },
+          "scheduleVisitDate": "ନିର୍ଦ୍ଧାରିତ ପରିଦର୍ଶନ ତାରିଖ",
+          "gpsRequiredNote": "FieldGPS ନୀତି ଅନୁଯାୟୀ ସକାରାତ୍ମକ ଯାଞ୍ଚ ପାଇଁ GPS ଆବଶ୍ୟକ।",
+          "gpsOptionalNote": "ବର୍ତ୍ତମାନ ନୀତିରେ GPS ବୈକଳ୍ପିକ; ସାଇଟ୍‌ରେ ଥିଲେ ସଂଗ୍ରହ କରନ୍ତୁ।",
+          "gpsUnknownNote": "FieldGPS ସେଟିଂ ନିଶ୍ଚିତ ହୋଇନାହିଁ; ଉପଲବ୍ଧ ଥିଲେ GPS ସଂଗ୍ରହ କରନ୍ତୁ।",
+          "gpsPermissionHint": "GPS ସଂଗ୍ରହ ବଟନ୍ ଦବାଇଲେ ଅବସ୍ଥାନ ଅନୁମତି ମଗାଯିବ।",
+          "retryGps": "GPS ପୁନଃଚେଷ୍ଟା",
+          "photoSectionTitle": "ପରିଦର୍ଶନ ଫଟୋ",
+          "photoHelp": "ଗ୍ରହଣୀୟ ଫର୍ମାଟ୍: JPG, JPEG, PNG, WEBP (ସର୍ବାଧିକ ୫ MB)।",
+          "takePhoto": "କ୍ୟାମେରାରେ ଫଟୋ ନିଅନ୍ତୁ",
+          "chooseFile": "ଫାଇଲ୍ ବାଛନ୍ତୁ",
+          "replacePhoto": "ଫଟୋ ବଦଳାନ୍ତୁ",
+          "removePhoto": "ଫଟୋ ହଟାନ୍ତୁ",
+          "existingPhotoNotice": "ସୁରକ୍ଷିତ ସର୍ଭରରୁ ଫଟୋ ଲୋଡ୍ ହୋଇଛି।",
+          "photoTypeError": "ଅସମର୍ଥିତ ଫାଇଲ୍। JPG, JPEG, PNG କିମ୍ବା WEBP ବ୍ୟବହାର କରନ୍ତୁ।",
+          "photoSizeError": "ଫଟୋ ଆକାର ୫ MB ସୀମାରୁ ଅଧିକ।",
+          "photoEmptyError": "ବଛାଯାଇଥିବା ଫାଇଲ୍ ଖାଲି ଅଛି।",
+          "editVisit": "ପରିଦର୍ଶନ ସମ୍ପାଦନା",
+          "geoSecureContext": "GPS ପାଇଁ HTTPS କିମ୍ବା ସୁରକ୍ଷିତ ବ୍ରାଉଜର ଆବଶ୍ୟକ।"
+        },
+        "validation": {
+          "appRequired": "ଏକ ଋଣ ଆବେଦନ ବାଛନ୍ତୁ।",
+          "dateRequired": "ପରିଦର୍ଶନ ତାରିଖ ଆବଶ୍ୟକ।",
+          "foRequired": "ଫିଲ୍ଡ ଅଫିସର ବାଛନ୍ତୁ।",
+          "resultRequired": "ଯାଞ୍ଚ ଫଳାଫଳ ବାଛନ୍ତୁ।",
+          "recommendedInvalid": "ବୈଧ ସୁପାରିଶ ରାଶି ଲେଖନ୍ତୁ।",
+          "recommendedExceedsApplied": "ସୁପାରିଶ ରାଶି ଆବେଦିତ ରାଶିଠାରୁ ଅଧିକ ହୋଇପାରିବ ନାହିଁ।",
+          "checklistIncomplete": "ସକାରାତ୍ମକ ଫଳାଫଳ ପାଇଁ ସମସ୍ତ ୫ଟି ଯାଞ୍ଚ ଟିକ୍ କରିବାକୁ ହେବ।",
+          "photoRequired": "ସକାରାତ୍ମକ ଫଳାଫଳ ପାଇଁ ଫଟୋ (≤ ୫ MB) ଆବଶ୍ୟକ।",
+          "gpsRequired": "FieldGPS ସକ୍ରିୟ ଥିଲେ ବୈଧ GPS ଆବଶ୍ୟକ।",
+          "gpsRange": "ବୈଧ ଅକ୍ଷାଂଶ ଓ ଦ୍ରାଘିମା ଲେଖନ୍ତୁ।"
         }
       },
       "approval": {
@@ -6877,7 +7335,129 @@
           "rate": "ହାର",
           "duration": "ଅବଧି",
           "approver": "ଅନୁମୋଦନକାରୀ",
-          "status": "ସ୍ଥିତି"
+          "status": "ସ୍ଥିତି",
+          "appliedAmount": "ଆବେଦିତ ରାଶି",
+          "foRecommended": "FO ସୁପାରିଶ",
+          "fieldVisit": "ଫିଲ୍ଡ ପରିଦର୍ଶନ",
+          "pendingCommittee": "କମିଟି ଅପେକ୍ଷା"
+        },
+        "tabs": {
+          "pending": "କମିଟି ଅନୁମୋଦନ ଅପେକ୍ଷାରେ",
+          "decided": "ଅନୁମୋଦିତ ଓ ନିଷ୍ପତ୍ତି ଇତିହାସ"
+        },
+        "actions": {
+          "viewKfs": "KFS ଦେଖନ୍ତୁ",
+          "sanctionDecide": "ଅନୁମୋଦନ / ନିଷ୍ପତ୍ତି",
+          "cancel": "ବାତିଲ",
+          "processing": "ପ୍ରକ୍ରିୟାଧୀନ…",
+          "approveSubmit": "ଋଣ ଅନୁମୋଦନ କରନ୍ତୁ",
+          "rejectSubmit": "ଆବେଦନ ପ୍ରତ୍ୟାଖ୍ୟାନ",
+          "revisionSubmit": "ସଂଶୋଧନ ପାଇଁ ପଠାନ୍ତୁ"
+        },
+        "modal": {
+          "title": "ଅନୁମୋଦନ ମୂଲ୍ୟାଙ୍କନ ଓ KFS — {number}",
+          "subtitle": "{borrower} · ଯୋଜନା: {scheme} · ଆବେଦିତ: {applied} · ସୁପାରିଶ: {recommended}",
+          "footerHint": "ଅନୁମୋଦନ କଲେ ଋଣ ଖାତା ଖୋଲିବ; ବିତରଣ ସ୍ୱୟଂଚାଳିତ ଭାବେ ପୋଷ୍ଟ ହେବ ନାହିଁ।",
+          "repricingAlert": "ସୁଧ ହାର ପରିବର୍ତ୍ତନ ସୂଚନା: ଆବେଦିତ ହାର ({appRate}%) ଓ ପ୍ରସ୍ତାବିତ ହାର ({sanctionRate}%) ଭିନ୍ନ।",
+          "sanctionBlocked": "ଅନୁମୋଦନ ବାଧା: {reasons}",
+          "sanctionNotReadyFallback": "ଅନୁମୋଦନ ପ୍ରସ୍ତୁତି ଯାଞ୍ଚ ସମ୍ପୂର୍ଣ୍ଣ ନୁହେଁ।",
+          "remarksRequired": "ପ୍ରତ୍ୟାଖ୍ୟାନ କିମ୍ବା ସଂଶୋଧନ ପାଇଁ ମନ୍ତବ୍ୟ ବାଧ୍ୟତାମୂଳକ।",
+          "financialMismatch": "??????? ??????????? ??????????? ?????? ?????? ???? ??? ????????? ??????? ??????????",
+          "stalePreviewHint": "ସର୍ତ୍ତ ପରିବର୍ତ୍ତନ ହୋଇଛି — KFS ପ୍ରିଭ୍ୟୁ ସତେଜ ହେଉଛି।",
+          "makerCheckerNote": "ନିଷ୍ପତ୍ତି ସଂରକ୍ଷଣ ସମୟରେ ସର୍ଭରରେ ମେକର-ଚେକର ନିୟମ ଯାଞ୍ଚ ହୁଏ।"
+        },
+        "sections": {
+          "dossier": "ଯାଞ୍ଚିତ ଆବେଦନ ବିବରଣୀ (କେବଳ ପଠନୀୟ)",
+          "borrowerTerms": "ଆବେଦନକାରୀ ଓ ମୂଳ ଆବେଦନ",
+          "verificationEvidence": "ଫିଲ୍ଡ ଯାଞ୍ଚ ଓ ଫଟୋ",
+          "creditEligibility": "କ୍ରେଡିଟ୍ ଓ ଯୋଗ୍ୟତା ସାରାଂଶ",
+          "childrenSummary": "ଜାମିନଦାର, ବନ୍ଧକ, ପ୍ରକଳ୍ପ ଓ ଶୁଳ୍କ",
+          "previousLoans": "ପୂର୍ବବର୍ତ୍ତୀ ଋଣ",
+          "sanctionTerms": "ଅନୁମୋଦନ ସର୍ତ୍ତ",
+          "kfsSummary": "ମୁଖ୍ୟ ତଥ୍ୟ ବିବରଣୀ (KFS)",
+          "deductionsByStage": "ସ୍ତର ଅନୁଯାୟୀ ଶୁଳ୍କ ଓ କାଟ୍",
+          "schedulePreview": "ପରିଶୋଧ ସୂଚୀ ପ୍ରିଭ୍ୟୁ",
+          "committeeDecision": "କମିଟି ନିଷ୍ପତ୍ତି"
+        },
+        "fields": {
+          "sanctionedAmount": "ଅନୁମୋଦିତ ରାଶି",
+          "interestRate": "ସୁଧ ହାର (%)",
+          "duration": "ଅନୁମୋଦିତ ଅବଧି",
+          "repaySchedule": "ପରିଶୋଧ ସୂଚୀ",
+          "moratoriumDays": "ମୋରାଟୋରିୟମ୍ ଦିନ",
+          "firstDueDate": "ପ୍ରଥମ ଦେୟ ତାରିଖ",
+          "remarks": "କମିଟି ମନ୍ତବ୍ୟ",
+          "remarksPlaceholder": "ନିଷ୍ପତ୍ତିର କାରଣ ଲେଖନ୍ତୁ…",
+          "scheduleOptions": {
+            "daily": "୧ — ଦୈନିକ",
+            "weekly": "୨ — ସାପ୍ତାହିକ",
+            "monthly": "୩ — ମାସିକ",
+            "balloon": "୪ — ବେଲୁନ୍ (ଶେଷ ମୂଳଧନ)"
+          }
+        },
+        "kfs": {
+          "sanctionedPrincipal": "ଅନୁମୋଦିତ ମୂଳଧନ",
+          "annualRoi": "ବାର୍ଷିକ ସୁଧ ହାର",
+          "interestMethod": "ସୁଧ ଗଣନା ପଦ୍ଧତି",
+          "tenureSchedule": "ଅବଧି ଓ ସୂଚୀ",
+          "scheduleDurationGroup4": "ପରିଶୋଧ କୋଡ୍ ୪ ({method})",
+          "installmentAmount": "କିସ୍ତି ରାଶି",
+          "totalInterest": "ମୋଟ ସୁଧ",
+          "totalRepayment": "ମୋଟ ପରିଶୋଧ",
+          "applicationCharges": "ଆବେଦନ ସ୍ତର ଶୁଳ୍କ",
+          "sanctionCharges": "ଅନୁମୋଦନ ସ୍ତର ଶୁଳ୍କ",
+          "disbursementCharges": "ବିତରଣ ସ୍ତର ଶୁଳ୍କ",
+          "netDisbursement": "ନିଟ୍ ବିତରଣ",
+          "apr": "ପ୍ରଭାବୀ APR",
+          "aprUnavailable": "ଉପଲବ୍ଧ ନୁହେଁ",
+          "firstDue": "ପ୍ରଥମ ଦେୟ",
+          "lastDue": "ଶେଷ ଦେୟ",
+          "schedulePartialNote": "{total} କିସ୍ତି ମଧ୍ୟରୁ ପ୍ରଥମ {shown}ଟି ଦେଖାଯାଉଛି।",
+          "noDeductions": "କୌଣସି କାଟ୍ ନାହିଁ।"
+        },
+        "decisions": {
+          "approve": "୧ — ଅନୁମୋଦିତ (ଖାତା ଖୋଲନ୍ତୁ)",
+          "revision": "୩ — ସଂଶୋଧନ (ପୁନଃ ଦାଖଲ)",
+          "reject": "୨ — ପ୍ରତ୍ୟାଖ୍ୟାନ"
+        },
+        "toast": {
+          "sanctionedWithAc": "ଋଣ ଅନୁମୋଦିତ। ଖାତା {accountNo} ଖୋଲାଗଲା।",
+          "sanctioned": "ଋଣ ଅନୁମୋଦିତ।",
+          "decisionSaved": "ନିଷ୍ପତ୍ତି ସଂରକ୍ଷିତ।",
+          "slabChargesTitle": "ଅନୁମୋଦିତ ସ୍ଲାବ୍ ଶୁଳ୍କ",
+          "slabChargesTotal": "ମୋଟ ସ୍ଲାବ୍ ଶୁଳ୍କ: {amount}"
+        },
+        "dossier": {
+          "jointHolders": "ଯୁଗ୍ମ ଆବେଦନକାରୀ",
+          "noJointHolders": "କେହି ନାହାନ୍ତି",
+          "visitResult": "ପରିଦର୍ଶନ ଫଳାଫଳ",
+          "checklistVerified": "{count}/୫ ଯାଞ୍ଚ ସମ୍ପୂର୍ଣ୍ଣ",
+          "noInspection": "ଫିଲ୍ଡ ଯାଞ୍ଚ ତଥ୍ୟ ନାହିଁ।",
+          "noPhoto": "ପରିଦର୍ଶନ ଫଟୋ ଉପଲବ୍ଧ ନାହିଁ।",
+          "foir": "FOIR %",
+          "mandatoryChecks": "ବାଧ୍ୟତାମୂଳକ ନିୟମ",
+          "bureauStatus": "ବ୍ୟୁରୋ ଯାଞ୍ଚ",
+          "guarantors": "ଜାମିନଦାର",
+          "mortgages": "ବନ୍ଧକ",
+          "project": "ପ୍ରକଳ୍ପ",
+          "charges": "ଆବେଦନ ଶୁଳ୍କ",
+          "freezes": "ଜମା ଫ୍ରିଜ୍",
+          "none": "କିଛି ନାହିଁ",
+          "loadingDossier": "ଆବେଦନ ତଥ୍ୟ ଲୋଡ୍ ହେଉଛି…"
+        },
+        "handoff": {
+          "batchMappingIncomplete": "????? ???? ????? ????????? ?????? ????? ??????? ??? ???????",
+          "title": "ମଞ୍ଜୁର: ଆବେଦନ {number}",
+          "accountReady": "ଋଣ ଖାତା ସୃଷ୍ଟି ହୋଇଛି",
+          "accountPending": "ଖାତା ସନ୍ଧାନ ବାକି ଅଛି",
+          "summary": "{borrower} · ମଞ୍ଜୁର {amount} · ଖାତା #{accountNo}",
+          "accountUnassigned": "ଅନିର୍ଦ୍ଧାରିତ",
+          "batchContext": "ଦଳ {group} · ସଦସ୍ୟ ବ୍ୟାଚ୍ #{batchId}",
+          "selectBatchMember": "ବ୍ୟାଚ୍ ସଦସ୍ୟ ଖାତା",
+          "goToDisbursement": "ବିତରଣକୁ ଯାଆନ୍ତୁ",
+          "noVerifiedAccountId": "ଋଣ ଖାତା ଆଇଡି ଉପଲବ୍ଧ ନାହିଁ; ବିତରଣ ପୂର୍ବରୁ ଖାତା ତାଲିକା ଯାଞ୍ଚ କରନ୍ତୁ।",
+          "dismiss": "ବନ୍ଦ କରନ୍ତୁ",
+          "disburseAction": "ବିତରଣ"
         }
       },
       "disbursement": {
@@ -6894,7 +7474,8 @@
           "net": "ନିଟ୍",
           "mode": "ମାଧ୍ୟମ",
           "tranche": "କିସ୍ତି",
-          "status": "ସ୍ଥିତି"
+          "status": "ସ୍ଥିତି",
+          "otherDeductionTag": "ଅନ୍ୟାନ୍ୟ {amount}"
         },
         "tranche": {
           "final": "ଚୂଡ଼ାନ୍ତ",
@@ -6904,7 +7485,8 @@
           "totalGross": "ମୋଟ ବିତରଣ (ଗ୍ରସ୍)",
           "netPaid": "ନିଟ୍ ପ୍ରଦାନ",
           "pending": "ଚେକର ଅନୁମୋଦନ ବାକି",
-          "finalSettled": "ଚୂଡ଼ାନ୍ତ କିସ୍ତି ନିଷ୍ପନ୍ନ"
+          "finalSettled": "ଚୂଡ଼ାନ୍ତ କିସ୍ତି ନିଷ୍ପନ୍ନ",
+          "pageScopeNote": "ଦୃଶ୍ୟମାନ {count}ଟି ଧାଡ଼ିର ହିସାବ (ମୋଟ: {total})"
         },
         "filters": {
           "search": "ଖୋଜନ୍ତୁ",
@@ -6949,7 +7531,8 @@
           "createdBy": "ତିଆରି କରିଛନ୍ତି",
           "approvedBy": "ଅନୁମୋଦନ କରିଛନ୍ତି",
           "remarks": "ମନ୍ତବ୍ୟ",
-          "dash": "—"
+          "dash": "—",
+          "bankVoucherDisclaimer": "ବ୍ୟାଙ୍କ ଟ୍ରାନ୍ସଫର ପାଇଁ ଆକାଉଣ୍ଟିଂ ଭାଉଚର ପୋଷ୍ଟ ହୋଇଛି; ବାହ୍ୟ UTR ସମାଧାନ ଅଲଗା ଯାଞ୍ଚ କରିବାକୁ ହେବ।"
         },
         "modal": {
           "title": "ମଞ୍ଜୁର ଋଣ ବିତରଣ",
@@ -7010,13 +7593,64 @@
             "chequeRequired": "ଚେକ୍ ପେମେଣ୍ଟ ପାଇଁ ଚେକ୍ ନମ୍ବର ଆବଶ୍ୟକ।",
             "referenceRequired": "ବ୍ୟାଙ୍କ ଟ୍ରାନ୍ସଫର ପାଇଁ ରେଫରେନ୍ସ / UTR ଆବଶ୍ୟକ।",
             "sbRequired": "ସଞ୍ଚୟ ଜମା ପାଇଁ ଋଣଗ୍ରହୀତାଙ୍କ ସଞ୍ଚୟ ଖାତା ବାଛନ୍ତୁ।",
-            "submitFailed": "ଋଣ ବିତରଣ ରେକର୍ଡ ହେଲା ନାହିଁ।"
-          }
+            "submitFailed": "ଋଣ ବିତରଣ ରେକର୍ଡ ହେଲା ନାହିଁ।",
+            "otherDeductionInvalid": "ଅନ୍ୟାନ୍ୟ କାଟ ଶୂନ୍ୟ କିମ୍ବା ଧନାତ୍ମକ ହେବା ଆବଶ୍ୟକ।",
+            "unsupportedMode": "କେବଳ ନଗଦ (1), ବ୍ୟାଙ୍କ ଟ୍ରାନ୍ସଫର (3) ଏବଂ S/B ଖାତା (4) ସମର୍ଥିତ।",
+            "referenceMaxLen": "UTR / ରେଫରେନ୍ସ ନମ୍ବର ୨୦ ଅକ୍ଷରରୁ ଅଧିକ ହୋଇପାରିବ ନାହିଁ।",
+            "remarksTooLong": "ମନ୍ତବ୍ୟ ୨୦୦ ଅକ୍ଷରରୁ ଅଧିକ ହୋଇପାରିବ ନାହିଁ।",
+            "earlyFinalConfirmRequired": "ସେଭ୍ କରିବା ପୂର୍ବରୁ ଅନ୍ତିମ କିସ୍ତି ସମ୍ମତି ନିଶ୍ଚିତ କରନ୍ତୁ।",
+            "uncertainTimeout": "ବିତରଣ ଅନୁରୋଧ ଟାଇମଆଉଟ୍ କିମ୍ବା ବିଚ୍ଛିନ୍ନ ହୋଇଛି। ଦ୍ୱୈତ ଏଣ୍ଟ୍ରି ରୋକିବାକୁ ପୁନଃଚେଷ୍ଟା ପୂର୍ବରୁ ଖାତା ରିଫ୍ରେସ୍ କରନ୍ତୁ।",
+            "date_future": "ବିତରଣ ତାରିଖ ଭବିଷ୍ୟତର ହୋଇପାରିବ ନାହିଁ।",
+            "date_beforeLoanDate": "ବିତରଣ ତାରିଖ ଋଣ ମଞ୍ଜୁର ତାରିଖ ପୂର୍ବରୁ ହୋଇପାରିବ ନାହିଁ।",
+            "date_beforePreviousTranche": "ବିତରଣ ତାରିଖ ପୂର୍ବ କିସ୍ତି ତାରିଖ ପୂର୍ବରୁ ହୋଇପାରିବ ନାହିଁ।"
+          },
+          "schemePurpose": "ଯୋଜନା ଓ ଉଦ୍ଦେଶ୍ୟ",
+          "roiTenure": "ସୁଧ ଓ ଅବଧି",
+          "installmentLabel": "ନିର୍ଦ୍ଧାରିତ କିସ୍ତି",
+          "earlyFinalWarning": "ଆପଣ ବାକି ଅର୍ଥଠାରୁ କମ୍ ପରିମାଣରେ ଅନ୍ତିମ କିସ୍ତି ଚିହ୍ନିତ କରିଛନ୍ତି। ଅନ୍ତିମ ମୂଳଧନ ଭିନ୍ନ ହେବ ଏବଂ ପରିଶୋଧ ସୂଚୀ ପୁନଃଗଠିତ ହୋଇପାରେ।",
+          "earlyFinalConfirm": "କମ୍ ମୂଳଧନରେ ଅନ୍ତିମ ବିତରଣ ଓ ସୂଚୀ ପୁନଃଗଠନ ନିଶ୍ଚିତ କରୁଛି।",
+          "beneficiaryDestination": "ପଞ୍ଜିକୃତ ବ୍ୟାଙ୍କ ବିବରଣୀ (କେବଳ ପଠନୀୟ)",
+          "summaryTitle": "ପ୍ରାଧିକୃତ ବିତରଣ ପୂର୍ବାବଲୋକନ",
+          "previewVerified": "ଯାଞ୍ଚିତ",
+          "previewOutdated": "ଅଦ୍ୟତନ ହେଉଛି…",
+          "chargesLabel": "ଶୁଳ୍କ କାଟ",
+          "remainingPrincipal": "ବିତରଣ ପରେ ବାକି ଅର୍ଥ",
+          "selectAccountHint": "ଶୁଳ୍କ ଦେଖିବାକୁ ଏକ ସକ୍ରିୟ ଋଣ ଖାତା ବାଛନ୍ତୁ।",
+          "reconcileAction": "ମିଳାଇ ଖାତା ରିଫ୍ରେସ୍ କରନ୍ତୁ",
+          "postingSummaryTitle": "ବିତରଣ ପୋଷ୍ଟିଂ ସାରାଂଶ",
+          "rescheduleStatus": "?????? ???? ?????????????? ??????",
+          "savingsPostStatus": "????? ??? ??????",
+          "savingsCandidateNotice": "??????? ???????? ????? ????? ???? ????? ????? ??????? ? ??????? ????? ????",
+          "readbackLoading": "???? ? ???? ???? ?????",
+          "readbackError": "???? ????? ????? ??? ?????; ???? ???? ???? ????????",
+          "readbackAmounts": "?????: {principal} ? ???: {interest} ? ??????? ????: {total}",
+          "savingsPending": "????? ??? ??????? ?????????",
+          "savingsUnknown": "????? ??? ?????? ?????? ?????",
+          "savingsCreditTitle": "ସଞ୍ଚୟ ଖାତା (S/B) ଜମା",
+          "savingsTransNo": "ସଞ୍ଚୟ କାରବାର ନଂ",
+          "savingsBalanceAfter": "ଜମା ପରେ ବାଲାନ୍ସ",
+          "savingsVoucherNo": "ସଞ୍ଚୟ ଭାଉଚର",
+          "scheduleSummaryLine": "{count} କିସ୍ତି · EMI {emi} · ଶେଷ ତାରିଖ {finalDate}"
         },
         "toast": {
           "pendingApproval": "ବିତରଣ ରେକର୍ଡ ହୋଇଛି ଏବଂ ଚେକର ଅନୁମୋଦନ ପାଇଁ ପଠାଯାଇଛି",
           "settled": "ବିତରଣ {number} ସଫଳତାର ସହିତ ନିଷ୍ପନ୍ନ ହୋଇଛି",
-          "decisionUpdated": "ବିତରଣ ଅନୁମୋଦନ ନିଷ୍ପତ୍ତି ଅପଡେଟ୍ ହୋଇଛି"
+          "decisionUpdated": "ବିତରଣ ଅନୁମୋଦନ ନିଷ୍ପତ୍ତି ଅପଡେଟ୍ ହୋଇଛି",
+          "rejectedRemoved": "ଅପେକ୍ଷାରତ ବିତରଣ ନାକଚ ହୋଇ ତାଲିକାରୁ ହଟାଯାଇଛି"
+        },
+        "handoffBanner": "ଅନୁମୋଦନ ହ୍ୟାଣ୍ଡଅଫ୍‌ରୁ ଋଣ ଖାତା #{accountId} ପାଇଁ ଫିଲ୍ଟର କରାଯାଇଛି।",
+        "showAllAccounts": "ସମସ୍ତ ବିତରଣ ଦେଖାନ୍ତୁ",
+        "approve": {
+          "title": "ଚେକର୍ ସମୀକ୍ଷା: {number}",
+          "subtitle": "ଖାତା {account} ପାଇଁ ଋଣ ବିତରଣ ଅନୁମୋଦନ ଯାଞ୍ଚ କରନ୍ତୁ",
+          "reject": "ବିତରଣ ନାକଚ",
+          "confirm": "ଅନୁମୋଦନ ଓ ଭାଉଚର ପୋଷ୍ଟ",
+          "pendingNotice": "ଚେକର୍ ଅନୁମୋଦନ ବାକି ଅଛି। ପୋଷ୍ଟ କରିବାକୁ ଅନୁମୋଦନ ଦିଅନ୍ତୁ କିମ୍ବା ମନ୍ତବ୍ୟ ସହ ନାକଚ କରନ୍ତୁ।",
+          "remarksLabel": "ଚେକର୍ ନିଷ୍ପତ୍ତି ମନ୍ତବ୍ୟ",
+          "remarksPlaceholder": "ମନ୍ତବ୍ୟ ଲେଖନ୍ତୁ (ନାକଚ କଲେ ବାଧ୍ୟତାମୂଳକ)...",
+          "rejectDeleteHint": "ଅପେକ୍ଷାରତ ବିତରଣ ନାକଚ କଲେ ଧାଡ଼ି ହଟିଯାଏ ଏବଂ ଅଡିଟ୍ ଇତିହାସ ରହିଥାଏ।",
+          "remarksRequired": "ଅପେକ୍ଷାରତ ବିତରଣ ନାକଚ କରିବାକୁ ମନ୍ତବ୍ୟ ବାଧ୍ୟତାମୂଳକ।",
+          "decisionFailed": "ବିତରଣ ଅନୁମୋଦନ ନିଷ୍ପତ୍ତି ପ୍ରକ୍ରିୟା ହୋଇପାରିଲା ନାହିଁ।"
         }
       },
       "recovery": {
@@ -7138,7 +7772,9 @@
           "upcomingHint": "{count} ଆସନ୍ତା",
           "scheduledEmi": "ନିର୍ଦ୍ଧାରିତ EMI",
           "nextDueHint": "ପରବର୍ତ୍ତୀ ଦେୟ {date}",
-          "noNextDue": "କୌଣସି ଆସନ୍ତା ଦେୟ ନାହିଁ"
+          "noNextDue": "କୌଣସି ଆସନ୍ତା ଦେୟ ନାହିଁ",
+          "disbursedOutstanding": "ବିତରିତ {disbursed} · ବାକି {outstanding}",
+          "overdueHint": "ବକେୟା {amount}"
         },
         "columns": {
           "installment": "#",
@@ -7147,7 +7783,11 @@
           "interest": "ସୁଧ",
           "emiTotal": "EMI ମୋଟ",
           "balance": "ବାକି",
-          "status": "ସ୍ଥିତି"
+          "status": "ସ୍ଥିତି",
+          "paidBreakdown": "ପରିଶୋଧ (ମୂଳ/ସୁଧ/ଅଗ୍ରୀମ)",
+          "waived": "ଛାଡ଼",
+          "balanceDue": "ଦେୟ ବାକି",
+          "receiptNo": "ରସିଦ ନଂ"
         },
         "status": {
           "current": "ଚାଲୁ",
@@ -7162,6 +7802,120 @@
           "exported": "ତାଲିକା ରପ୍ତାନି ହୋଇଛି",
           "nothingToExport": "ରପ୍ତାନି କରିବାକୁ କିଛି ନାହିଁ",
           "nothingToPrint": "ମୁଦ୍ରଣ କରିବାକୁ କିଛି ନାହିଁ"
+        },
+        "asOnDateLabel": "ତାରିଖ ସୁଦ୍ଧା"
+      },
+      "loanBook": {
+        "title": "ସକ୍ରିୟ ଋଣ ବହି",
+        "description": "ଲାଇଭ୍ ପୋର୍ଟଫୋଲିଓ ଖାତା, DPD ବକେଟ୍, ବକେୟା ବିବରଣୀ ଏବଂ ଖାତା 360°।",
+        "dash": "—",
+        "disbursedLabel": "ବିତ.",
+        "overdueLabel": "ବକେୟା",
+        "emptyTitle": "କୌଣସି ଋଣ ଖାତା ମିଳିଲା ନାହିଁ",
+        "emptyMessage": "ଋଣ ବହି ଦେଖିବାକୁ ବକେଟ୍, ସ୍ଥିତି କିମ୍ବା ସନ୍ଧାନ ଫିଲ୍ଟର ବଦଳାନ୍ତୁ।",
+        "metrics": {
+          "totalOutstanding": "ମୋଟ ବାକି ମୂଳଧନ",
+          "totalOverdue": "ମୋଟ ବକେୟା",
+          "parExposure": "PAR ବିପଦ",
+          "npaExposure": "NPA ବିପଦ",
+          "activeCount": "{active} ସକ୍ରିୟ / {total} ମୋଟ ଖାତା",
+          "currentClosed": "{current} ନିୟମିତ · {closed} ବନ୍ଦ",
+          "accountCount": "{count} ଖାତା",
+          "serverSummaryHint": "ସାରାଂଶ ଲୋଡ୍ ହେଉଛି"
+        },
+        "filters": {
+          "search": "ଖୋଜନ୍ତୁ",
+          "searchPlaceholder": "ଖାତା, ଆବେଦନ ନଂ, ସଦସ୍ୟ, ମୋବାଇଲ୍…",
+          "bucket": "ବକେଟ୍",
+          "allBuckets": "ସମସ୍ତ ବକେଟ୍",
+          "status": "ଖାତା ସ୍ଥିତି",
+          "allStatuses": "ସମସ୍ତ ସ୍ଥିତି",
+          "asOnDate": "ତାରିଖ ସୁଦ୍ଧା",
+          "branch": "ଶାଖା",
+          "allBranches": "ସମସ୍ତ ଶାଖା"
+        },
+        "buckets": {
+          "current": "ନିୟମିତ (0 DPD)",
+          "par": "PAR",
+          "npa": "NPA",
+          "closed": "ବନ୍ଦ",
+          "approvalPending": "ଅନୁମୋଦନ ବାକି"
+        },
+        "statuses": {
+          "active": "ସକ୍ରିୟ",
+          "closed": "ବନ୍ଦ",
+          "approvalPending": "ଅନୁମୋଦନ ବାକି"
+        },
+        "columns": {
+          "account": "ଋଣ / ଆବେଦନ ନଂ",
+          "borrower": "ଋଣଗ୍ରହୀତା ଓ ଯୋଜନା",
+          "sanctionedDisbursed": "ମଞ୍ଜୁର / ବିତରିତ",
+          "outstanding": "ବାକି",
+          "nextDue": "ପରବର୍ତ୍ତୀ କିସ୍ତି",
+          "bucketDpd": "ବକେଟ୍ ଓ ସ୍ଥିତି",
+          "actions": "କାର୍ଯ୍ୟ"
+        },
+        "actions": {
+          "view": "ଖାତା 360°",
+          "schedule": "ସୂଚୀ",
+          "disburse": "ବିତରଣ"
+        },
+        "detail": {
+          "title": "ଋଣ ଖାତା {accountNo}",
+          "loading": "ଖାତା ତଥ୍ୟ ଲୋଡ୍ ହେଉଛି…",
+          "emptySection": "ଏହି ବିଭାଗରେ କୌଣସି ତଥ୍ୟ ନାହିଁ।",
+          "applicationNo": "ଆବେଦନ ନଂ",
+          "sanctioned": "ମଞ୍ଜୁର",
+          "disbursed": "ବିତରିତ",
+          "outstanding": "ବାକି ମୂଳଧନ",
+          "overdue": "ବକେୟା ରାଶି",
+          "penaltyDue": "ଜରିମାନା ବାକି",
+          "interestRate": "ସୁଧ ହାର",
+          "tenure": "ପରିଶୋଧିତ କିସ୍ତି",
+          "fieldOfficer": "ଫିଲ୍ଡ ଅଫିସର",
+          "dueDate": "ଦେୟ ତାରିଖ",
+          "principal": "ମୂଳଧନ",
+          "interest": "ସୁଧ",
+          "paid": "ପରିଶୋଧିତ",
+          "balanceDue": "ଦେୟ ବାକି",
+          "status": "ସ୍ଥିତି",
+          "refNo": "ରେଫରେନ୍ସ",
+          "date": "ତାରିଖ",
+          "gross": "ମୋଟ",
+          "net": "ନିଟ୍",
+          "mode": "ମାଧ୍ୟମ",
+          "total": "ସମୁଦାୟ",
+          "chargesCount": "ଶୁଳ୍କ ({count})",
+          "guarantorsCount": "ଜାମିନଦାର ({count})",
+          "mortgagesCount": "ବନ୍ଧକ ({count})",
+          "openingBalance": "ପ୍ରାରମ୍ଭିକ ମୂଳଧନ",
+          "closingBalance": "ସମାପ୍ତି ମୂଳଧନ",
+          "narration": "ବିବରଣୀ",
+          "debit": "ଡେବିଟ୍",
+          "credit": "କ୍ରେଡିଟ୍",
+          "balance": "ବାଲାନ୍ସ",
+          "tabs": {
+            "overview": "ସାରାଂଶ",
+            "schedule": "ସୂଚୀ",
+            "disbursements": "ବିତରଣ",
+            "collections": "ଆଦାୟ",
+            "security": "ଜାମିନ ଓ ଶୁଳ୍କ",
+            "ledger": "ସଦସ୍ୟ ଖାତା"
+          }
+        },
+        "ledger": {
+          "selectAccount": "ଋଣ ଖାତା ବାଛନ୍ତୁ",
+          "fromDate": "ଆରମ୍ଭ ତାରିଖ",
+          "toDate": "ଶେଷ ତାରିଖ",
+          "type": "ଏଣ୍ଟ୍ରି ପ୍ରକାର",
+          "dateOrderError": "ଶେଷ ତାରିଖ ଆରମ୍ଭ ତାରିଖ ପୂର୍ବରୁ ହୋଇପାରିବ ନାହିଁ।",
+          "emptyTitle": "କୌଣସି ଖାତା ଏଣ୍ଟ୍ରି ନାହିଁ",
+          "emptyMessage": "ଏହି ଫିଲ୍ଟରରେ କୌଣସି କାରବାର ମିଳିଲା ନାହିଁ।"
+        },
+        "errors": {
+          "loadFailed": "ଋଣ ବହି ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।",
+          "detailFailed": "ଖାତା ବିବରଣୀ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।",
+          "ledgerFailed": "ସଦସ୍ୟ ଖାତା ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।"
         }
       }
     }

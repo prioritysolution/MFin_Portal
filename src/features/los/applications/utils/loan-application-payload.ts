@@ -5,10 +5,8 @@ import type {
   LoanApplicationEditInput,
 } from "../../types/los.types";
 import {
-  PAY_MODE_ADJUSTMENT,
   PAY_MODE_BANK_TRANSFER,
   PAY_MODE_CASH,
-  PAY_MODE_CHEQUE,
   PAY_MODE_SB_ACCOUNT,
 } from "../../los-disbursement.constants";
 import type {
@@ -31,19 +29,12 @@ export function buildPaymentFieldsPayload(draft: DisbursementDraft): Pick<
   | "bank_account_no"
   | "ifsc_code"
   | "sb_account_id"
-  | "adjustment_ref"
 > {
-  const mode = Number(draft.paymentModeCd) || PAY_MODE_CASH;
+  const mode = Number(draft.paymentModeCd);
+  if (!mode) return {};
   if (mode === PAY_MODE_CASH) {
     return {
       payment_mode_cd: PAY_MODE_CASH,
-      beneficiary_name: draft.receiverName.trim() || undefined,
-    };
-  }
-  if (mode === PAY_MODE_CHEQUE) {
-    return {
-      payment_mode_cd: PAY_MODE_CHEQUE,
-      beneficiary_name: draft.payeeName.trim() || undefined,
     };
   }
   if (mode === PAY_MODE_BANK_TRANSFER) {
@@ -51,7 +42,7 @@ export function buildPaymentFieldsPayload(draft: DisbursementDraft): Pick<
       payment_mode_cd: PAY_MODE_BANK_TRANSFER,
       beneficiary_name: draft.beneficiaryName.trim() || undefined,
       bank_name: draft.bankName.trim() || undefined,
-      bank_account_no: draft.bankAccountNo.trim() || undefined,
+      bank_account_no: draft.bankAccountNo.includes("*") ? undefined : draft.bankAccountNo.trim() || undefined,
       ifsc_code: draft.ifscCode.trim().toUpperCase() || undefined,
     };
   }
@@ -61,16 +52,23 @@ export function buildPaymentFieldsPayload(draft: DisbursementDraft): Pick<
       sb_account_id: draft.sbAccountId ? Number(draft.sbAccountId) : undefined,
     };
   }
-  if (mode === PAY_MODE_ADJUSTMENT) {
-    return {
-      payment_mode_cd: PAY_MODE_ADJUSTMENT,
-      adjustment_ref: draft.adjustmentRef.trim() || undefined,
-    };
-  }
-  return { payment_mode_cd: mode };
+  throw new Error("Unsupported payment mode");
+}
+
+/** Application storage accepts destination details, but no payment mode or bank name. */
+export function buildApplicationDestinationPayload(draft: DisbursementDraft) {
+  const mode = Number(draft.paymentModeCd);
+  if (mode === PAY_MODE_BANK_TRANSFER) return {
+    beneficiary_name: draft.beneficiaryName.trim() || undefined,
+    bank_account_no: draft.bankAccountNo.includes("*") ? undefined : draft.bankAccountNo.trim() || undefined,
+    ifsc_code: draft.ifscCode.trim().toUpperCase() || undefined,
+  };
+  if (mode === PAY_MODE_SB_ACCOUNT) return { sb_account_id: draft.sbAccountId ? Number(draft.sbAccountId) : undefined };
+  return {};
 }
 
 export function buildIndividualAddPayload(params: {
+  household?: import("../../schemas/loan-household.schema").LoanHouseholdInput;
   applicationDate: string;
   custTypeCd: number;
   custIdPrimary: number;
@@ -85,8 +83,11 @@ export function buildIndividualAddPayload(params: {
   branchId: number | null;
   remarks: string;
   disbursement: DisbursementDraft;
+  previousAccountId?: number | null;
+  previousOutstanding?: number | null;
 }): LoanApplicationAddInput {
   return {
+    ...(params.household ? { household: params.household } : {}),
     application_date: params.applicationDate || undefined,
     cust_type_cd: params.custTypeCd,
     cust_id_primary: params.custIdPrimary,
@@ -100,12 +101,16 @@ export function buildIndividualAddPayload(params: {
     fo_id: params.foId ?? undefined,
     branch_id: params.branchId ?? undefined,
     remarks: params.remarks.trim() || undefined,
-    ...buildPaymentFieldsPayload(params.disbursement),
+    ...(params.previousOutstanding != null ? { prev_outs_amt: params.previousOutstanding } : {}),
+    ...buildApplicationDestinationPayload(params.disbursement),
   };
 }
 
 export function buildIndividualEditPayload(params: {
+  household?: import("../../schemas/loan-household.schema").LoanHouseholdInput | null;
   applicationId: number;
+  applicationDate?: string;
+  schemeId?: number;
   applAmount: number;
   applTenure: number;
   repayDurationCd: number;
@@ -115,9 +120,16 @@ export function buildIndividualEditPayload(params: {
   custIdJoint2: number | null;
   remarks: string;
   disbursement: DisbursementDraft;
+  previousAccountId?: number | null;
+  previousOutstanding?: number | null;
+  previousChanged?: boolean;
+  remarksChanged?: boolean;
 }): LoanApplicationEditInput {
   return {
+    ...(params.household !== undefined ? { household: params.household } : {}),
     application_id: params.applicationId,
+    ...(params.applicationDate ? { application_date: params.applicationDate } : {}),
+    ...(params.schemeId ? { scheme_id: params.schemeId } : {}),
     appl_amount: params.applAmount,
     appl_tenure: params.applTenure,
     repay_duration_cd: params.repayDurationCd,
@@ -125,8 +137,9 @@ export function buildIndividualEditPayload(params: {
     cust_id_joint1: params.custIdJoint1 ?? null,
     cust_id_joint2: params.custIdJoint2 ?? null,
     fo_id: params.foId ?? undefined,
-    remarks: params.remarks.trim() || undefined,
-    ...buildPaymentFieldsPayload(params.disbursement),
+    ...(params.remarksChanged ? { remarks: params.remarks.trim() || null } : {}),
+    ...(params.previousChanged ? { prev_outs_amt: params.previousOutstanding ?? null } : {}),
+    ...buildApplicationDestinationPayload(params.disbursement),
   };
 }
 
@@ -164,7 +177,6 @@ export function buildGroupBulkAddPayload(params: {
   return {
     application_date: params.applicationDate || undefined,
     group_id: params.groupId,
-    center_id: params.centerId ?? undefined,
     scheme_id: params.schemeId,
     purpose_id: params.purposeId ?? undefined,
     appl_tenure: params.applTenure,
@@ -172,7 +184,7 @@ export function buildGroupBulkAddPayload(params: {
     fo_id: params.foId ?? undefined,
     branch_id: params.branchId ?? undefined,
     remarks: params.remarks.trim() || undefined,
-    ...buildPaymentFieldsPayload(params.disbursement),
+    ...buildApplicationDestinationPayload(params.disbursement),
     members: params.members.map(toBulkMemberPayload),
   };
 }
@@ -199,7 +211,7 @@ export function buildGroupEditPayload(params: {
     repay_duration_cd: params.repayDurationCd,
     fo_id: params.foId ?? undefined,
     remarks: params.remarks.trim() || undefined,
-    ...buildPaymentFieldsPayload(params.disbursement),
+    ...buildApplicationDestinationPayload(params.disbursement),
     members: params.members.map(toBulkMemberPayload),
   };
 }

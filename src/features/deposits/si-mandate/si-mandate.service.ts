@@ -7,6 +7,7 @@ import { requireAuthSession } from "@/lib/auth/bff-scope";
 import { requireVerifiedFinancialWrites } from "@/lib/api/verified-financial-writes";
 import { isoDateToApi } from "@/lib/date-format";
 import type { SiList } from "./si-mandate.types";
+import { STATUS_PENDING, STATUS_POSTED } from "@/features/deposits/savings-transaction/savings-transaction.constants";
 
 const id = z.coerce.number().int().positive();
 const decimal = z.union([z.string().regex(/^\d+(?:\.\d+)?$/), z.number().finite().nonnegative()]).transform(String);
@@ -72,7 +73,7 @@ export async function collectSiSchedules(input: unknown) {
   const batch = z.object({ items: z.array(item), count: z.number().int() }).safeParse(result.data.data);
   const items = single.success ? [single.data] : batch.success && batch.data.count === batch.data.items.length ? batch.data.items : [];
   if (items.length !== ids.length || new Set(items.map((v) => v.schedule_id)).size !== ids.length ||
-      items.some((v) => !ids.includes(v.schedule_id) || (v.status_cd === 1 && !v.voucher_id) || (v.status_cd === 2 && v.voucher_id))) {
+      items.some((v) => !ids.includes(v.schedule_id) || (v.status_cd === STATUS_POSTED && (!v.voucher_id || !v.voucher_no)) || (v.status_cd === STATUS_PENDING && (v.voucher_id || v.voucher_no)))) {
     throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Collection result could not be confirmed. Refresh the list before retrying." });
   }
   return { message: result.data.message, items };

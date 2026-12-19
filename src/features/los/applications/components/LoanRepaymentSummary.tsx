@@ -11,10 +11,14 @@ export function LoanRepaymentSummary({
   quotation,
   loading = false,
   titleOverride,
+  error,
+  onRetry,
 }: {
   quotation: LoanQuotationResult | null;
   loading?: boolean;
   titleOverride?: string;
+  error?: string | null;
+  onRetry?: () => void;
 }) {
   const t = useTranslations("los.applications.workspace.quotation");
   const format = useFormatter();
@@ -30,13 +34,16 @@ export function LoanRepaymentSummary({
         });
 
   if (!quotation) {
+    const knownErrors = ["termsMismatch", "unknownChargeStage", "feeMismatch", "scheduleMismatch"] as const;
+    const translatedError = knownErrors.find((key) => key === error);
     return (
       <div className="rounded-xl border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
         <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <Calculator className="h-4 w-4 text-teal-600" aria-hidden="true" />
           <span>{titleOverride || t("title")}</span>
         </div>
-        <p className="mt-2 text-xs text-muted">{t("emptyHint")}</p>
+        <p role={error ? "alert" : "status"} aria-live="polite" className="mt-2 text-xs text-muted">{loading ? t("refreshing") : translatedError ? t(translatedError) : error || t("emptyHint")}</p>
+        {error && onRetry ? <Button type="button" size="sm" variant="secondary" onClick={onRetry}>{t("retry")}</Button> : null}
       </div>
     );
   }
@@ -91,6 +98,13 @@ export function LoanRepaymentSummary({
 
       {/* Detailed Terms List */}
       <dl className="divide-y divide-border text-xs">
+        {quotation.serverDetails ? <>
+          <div className="flex justify-between py-1.5"><dt>{t("finalInstallment")}</dt><dd>{money(quotation.serverDetails.final_installment_amount)}</dd></div>
+          <div className="flex justify-between py-1.5"><dt>{t("applicationCharges")}</dt><dd>{money(quotation.serverDetails.application_charges_total)}</dd></div>
+          <div className="flex justify-between py-1.5"><dt>{t("sanctionCharges")}</dt><dd>{money(quotation.serverDetails.sanction_charges_total)}</dd></div>
+          <div className="flex justify-between py-1.5"><dt>{t("disbursementCharges")}</dt><dd>{money(quotation.serverDetails.disbursement_charges_total)}</dd></div>
+          <div className="flex justify-between py-1.5"><dt>{t("savingsRequirement")}</dt><dd>{money(quotation.serverDetails.savings_balance)} / {money(quotation.serverDetails.required_savings)}</dd></div>
+        </> : null}
         <div className="flex items-center justify-between py-1.5">
           <dt className="text-muted">{t("calculationMethod")}</dt>
           <dd className="font-medium text-foreground">{quotation.calculationMethodLabel}</dd>
@@ -155,6 +169,9 @@ export function LoanRepaymentSummary({
       </div>
 
       {/* Expandable Repayment Schedule Preview */}
+      <p className="text-xs text-muted">{t(quotation.scheduleState === "complete" ? "scheduleComplete" : quotation.scheduleState === "partial" ? "schedulePartial" : "scheduleUnverified")}</p>
+      {quotation.serverDetails?.schedule_kind ? <p className="text-xs text-muted">{[quotation.serverDetails.repay_type, quotation.serverDetails.schedule_kind.replace(/_/g, " "), quotation.serverDetails.schedule_frequency_basis?.replace(/_/g, " "), quotation.serverDetails.holiday_shift_policy?.replace(/_/g, " ")].filter(Boolean).join(" · ")}</p> : null}
+      {quotation.serverDetails?.fee_reconciliation_basis ? <p className="text-[11px] text-muted">{quotation.serverDetails.fee_reconciliation_basis}</p> : null}
       {quotation.schedulePreview.length > 0 ? (
         <div className="border-t border-border pt-2">
           <Button

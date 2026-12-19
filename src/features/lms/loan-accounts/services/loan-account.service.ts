@@ -109,6 +109,7 @@ function requireRow(raw: unknown, fallback: string): LoanAccount {
 /** Laravel: GET /api/LoanAccountList */
 export async function listLoanAccounts(
   query: LoanAccountListQuery = {},
+  signal?: AbortSignal,
 ): Promise<LoanAccountListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -117,6 +118,7 @@ export async function listLoanAccounts(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           page: query.page ?? 1,
           per_page: clampPerPage(query.perPage),

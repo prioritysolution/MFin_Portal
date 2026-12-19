@@ -12,9 +12,37 @@ import { endpoints } from "@/lib/api/endpoints";
 import { menuTreeChildDtoSchema, menuTreeNodeDtoSchema } from "@/features/navigation/schemas/menu.schema";
 import { mapMenuTreeNode } from "@/features/navigation/mappers/menu-mapper";
 import { isApiError } from "@/lib/api/errors";
+import { validateServerEnv } from "@/lib/config/env";
 import { canonicalSavingsDepositsPath } from "@/lib/navigation/savings-deposits-path";
 
 const intlMiddleware = createMiddleware(routing);
+
+function resolveLocaleFromRequest(request: NextRequest): string {
+  const cookieLocale = request.cookies.get("NEXT_LOCALE")?.value;
+  if (cookieLocale && isAppLocale(cookieLocale)) {
+    return cookieLocale;
+  }
+  return routing.defaultLocale;
+}
+
+function rewriteToServiceUnavailable(
+  request: NextRequest,
+  reason: "config" | "backend" | "forbidden",
+  status: number,
+): NextResponse {
+  const locale = resolveLocaleFromRequest(request);
+  const url = request.nextUrl.clone();
+  url.pathname = `/${locale}/service-unavailable`;
+  url.search = `?reason=${reason}`;
+  const headers = new Headers(request.headers);
+  headers.set("x-next-intl-locale", locale);
+  const response = NextResponse.rewrite(url, {
+    status,
+    request: { headers },
+  });
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
 
 const MENU_GUARDED_PREFIXES = ["/master", "/onboarding", "/deposits", "/los", "/lms", "/accounting", "/mis", "/hr", "/security", "/customer-kyc", "/approval"];
 
@@ -64,6 +92,12 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Missing or invalid environment configuration should render a clean status page
+  // instead of crashing at module evaluation or showing a raw runtime overlay.
+  if (!validateServerEnv().ok) {
+    return rewriteToServiceUnavailable(request, "config", 503);
+  }
+
   // Force-clean legacy prefixed URLs: /en/login → /login (cookie keeps locale).
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length > 0 && isAppLocale(segments[0]!)) {
@@ -82,6 +116,10 @@ export default async function proxy(request: NextRequest) {
   }
 
   const pathnameWithoutLocale = getPathnameWithoutLocale(pathname);
+  if (pathnameWithoutLocale === "/service-unavailable") {
+    return intlMiddleware(request);
+  }
+
   const canonicalPath = canonicalSavingsDepositsPath(pathnameWithoutLocale);
   if (canonicalPath !== pathnameWithoutLocale) {
     const url = request.nextUrl.clone();
@@ -138,7 +176,7 @@ export default async function proxy(request: NextRequest) {
   ) {
     try {
       if (!(await menuAllowsPath(pathnameWithoutLocale, session))) {
-        return new NextResponse("Access denied", { status: 403 });
+        return rewriteToServiceUnavailable(request, "forbidden", 403);
       }
     } catch (error) {
       if (isApiError(error) && error.isUnauthorized) {
@@ -149,7 +187,7 @@ export default async function proxy(request: NextRequest) {
         response.cookies.set(AUTH_SESSION_COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
         return response;
       }
-      return new NextResponse("Unable to verify page access", { status: 503 });
+      return rewriteToServiceUnavailable(request, "backend", 503);
     }
   }
 

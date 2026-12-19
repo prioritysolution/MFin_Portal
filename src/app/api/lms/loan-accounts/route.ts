@@ -37,29 +37,32 @@ export async function GET(request: Request) {
       readOptionalText(searchParams.get("search")) ??
       readOptionalText(searchParams.get("keyword"));
 
-    const result = await listLoanAccounts({
-      page: readOptionalNumber(searchParams.get("page")),
-      perPage: readOptionalNumber(searchParams.get("per_page")),
-      loanAccountId: readOptionalNumber(searchParams.get("loan_account_id")),
-      applicationId: readOptionalNumber(searchParams.get("application_id")),
-      branchId: resolveBranchFilter(
-        user,
-        readOptionalNumber(searchParams.get("branch_id")),
-      ),
-      foId: readOptionalNumber(searchParams.get("fo_id")),
-      schemeId: readOptionalNumber(searchParams.get("scheme_id")),
-      custTypeCd: readOptionalNumber(searchParams.get("cust_type_cd")),
-      memberId: readOptionalNumber(searchParams.get("member_id")),
-      groupId: readOptionalNumber(searchParams.get("group_id")),
-      statusCd: readOptionalNumber(
-        searchParams.get("status_cd") ?? searchParams.get("status"),
-      ),
-      isDefaulter: readOptionalBool(searchParams.get("is_defaulter")),
-      isNpa: readOptionalBool(searchParams.get("is_npa")),
-      fromDate: readOptionalText(searchParams.get("from_date")),
-      toDate: readOptionalText(searchParams.get("to_date")),
-      search,
-    });
+    const result = await listLoanAccounts(
+      {
+        page: readOptionalNumber(searchParams.get("page")),
+        perPage: readOptionalNumber(searchParams.get("per_page")),
+        loanAccountId: readOptionalNumber(searchParams.get("loan_account_id")),
+        applicationId: readOptionalNumber(searchParams.get("application_id")),
+        branchId: resolveBranchFilter(
+          user,
+          readOptionalNumber(searchParams.get("branch_id")),
+        ),
+        foId: readOptionalNumber(searchParams.get("fo_id")),
+        schemeId: readOptionalNumber(searchParams.get("scheme_id")),
+        custTypeCd: readOptionalNumber(searchParams.get("cust_type_cd")),
+        memberId: readOptionalNumber(searchParams.get("member_id")),
+        groupId: readOptionalNumber(searchParams.get("group_id")),
+        statusCd: readOptionalNumber(
+          searchParams.get("status_cd") ?? searchParams.get("status"),
+        ),
+        isDefaulter: readOptionalBool(searchParams.get("is_defaulter")),
+        isNpa: readOptionalBool(searchParams.get("is_npa")),
+        fromDate: readOptionalText(searchParams.get("from_date")),
+        toDate: readOptionalText(searchParams.get("to_date")),
+        search,
+      },
+      request.signal,
+    );
 
     return NextResponse.json({
       success: true,

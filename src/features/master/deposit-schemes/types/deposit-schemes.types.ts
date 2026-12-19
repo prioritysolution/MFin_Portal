@@ -126,7 +126,6 @@ export type DepositSchemeCharge = {
   chargeRate: number | null;
   figureCd: number | null;
   figureDesc: string;
-  maxAmount?: number | null;
   taxPercent?: number | null;
   chargesDuringCd?: number | null;
   chargesDuringDesc?: string;

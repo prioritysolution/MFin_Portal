@@ -564,6 +564,23 @@
     "message": "पता गलत हो सकता है, या पेज कहीं और चला गया है। डैशबोर्ड पर वापस जाएँ।",
     "home": "डैशबोर्ड पर वापस जाएँ"
   },
+  "serviceUnavailable": {
+    "configStatus": "कॉन्फ़िगरेशन आवश्यक",
+    "configTitle": "एप्लिकेशन कॉन्फ़िगरेशन अधूरा है",
+    "configMessage": "आवश्यक एनवायरनमेंट सेटिंग्स मौजूद नहीं हैं या अमान्य हैं। कृपया कॉन्फ़िगरेशन जाँचें या अपने व्यवस्थापक से संपर्क करें।",
+    "configHint": ".env फ़ाइल में निम्नलिखित एनवायरनमेंट कुंजियाँ जाँचें:",
+    "backendStatus": "सर्वर उपलब्ध नहीं",
+    "backendTitle": "सर्वर से कनेक्ट नहीं हो पा रहा है",
+    "backendMessage": "बैकएंड सेवा वर्तमान में उपलब्ध नहीं है या समय समाप्त हो गया है। कृपया सर्वर कनेक्शन जाँचकर पुनः प्रयास करें।",
+    "forbiddenStatus": "पहुँच प्रतिबंधित",
+    "forbiddenTitle": "आपके पास इस पेज की अनुमति नहीं है",
+    "forbiddenMessage": "आपकी वर्तमान भूमिका इस मॉड्यूल को खोलने की अनुमति नहीं देती है। डैशबोर्ड पर लौटें या व्यवस्थापक से संपर्क करें।",
+    "errorStatus": "सेवा त्रुटि",
+    "errorTitle": "कुछ गलत हो गया",
+    "errorMessage": "इस पेज को लोड करते समय एक अनपेक्षित त्रुटि हुई। कृपया पुनः प्रयास करें।",
+    "retry": "पुनः प्रयास करें",
+    "home": "डैशबोर्ड पर वापस जाएँ"
+  },
   "ui": {
     "loadingTitle": "लोड हो रहा है",
     "loading": "लोड हो रहा है…",
@@ -981,6 +998,7 @@
     "notFound": "अनुरोधित संसाधन नहीं मिला।",
     "validation": "फ़ॉर्म जाँचें और हाइलाइट किए गए फ़ील्ड ठीक करें।",
     "server": "सर्वर त्रुटि हुई। बाद में पुनः प्रयास करें।",
+    "configUnavailable": "सेवा कॉन्फ़िगरेशन अधूरा है। कृपया अपने व्यवस्थापक से संपर्क करें।",
     "unexpected": "एक अनपेक्षित त्रुटि हुई।"
   },
   "master": {
@@ -2469,8 +2487,8 @@
       "chargeNamesError": "शुल्क के नाम या मौजूदा शुल्क लोड नहीं हो सके। पुनः प्रयास के लिए फ़ॉर्म बंद करके खोलें।",
       "chargeTypeLabel": "शुल्क का प्रकार",
       "chargeTypeLoadError": "शुल्क के प्रकार लोड नहीं हो सके। पुनः प्रयास के लिए फ़ॉर्म बंद करके खोलें।",
-      "readOnlyThresholdTitle": "बैलेंस सीमा और अवधि नियम",
-      "readOnlyThresholdNotice": "बैकएंड सेव और पोस्टिंग नियम जारी होने तक न्यूनतम बैलेंस और निष्क्रिय/निष्क्रियता अवधि नियम इस रिलीज़ में केवल पठनीय हैं और कॉन्फ़िगर नहीं किए जा सकते।",
+      "periodDaysValue": "{days} दिन",
+      "daysUnit": "दिन",
       "optionsError": "कुछ ड्रॉपडाउन सूची लोड नहीं हो सकीं। पेज रीफ़्रेश करके फिर कोशिश करें।",
       "tabs": {
         "deposit": "जमा चार्ज",
@@ -2518,8 +2536,8 @@
         "chargesDuringCd": "चार्ज समय",
         "deductDuringCd": "कटौती समय",
         "chargesGl": "चार्ज जीएल",
-        "minBalance": "न्यूनतम बैलेंस (केवल पठनीय)",
-        "periodBased": "अवधि दिन (केवल पठनीय)",
+        "minBalance": "न्यूनतम बैलेंस",
+        "periodBased": "अवधि (दिन)",
         "isActive": "सक्रिय",
         "isRefundable": "वापसी योग्य"
       },
@@ -2528,6 +2546,8 @@
         "chargeName": "चार्ज नाम दर्ज करें",
         "chargeRate": "चार्ज दर दर्ज करें",
         "maxAmount": "अधिकतम राशि दर्ज करें",
+        "minBalance": "न्यूनतम बैलेंस दर्ज करें",
+        "periodBased": "दिन दर्ज करें (1–32767)",
         "taxPercent": "कर प्रतिशत दर्ज करें",
         "selectFigure": "फिगर चुनें",
         "selectDuring": "चार्ज कब लागू हो चुनें",
@@ -2541,6 +2561,8 @@
         "figureCd": "फिगर आवश्यक है",
         "maxAmount": "एक वैध अधिकतम राशि दर्ज करें",
         "maxAmountBelowRate": "अधिकतम राशि निश्चित चार्ज दर से कम नहीं हो सकती",
+        "minBalance": "वैध न्यूनतम बैलेंस दर्ज करें (0 से 9,99,999.99, अधिकतम 2 दशमलव स्थान)",
+        "periodBased": "पूरे दिनों में वैध अवधि दर्ज करें (1 से 32,767)",
         "taxPercent": "कर प्रतिशत 0 से 100 के बीच होना चाहिए",
         "chargesDuringCd": "चार्ज समय आवश्यक है",
         "chargesGl": "चार्ज लेजर आवश्यक है"
@@ -3783,8 +3805,8 @@
         "3": "बैंक ट्रांसफर"
       },
       "statuses": {
-        "1": "दर्ज",
-        "2": "स्वीकृत",
+        "1": "स्वीकृत",
+        "2": "दर्ज",
         "3": "अस्वीकृत",
         "4": "रिवर्स",
         "5": "हटाया गया"
@@ -4398,29 +4420,92 @@
       "verifyResult": "भुगतान की पुष्टि नहीं हुई। दोबारा प्रयास से पहले अपडेट की गई सूची देखें।"
     },
     "memberLedger": {
+      "workspace": {"showAccounts": "खाते दिखाएँ", "hideAccounts": "खाते छिपाएँ", "expandLedger": "लेजर बड़ा करें", "restoreLedger": "कार्यक्षेत्र वापस दिखाएँ", "filters": "फ़िल्टर ({count})", "advanced": "उन्नत फ़िल्टर"},
       "metaTitle": "सदस्य बही",
-      "metaDescription": "सदस्य की बचत और सावधि जमा बही",
+      "metaDescription": "बचत और सावधि जमा बही डैशबोर्ड",
       "tabsLabel": "जमा प्रकार",
       "savings": "बचत जमा",
       "term": "सावधि जमा",
       "savingsCount": "बचत जमा ({count})",
       "termCount": "सावधि जमा ({count})",
+      "savingsLoading": "बचत जमा (…)",
+      "termLoading": "सावधि जमा (…)",
       "dash": "—",
       "closed": "बंद",
       "loading": "लोड हो रहा है…",
       "loadError": "सदस्य बही लोड नहीं हो सकी।",
       "dateOrder": "अंतिम तिथि आरंभ तिथि से पहले नहीं हो सकती।",
       "selectAccount": "खाता चुनें",
-      "selectAccountHint": "बही देखने के लिए एक खाता चुनें।",
-      "noAccounts": "इस खंड में कोई खाता नहीं है।",
+      "selectAccountHint": "सारांश और लेनदेन देखने के लिए सूची से एक खाता चुनें।",
+      "noAccounts": "इस अनुभाग में सक्रिय फ़िल्टर से कोई खाता नहीं मिला।",
       "pendingApproval": "अनुमोदन लंबित",
       "emptyTitle": "इस अवधि में कोई लेनदेन नहीं",
-      "emptyMessage": "चुने हुए खाते की पोस्ट प्रविष्टियाँ यहाँ दिखेंगी।",
+      "emptyMessage": "चुने गए फ़िल्टर से मेल खाती प्रविष्टियाँ यहाँ दिखेंगी।",
       "accountTitle": "{account} · {holder}",
       "sectionSummary": "शेष {balance} · जमा {credit} · नामे {debit}",
+      "hierarchy": {
+        "branch": "शाखा",
+        "allBranches": "सभी शाखाएँ",
+        "branchFixed": "वर्तमान शाखा",
+        "group": "समूह",
+        "allGroups": "सभी समूह",
+        "findGroup": "समूह खोजें…",
+        "groupsFailed": "समूह लोड नहीं हो सके।",
+        "member": "सदस्य",
+        "allMembers": "सभी सदस्य",
+        "findMember": "सदस्य खोजें…",
+        "membersFailed": "सदस्य लोड नहीं हो सके।",
+        "scheme": "योजना",
+        "allSchemes": "सभी योजनाएँ",
+        "accountStatus": "खाता स्थिति",
+        "statusAll": "सभी स्थितियाँ",
+        "statusOpen": "सक्रिय / खुला",
+        "statusClosed": "बंद",
+        "resetFilters": "फ़िल्टर रीसेट"
+      },
+      "explorer": {
+        "title": "खाता सूची",
+        "matchingCount": "{count} मिलते खाते",
+        "listLabel": "मिलते जमा खाते",
+        "active": "सक्रिय",
+        "loadMore": "और लोड करें ({loaded} / {total})",
+        "showingRange": "{total} में से {loaded} खाते दिख रहे हैं",
+        "chooseAccount": "खाता चुनें",
+        "hideAccounts": "सूची छुपाएँ",
+        "groupMemberLimitHint": "समूह के पहले 25 सक्रिय सदस्यों के खाते दिखाए जा रहे हैं। अन्य देखने के लिए ऊपर सदस्य चुनें।"
+      },
+      "profile": {
+        "accountSubline": "{account} · {scheme}",
+        "currentBalance": "वर्तमान खाता शेष",
+        "accountNo": "खाता सं.",
+        "group": "समूह",
+        "branch": "शाखा",
+        "scheme": "योजना",
+        "openingDate": "खोलने की तिथि",
+        "depositAmount": "जमा शेष",
+        "installmentAmount": "किस्त राशि",
+        "tenure": "अवधि",
+        "installmentsCount": "{count} किस्तें",
+        "maturityDate": "परिपक्वता तिथि",
+        "maturityAmount": "परिपक्वता राशि"
+      },
+      "analytics": {
+        "title": "ग्राफ़िकल विश्लेषण",
+        "balanceTrend": "खाता शेष प्रवृत्ति",
+        "latest200": "नवीनतम 200 पोस्ट प्रविष्टियाँ",
+        "pointsCount": "{count} पोस्ट प्रविष्टियाँ",
+        "noTrendData": "इस तिथि सीमा में कोई पोस्ट शेष बिंदु नहीं है।",
+        "flowComparison": "जमा बनाम निकासी",
+        "netFlow": "शुद्ध {amount}",
+        "noFlowData": "सदस्य खाता चुनने पर अवधि तुलना उपलब्ध होती है।",
+        "posted": "पोस्टेड",
+        "pending": "लंबित",
+        "rejected": "अस्वीकृत",
+        "groupUnavailable": "प्रवृत्ति विश्लेषण व्यक्तिगत सदस्य जमा खातों के लिए उपलब्ध है।"
+      },
       "search": {
         "label": "खाता",
-        "placeholder": "खाता या धारक खोजें",
+        "placeholder": "खाता सं., सदस्य या योजना",
         "clear": "खोज साफ़ करें",
         "hint": "बही खोलने के लिए सदस्य खोजें।",
         "searching": "खोज रहे हैं…",
@@ -4434,16 +4519,54 @@
       "filters": {
         "from": "से",
         "to": "तक",
+        "dateRange": "तिथि सीमा",
         "pending": "लंबित दिखाएँ",
         "sort": "क्रम",
         "newest": "नया पहले",
-        "passbook": "पासबुक क्रम"
+        "passbook": "पासबुक क्रम",
+        "presetsLabel": "त्वरित अवधि",
+        "finYearUnavailable": "वित्त वर्ष की तारीखें उपलब्ध नहीं हैं। इसके बजाय तारीख सीमा चुनें।",
+        "presets": {
+          "all": "सभी तिथियाँ",
+          "today": "आज",
+          "this_month": "यह माह",
+          "last_month": "पिछला माह",
+          "fin_year": "चालू वित्त वर्ष"
+        },
+        "type": "प्रकार",
+        "typeAll": "सभी प्रकार",
+        "typeDeposit": "जमा",
+        "typeWithdrawal": "निकासी",
+        "status": "स्थिति",
+        "statusPosted": "केवल पोस्टेड",
+        "statusPostedPending": "पोस्टेड व लंबित",
+        "statusPendingOnly": "केवल लंबित",
+        "statusRejectedOnly": "केवल अस्वीकृत",
+        "txnSearch": "लेनदेन खोजें",
+        "txnSearchPlaceholder": "लेनदेन सं., वाउचर या विवरण…",
+        "clearTxnSearch": "लेनदेन खोज साफ़ करें",
+        "sortLimitedNotice": "सदस्य खातों पर बहु-पृष्ठ पासबुक आरोही क्रम के लिए प्रकार 'सभी' और स्थिति 'पोस्टेड' या 'पोस्टेड व लंबित' चुनें।"
       },
       "summary": {
         "opening": "प्रारंभिक शेष",
         "credit": "कुल जमा",
         "debit": "कुल नामे",
-        "closing": "अंतिम शेष"
+        "closing": "अंतिम शेष",
+        "totalDeposits": "कुल जमा",
+        "totalWithdrawals": "कुल निकासी",
+        "periodClosing": "अवधि अंतिम शेष",
+        "byBalance": "प्रारंभिक शेष",
+        "openingMismatch": "खाते की प्रारंभिक जमा ({amount}) पोस्ट किए गए लेजर से मेल नहीं खाती। राशि उपयोग करने से पहले खाते का मिलान करें।",
+        "pageRange": "पृष्ठ: {first} से {last}",
+        "pageOpening": "पृष्ठ का प्रारंभिक शेष",
+        "pageClosing": "पृष्ठ का अंतिम शेष",
+        "groupBalance": "समूह अनुभाग शेष",
+        "groupBalanceIncomplete": "अधूरा: {count} खातों का शेष अज्ञात है।",
+        "postedCount": "पोस्टेड: {count}",
+        "pendingCount": "लंबित: {count}",
+        "rejectedCount": "अस्वीकृत: {count}",
+        "currentBalanceComparison": "वर्तमान खाता शेष: {current}",
+        "groupSummaryUnavailable": "अवधि प्रारंभिक/जमा/निकासी योग व्यक्तिगत सदस्य खातों पर लागू होते हैं।"
       },
       "columns": {
         "date": "तिथि",
@@ -4469,8 +4592,8 @@
         "transactionCount": "{count, plural, one {# लेनदेन} other {# लेनदेन}}"
       },
       "tabHints": {
-        "savings": "इस सदस्य के बचत खाते",
-        "term": "इस सदस्य की सावधि और आवर्ती जमा"
+        "savings": "फ़िल्टर से मेल खाते बचत खाते",
+        "term": "फ़िल्टर से मेल खाती सावधि और आवर्ती जमा"
       }
     },
     "specimenUpdate": {
@@ -5572,6 +5695,15 @@
         "reject": "अस्वीकार करें"
       },
       "form": {
+        "recoveryStorageUnavailable": "लेनदेन पुनर्प्राप्ति संग्रह उपलब्ध नहीं है। पोस्ट करना बंद है।",
+        "recoveryReadFailed": "खाते का इतिहास लोड नहीं हुआ। फिर से पढ़ने का प्रयास करें।",
+        "recoveryConfirm": "क्या आपने अधिकृत अधिकारी के साथ इस खाते की जाँच की है? मेल खाता रिकॉर्ड यह साबित नहीं करता कि कौन सा अनुरोध पूरा हुआ।",
+        "recoveryUncertain": "लेनदेन का परिणाम अनिश्चित है। दोबारा जमा करने से पहले अधिकृत अधिकारी के साथ खाते का इतिहास जाँचें।",
+        "recoveryReference": "खाता ID #{accountId} का अनसुलझा लेनदेन।",
+        "recoveryRecent": "हाल के मेल खाते लेनदेन (अधिकतम 50):",
+        "recoveryReview": "खाते का इतिहास देखें",
+        "recoveryAcknowledge": "जाँच की पुष्टि करें",
+        "posted": "लेनदेन पोस्ट हुआ",
         "title": "नया लेनदेन",
         "accountSearch": "खाता खोजें",
         "accountPlaceholder": "खाता नं, धारक, आवेदन नं",
@@ -6131,6 +6263,38 @@
         }
       },
       "workspace": {
+        "memberBatch": {
+          "previousAccount": "पिछला ऋण खाता",
+          "memberRemarks": "सदस्य की टिप्पणी",
+
+          "savedMembersFixed": "जमा किए गए बैच की सदस्यता निश्चित है। सदस्य बदलने से पहले बदलाव सहेजें या छोड़ें।",
+          "recoverTitle": "????? ??? ???????????? ????",
+          "recoveryInvalid": "??? ?????? ????, ??? ???? ?? ????? ???? ?????",
+          "recoveryHelp": "सदस्य-आधारित समूह आवेदन जमा करने पर पोर्टल अनुरोध आईडी बनाता है; बैच बनने पर सर्वर बैच आईडी देता है। मौजूदा बैच खोजने के लिए कोई एक आईडी उपयोग करें। इन्हें स्वयं न बनाएं।",
+          "recoveryForbidden": "?? ??? ?? ???????????? ???? ?? ?????? ???? ???",
+          "recoveryNotFound": "??? ???? ????? ???? ???? ?? ????? ???? ???? ????? ???? ????? ???? ?????? ???? ?? ??????? ?? ?????? ?????",
+          "recoveryFailed": "??? ?? ?????? ???? ???? ??? ??? ??? ? ????; ???? ?????? ?????",
+
+          "unknown": "समूह सदस्य जोड़ने से पहले संगठन की सेटिंग सत्यापित करें।",
+          "enabled": "सदस्य-विशिष्ट समूह ऋण सक्षम है। प्रत्येक सदस्य की ऋण शर्तें और भुगतान निर्देश अलग हैं।",
+          "disabled": "सदस्य-विशिष्ट प्रविष्टि बंद है। पुरानी समूह प्रविष्टि उपलब्ध है।",
+          "title": "समूह आवेदन बैच",
+          "requestId": "अनुरोध आईडी",
+          "batchId": "बैच आईडी",
+          "saved": "बैच सहेजा गया और सदस्य आवेदनों का मिलान हुआ।",
+          "reconcile": "बैच मौजूद है, लेकिन सदस्य पहचान का मिलान नहीं हुआ। संबंधित रिकॉर्ड दर्ज करने से पहले फिर मिलान करें।",
+          "conflict": "यह अनुरोध आईडी मौजूदा बैच से टकराती है। दोबारा जमा न करें; अधिकृत अधिकारी से आईडी का मिलान करवाएँ।",
+          "uncertain": "परिणाम अनिश्चित है। नया आवेदन बनाने के बजाय वही अनुरोध फिर भेजें।",
+          "retry": "वही अनुरोध फिर भेजें",
+          "retryReconcile": "फिर मिलान करें",
+          "selectMember": "सदस्य का आवेदन चुनें",
+          "keepOpen": "बैच का परिणाम स्पष्ट होने तक यह पृष्ठ खुला रखें। नया बैच शुरू न करें।",
+          "childrenAfterSave": "पहले बैच सहेजें, फिर हर सदस्य के शुल्क, गारंटर, गिरवी और परियोजना अलग दर्ज करें। जमा करने से पहले साझा ड्राफ्ट हटाएँ।",
+          "memberApplication": "सदस्य आवेदन #{id}",
+          "loading": "सहेजे गए रिकॉर्ड लोड हो रहे हैं…",
+          "refreshChildren": "सहेजे रिकॉर्ड रीफ़्रेश करें",
+          "childUncertain": "रिकॉर्ड सहेजना या पुष्टि विफल रही। फिर जोड़ने से पहले रिकॉर्ड रीफ़्रेश करके जाँचें।"
+        },
         "header": {
           "breadcrumbLabel": "Breadcrumb",
           "newShort": "नया आवेदन",
@@ -6154,7 +6318,13 @@
             "description": "पहले समूह हेडर पूरा करें, फिर समूह रोस्टर से सदस्य जोड़ें।"
           }
         },
+        "sidePanel": {"label": "????? ?????", "quotation": "??????", "household": "??????", "disbursement": "???????"},
+        "draft": {"save": "??????? ??????", "restore": "??????? ???????????? ????", "saved": "?? ???????? ???? ?? ??? ??????? ????? ????", "restored": "??????? ???????????? ???? ??? ???? ?? ???? ????? ???????", "saveError": "???? ??????? ????? ???? ?? ????", "restoreError": "???? ??????? ???????????? ???? ?? ????", "replaceConfirm": "???? ??????? ?????? ?????? ?? ????? ?? ???? ??????? ?? ??????"},
+        "liens": {"title": "??? ???????????", "description": "??????????? ?? ????? ?? ????? ?? ????? ????", "saveFirst": "??? ??????????? ?????? ?? ???? ????? ???????", "refresh": "??????????? ?? ???? ??????? ????", "reference": "??????", "account": "??? ????", "amount": "????", "status": "??????", "empty": "??? ??? ??????????? ???? ?????", "add": "??? ??????????? ?????", "warning": "??????????? ????? ?? ??? ?? ?????? ???? ?? ?? ???? ??? ????? ????????? ?? ?????? ???? ?????? ???", "chooseAccount": "??? ???? ?????", "type": "??? ?? ??????", "full": "???? ????", "partial": "????? ????", "loadError": "??????????? ?? ??? ???? ??? ???? ????", "uncertain": "?????? ?? ?????? ???? ???? ?????? ?????? ?? ???? ??????? ???? ???????", "confirm": "???? ?? ??? ???? ?? ??????????? ?????? ??? ?? ?????? ???? ?? ?? ???? ???", "loading": "??????????? ?? ??? ???? ??? ?? ??? ????", "release": "??????????? ?????", "reasonPrompt": "??????????? ????? ?? ???? ???? ????:", "confirmRelease": "??????????? ?????? ????? ?? ?????? ?? ???????? ???? ??????", "fullExplanation": "????? ??? ??? ???? ?????? ???? ???? ???? ??? API ??? ????????? ???? ?????? ??, ????? ???? ???? ?? ????? ???? ?????", "recoveryStorageError": "?????? ??????? ???????? ?? ?????? ??? ?????? ???? ?? ???? ???????? ??? ????", "recoveryReference": "??????? ???? ????????: ????? #{applicationId}, ??? ???? ID #{accountId}? ??????? ???? ?????? ??????? ?? ???????", "reviewRequired": "??????? ??? ???? ???? ????? ???? ??????? ?? ????? ???? ???? ?? ??? ?? ?????? ??? ???? ??? ????? ?? ???? ?????? ??????? ?? ????? ?????", "reconciled": "????? ?? ?????? ????", "reconcileConfirm": "???? ???? ?????? ??????? ?? ?????? ?? ????? ?? ???? ??? ???? ???? ???? ???????? ???? ?????"},
         "sections": {
+          "liens": "??? ???????????",
+          "required": "आवश्यक",
+          "optional": "वैकल्पिक",
           "navAria": "ऋण आवेदन अनुभाग",
           "basic": "मूल विवरण",
           "charges": "ऋण शुल्क",
@@ -6163,6 +6333,7 @@
           "projects": "व्यवसाय / परियोजना"
         },
         "borrower": {
+          "registeredIncome": "पंजीकृत मासिक आय",
           "searchLabel": "Primary borrower",
           "searchHint": "Search by member name, member code, reference code, or mobile number.",
           "lockedOnEdit": "Primary borrower cannot be changed while editing an existing application.",
@@ -6179,8 +6350,11 @@
           "activeLoans": "Active Loans",
           "outstanding": "Outstanding",
           "overdue": "Overdue",
-          "ineligibleWarning": "Borrower flagged as ineligible by lookup check.",
-          "existingPendingAppl": "Borrower already has {count} pending or resubmission loan application(s).",
+          "eligibilityUnavailable": "पात्रता की जानकारी उपलब्ध नहीं है या चयनित उधारकर्ता नहीं मिला। इससे पात्रता सिद्ध नहीं होती।",
+          "retryEligibility": "पात्रता फिर जाँचें",
+          "eligibilityOverdue": "उधारकर्ता की अतिदेय राशि {amount} दिखाई गई है।",
+          "ineligibleWarning": "उधारकर्ता जाँच के अनुसार KYC सत्यापित नहीं है। अधिकारी से सक्रिय, सत्यापित और वैध दस्तावेज़ की जाँच करें।",
+          "existingPendingAppl": "उधारकर्ता का एक आवेदन लंबित है: {count}।",
           "showDetails": "Show registration details",
           "hideDetails": "Hide registration details",
           "fatherHusband": "Father / Husband Name",
@@ -6217,6 +6391,12 @@
           }
         },
         "history": {
+          "previousUnavailable": "पिछले ऋण खातों की पुष्टि नहीं हुई।",
+
+          "previousAccountSelect": "पिछला ऋण खाता (वैकल्पिक)",
+          "noPreviousAccount": "कोई पिछला ऋण नहीं चुना",
+          "previousOutstandingInput": "पिछली बकाया राशि",
+
           "loading": "Loading previous loan history and cycle…",
           "loadUnavailable": "Historical loan summary could not be retrieved right now.",
           "pendingWarningTitle": "Existing pending applications found",
@@ -6292,6 +6472,24 @@
           "title": "Live Repayment Quotation",
           "emptyHint": "Select a scheme, valid amount matching an active ROI slab, and tenure to preview calculations.",
           "refreshing": "Syncing backend quote…",
+          "retry": "???? ?????? ????",
+          "finalInstallment": "????? ?????",
+          "applicationCharges": "????? ?????",
+          "sanctionCharges": "???????? ?????",
+          "disbursementCharges": "????? ?????",
+          "savingsRequirement": "??? ??? / ??????",
+          "partialSchedule": "????? ?? ????? ??????? ????? ???",
+          "termsMismatch": "?????? ???? ?? ?????? ?? ??? ???? ?????",
+          "unknownChargeStage": "?????? ??? ?????? ????? ??? ???",
+          "feeMismatch": "?????? ????? ??? ?? ??? ?? ??? ???? ?????",
+          "scheduleMismatch": "?????? ??????? ?? ????? ???? ????",
+          "required": "???????? ????????? ?? ??? ??????? ????? ?????? ?????? ???",
+          "unavailable": "?????? ?????? ???? ??; ????????? ?? ?????? ???????",
+          "changed": "?????? ?? ?????? ??? ?? ???; ?????? ?? ???? ?????? ???????",
+          "scheduleUnavailable": "????? ?? ??????????? ??????? ?????? ?? ??????? ???? ???",
+          "scheduleComplete": "????? ?? ????? ?? ?? ???????",
+          "schedulePartial": "????? ???????",
+          "scheduleUnverified": "????? ?? ??????? ?? ??????? ?? ?????? ???? ?? ???",
           "authoritativeBadge": "Backend Preview",
           "indicativeBadge": "Indicative Estimate",
           "principal": "Principal Amount",
@@ -6316,6 +6514,8 @@
             "total": "Total"
           }
         },
+        "releaseUpdate": {"destination": "भुगतान का तरीका वितरण के समय चुना जाता है; तरीका और बैंक का नाम आवेदन में नहीं सहेजे जाते। लाभार्थी, पूरा खाता नंबर, IFSC या पात्र बचत खाता सहेजा जा सकता है।", "previousOutstanding": "ज्ञात हो तो पिछली बकाया राशि दर्ज करें। पिछले ऋण खाते का संदर्भ इस आवेदन में नहीं सहेजा जाता।", "uncertainCreate": "आवेदन का परिणाम अनिश्चित है। दोबारा जमा करने से पहले अधिकृत अधिकारी के साथ आवेदन सूची जाँचें। सूची में न मिलना अनुरोध की विफलता का प्रमाण नहीं है।", "checkApplications": "आवेदन सूची देखें", "purposePolicy": "उद्देश्य की आवश्यकताएँ सूची की जानकारी हैं। वर्तमान बैकएंड अभी परियोजना या सत्यापन आवश्यकताओं को लागू नहीं करता; अनुमोदन से पहले पुष्टि करें।"},
+        "householdContract": {"title": "पारिवारिक आकलन", "description": "इस आवेदन के लिए समर्थित पारिवारिक कुल विवरण दर्ज करें।", "include": "पारिवारिक आकलन शामिल करें", "optional": "अज्ञात मान खाली छोड़ दें। आय श्रेणियां दोहराई नहीं जानी चाहिए।", "family_member": "परिवार के सदस्य", "earning_member": "कमाने वाले सदस्य", "monthly_income": "मासिक आय", "agri_income": "कृषि आय", "business_income": "व्यावसायिक आय", "other_income": "अन्य आय", "total_monthly_income": "कुल मासिक आय", "monthly_expenses": "मासिक खर्च", "existing_loan_emi": "मौजूदा ऋण EMI", "proposed_loan_emi": "प्रस्तावित मासिक EMI", "proposedHint": "खाली छोड़ने पर सर्वर मासिक समतुल्य किस्त की गणना कर सकता है।", "invalid": "कम से कम एक मान्य मान दर्ज करें। संख्या 0–127 होनी चाहिए, कमाने वाले सदस्य परिवार के सदस्यों से अधिक नहीं होने चाहिए और राशि 0–999999.99 के बीच अधिकतम दो दशमलव के साथ होनी चाहिए।", "unavailable": "आवेदन प्रतिक्रिया में पारिवारिक जानकारी शामिल नहीं थी। बदलने से पहले रीफ़्रेश करें।", "notIncluded": "कोई पारिवारिक आकलन शामिल नहीं किया गया।", "saved": "इस आवेदन के लिए पारिवारिक आकलन सहेजा गया है।", "notSaved": "इस आवेदन के लिए कोई पारिवारिक आकलन सहेजा नहीं गया है।", "clearNote": "इसे अनचेक रखकर सहेजने से मौजूदा पारिवारिक आकलन हट जाएगा।"},
         "household": {
           "title": "Household Assessment",
           "subtitle": "Income, non-loan expenses & FOIR",
@@ -6377,6 +6577,7 @@
           "showAcct": "Show account number",
           "hideAcct": "Hide account number",
           "maskedAccountPreview": "Masked Account: {masked}",
+          "savingsUnverified": "अनुमोदन, संचालन स्थिति, बंद होने की तारीख या बचत विवरण न होने से कुछ खातों की पुष्टि नहीं हो सकी। उन्हें चुना नहीं जा सकता।",
           "singleSbAutoSelected": "Single active savings account auto-selected.",
           "multipleSbPrompt": "{count} active savings accounts found; select the target account."
         },
@@ -6390,9 +6591,20 @@
           "groupLabel": "Select Group (JLG / SHG)",
           "groupHint": "Branch and centre auto-populate from the selected group.",
           "groupMeta": "Branch: {branch} · Centre: {center}",
-          "headerContractNote": "Verified LoanApplicationBulkAdd contract stores tenure, repayment unit, and disbursement mode at the group header level. Per-member tenure/payment overrides are BACKEND_REQUIRED."
+          "headerContractNote": "Verified LoanApplicationBulkAdd contract stores tenure, repayment unit, and disbursement mode at the group header level. Per-member tenure/payment overrides are BACKEND_REQUIRED.",
+          "memberContractNote": "हर सदस्य का उद्देश्य, अवधि और भुगतान गंतव्य अलग है। चुनी हुई योजना और अधिकारी सभी पर लागू होते हैं।"
         },
         "groupMemberDrawer": {
+          "borrowerNotVerified": "चुने गए समूह सदस्य की उधारकर्ता पात्रता की पुष्टि नहीं हुई।",
+          "eligibilityChecking": "उधारकर्ता की पात्रता जाँची जा रही है।",
+          "eligibilityPending": "उधारकर्ता का एक आवेदन लंबित है: {reference}।",
+          "previousAccount": "पिछला ऋण खाता",
+          "previousNone": "कोई पिछला ऋण नहीं",
+          "previousOutstanding": "पिछला बकाया",
+          "memberRemarks": "सदस्य की टिप्पणी",
+          "previousInvalid": "चुने गए पिछले खाते या राशि की पुष्टि नहीं हुई।",
+          "previousUnavailable": "पिछले ऋण खातों की पुष्टि नहीं हुई।",
+
           "addTitle": "Add Group Member",
           "editTitle": "Edit Group Member",
           "viewTitle": "View Group Member Details",
@@ -6407,8 +6619,8 @@
           "rosterLoading": "Loading group roster…",
           "rosterEmpty": "No matching members found in this group roster.",
           "rosterLoadError": "Could not load group roster.",
-          "kycOk": "KYC OK",
-          "kycPending": "KYC Pending",
+          "kycOk": "सत्यापित दस्तावेज़",
+          "kycPending": "सत्यापित दस्तावेज़ नहीं",
           "alreadyInGroup": "Added",
           "pageIndicator": "Page {page} of {lastPage}",
           "prevPage": "Prev",
@@ -6416,6 +6628,7 @@
           "loanPurpose": "Member Loan Purpose",
           "loanPurposePlaceholder": "Enter business or income purpose",
           "headerTermsNote": "Group Header governs Tenure ({tenure} · {schedule}) and Payment Mode #{mode} for persistence (member-level overrides BACKEND_REQUIRED).",
+          "goToHeader": "???? ?? ????? ??????? ?????",
           "memberQuotationTitle": "Member Repayment Preview",
           "historyLoadWarning": "Historical loan records could not be loaded.",
           "errors": {
@@ -6424,7 +6637,9 @@
             "amountRequired": "Enter a requested amount greater than zero.",
             "validSlabRequired": "Requested amount must resolve cleanly to a single active ROI slab.",
             "tenureExceedsSlab": "Group tenure exceeds this member slab maximum of {max} installments."
-          }
+          },
+          "memberTermsInvalid": "मान्य उद्देश्य, अवधि, सर्वर कोटेशन और भुगतान गंतव्य चुनें।",
+          "householdUnavailable": "मौजूदा डेटाबेस अनुबंध में सदस्य-विशिष्ट आवेदन के लिए विस्तृत घरेलू जानकारी सहेजना संभव नहीं है।"
         },
         "groupTable": {
           "title": "Participating Group Members ({count})",
@@ -6466,7 +6681,21 @@
           "installments": "Installment Totals"
         },
         "charges": {
+          "waiverReasonRequired": "छूट का कारण आवश्यक है।",
+          "pendingStatus": "लंबित",
+          "collectedStatus": "वसूल किया गया",
+
           "previewSafetyNotice": "Charge previews never create savings debits, financial transactions, or accounting vouchers until authorized collection.",
+          "slabChargesTitle": "???? ????? ?????",
+          "slabChargesSubtitle": "???? ?? ?? ?????? ?? ??????? ????? ??????? ???? ????? ?? ????? ????? ?? ??????? ????",
+          "slabAutomaticNotice": "????? ?????? ?? ????? ????? ??? ?? ????? ?????? ??? ???? ????? ???? ??????? ??? ??? ???? ???? ????",
+          "slabQuoteUnavailable": "????? ????? ????? ?? ??? ?? ????? ???? ???? ?? ????? ?????? ??????? ?????",
+          "noSlabCharges": "?? ????? ?? ??? ??? ????? ??????? ???? ????",
+          "someQuotesUnavailable": "??? ??????? ?? ????? ?????? ?????? ???? ??; ???? ????? ???? ????? ?? ????",
+          "stageApplication": "?????",
+          "stageSanction": "????????",
+          "stageDisbursement": "???????",
+          "additionalCharges": "???????? ????? ??????",
           "schemeChargesTitle": "Scheme Applicable Charges",
           "schemeChargesSubtitle": "Configured charges and tax rules on selected scheme",
           "countBadge": "{count} configured",
@@ -6506,6 +6735,10 @@
           }
         },
         "guarantor": {
+          "consentUpload": "सहमति दस्तावेज़",
+          "consentUploadHint": "अधिकतम 5 MB PDF, JPG या PNG। चुनी गई फ़ाइल पथ के स्थान पर भेजी जाएगी।",
+          "consentUploadAfterSave": "सहमति दस्तावेज़ अपलोड करने के लिए पहले आवेदन सहेजें।",
+          "requirementUnknown": "योजना की आवश्यकता उपलब्ध नहीं है; ऋण अधिकारी से पुष्टि करें।",
           "title": "Loan Guarantors",
           "requiredSubtitle": "Selected scheme requires at least one eligible guarantor.",
           "optionalSubtitle": "Guarantors are optional for the selected scheme.",
@@ -6530,12 +6763,17 @@
           "errors": {
             "memberRequired": "Select a guarantor member.",
             "selfNotAllowed": "Primary borrower or joint holders cannot guarantee their own loan.",
+            "invalidConsentFile": "अधिकतम 5 MB की PDF, JPG या PNG फ़ाइल चुनें।",
+            "relationshipTooLong": "संबंध का विवरण अधिकतम 50 अक्षरों का होना चाहिए।",
             "relationshipRequired": "Select the relationship with borrower.",
             "invalidAmount": "Enter a valid guarantee amount.",
             "saveFailed": "Could not save guarantor."
           }
         },
         "mortgage": {
+          "requirementUnknown": "योजना की आवश्यकता उपलब्ध नहीं है; ऋण अधिकारी से पुष्टि करें।",
+          "expiryDate": "समाप्ति तिथि",
+          "invalidDates": "निष्पादन की तारीख भविष्य में नहीं हो सकती और समाप्ति निष्पादन से पहले नहीं हो सकती।",
           "title": "Mortgage & Collateral",
           "requiredSubtitle": "Selected scheme requires pledged collateral.",
           "optionalSubtitle": "Collateral details are optional for the selected scheme.",
@@ -6576,6 +6814,15 @@
           }
         },
         "projects": {
+          "latitude": "अक्षांश",
+          "longitude": "देशांतर",
+          "startDate": "परियोजना शुरू होने की तारीख",
+          "existingProject": "मौजूदा परियोजना",
+          "yes": "हाँ",
+          "no": "नहीं",
+          "invalidCoordinates": "अक्षांश -90 से 90 और देशांतर -180 से 180 के बीच दर्ज करें।",
+          "otherFunding": "अन्य वित्तपोषण",
+          "fundingExceeds": "वित्तपोषण के भाग कुल परियोजना लागत से अधिक नहीं हो सकते।",
           "title": "Loan Project & Business Activity",
           "subtitle": "Business profile, project cost, contribution, and projected income",
           "savedBadge": "Saved",
@@ -6605,6 +6852,9 @@
           }
         },
         "review": {
+          "supportingIncomplete": "आवश्यक सहायक रिकॉर्ड गायब हैं। आवेदन सहेज सकते हैं, पर यह अगले चरण के लिए तैयार नहीं है।",
+          "reviewBeforeSave": "आवेदन सहेजने से पहले विवरण जाँचें।",
+
           "title": "Review Loan Application",
           "backToEdit": "Back to Edit",
           "confirmSubmit": "Submit Application",
@@ -6655,6 +6905,11 @@
           "updated": "Loan application updated successfully."
         },
         "errors": {
+          "editNotAllowed": "इस स्थिति में या ऋण खाता खुलने के बाद आवेदन संपादित नहीं किया जा सकता।",
+          "readBackRequired": "आवेदन सहेजा गया, लेकिन विवरण नहीं पढ़ा जा सका। दोबारा जमा किए बिना पढ़ने का प्रयास करें।",
+          "previousAccountInvalid": "चुने गए पिछले ऋण खाते और बकाया राशि की जाँच करें।",
+          "borrowerLookupUnavailable": "उधारकर्ता की पात्रता सत्यापित नहीं हुई। जमा करने से पहले दोबारा जाँचें।",
+          "borrowerNotVerified": "चुने गए उधारकर्ता की पात्रता की पुष्टि नहीं हुई।",
           "loadEditFailed": "Could not load loan application for editing.",
           "dateRequired": "Application date is required.",
           "branchRequired": "Branch is required.",
@@ -6668,7 +6923,7 @@
           "fieldOfficerRequired": "Select an assigned field officer.",
           "groupMembersRequired": "Add at least one member from the group roster.",
           "invalidGroupMemberRow": "Member {name} has incomplete or invalid amount/purpose/slab values.",
-          "guarantorRequiredByScheme": "This scheme requires at least one active guarantor before submission.",
+          "guarantorRequiredByScheme": "?? ????? ??? ??? ?? ??????? ??? ?? ??? ?????? ?????? ?????? ???",
           "mortgageRequiredByScheme": "This scheme requires at least one pledged collateral asset before submission.",
           "fixValidationBeforeSave": "Please resolve the highlighted validation errors before saving.",
           "saveFailed": "Could not save loan application."
@@ -6721,7 +6976,11 @@
           "actionBy": "कार्रवाई: {name}",
           "outcome": "परिणाम: {result}",
           "amount": "राशि: {amount}",
-          "ref": "संदर्भ: {ref}"
+          "ref": "संदर्भ: {ref}",
+          "batchMemberLabel": "बैच सदस्य आवेदन",
+          "batchNote": "सदस्य-विशिष्ट समूह बैच — अलग-अलग टाइमलाइन देखने के लिए सदस्य चुनें।",
+          "missingAssessmentNote": "क्रेडिट मूल्यांकन LoanEligibilityCheck द्वारा गतिशील रूप से होता है और अलग टाइमलाइन चरण के रूप में सहेजा नहीं गया है।",
+          "missingRecommendationNote": "वर्तमान बैकएंड अनुबंध में स्वतंत्र अनुशंसा चरण सहेजा नहीं गया है।"
         },
         "lifecycle": {
           "checklistTitle": "दस्तावेज़ और केवाईसी सत्यापन सूची",
@@ -6751,8 +7010,10 @@
             "approval": "ऋण स्वीकृति",
             "agreement": "ऋण अनुबंध और प्रलेखन",
             "accountCreated": "ऋण खाता निर्माण",
-            "disbursement": "ऋण वितरण"
-          }
+            "disbursement": "ऋण वितरण",
+            "closed": "ऋण समापन"
+          },
+          "unrecordedNote": "बैकएंड टाइमलाइन में अलग से सहेजा नहीं गया"
         }
       },
       "creditAssessment": {
@@ -6764,6 +7025,135 @@
           "requested": "मांगी गई",
           "purpose": "उद्देश्य",
           "recommendation": "सिफारिश"
+        },
+        "assessEligibility": "पात्रता मूल्यांकन",
+        "modalTitle": "आंतरिक ऋण मूल्यांकन रिपोर्ट — {appNo}",
+        "modalSubtitle": "{borrower} · आवेदित: {amount}",
+        "recommendation": {
+  "title": "ऋण अनुशंसा",
+  "notSanction": "अनुशंसा स्वीकृति नहीं है। सिबिल और अनिवार्य जाँच लागू हैं।",
+  "decision": "अनुशंसा",
+  "approve": "स्वीकृति",
+  "conditional": "सशर्त",
+  "revision": "संशोधन",
+  "reject": "अस्वीकार",
+  "amount": "अनुशंसित राशि",
+  "tenure": "अनुशंसित अवधि",
+  "notes": "मूल्यांकन टिप्पणी",
+  "conditions": "शर्तें",
+  "condition": "शर्त",
+  "remove": "हटाएँ",
+  "addCondition": "शर्त जोड़ें",
+  "save": "अनुशंसा सहेजें",
+  "saving": "सहेजा जा रहा है",
+  "invalid": "जानकारी जाँचें।",
+  "baselineError": "इतिहास नहीं पढ़ा गया; कुछ जमा नहीं हुआ।",
+  "uncertain": "परिणाम अनिश्चित है। दोबारा जमा न करें; इतिहास जाँचें।",
+  "reconcileError": "इतिहास का मिलान नहीं हुआ।",
+  "saved": "अनुशंसा सहेजी गई।",
+  "savedRefreshError": "सहेजी गई, लेकिन जानकारी ताज़ा नहीं हुई।",
+  "checkHistory": "इतिहास जाँचें",
+  "possibleMatches": "संभावित ऑडिट रिकॉर्ड",
+  "newRecommendation": "नई अनुशंसा",
+  "history": "अनुशंसा इतिहास",
+  "loading": "इतिहास लोड हो रहा है",
+  "historyError": "इतिहास उपलब्ध नहीं या अनुमति नहीं है।",
+  "empty": "कोई अनुशंसा नहीं।",
+  "officerId": "अधिकारी आईडी",
+  "time": "समय",
+  "historicalSnapshot": "सहेजा पात्रता विवरण",
+  "previous": "पिछला",
+  "next": "अगला",
+  "page": "पृष्ठ {page} / {total}"
+},
+        "internalReportBanner": "आंतरिक ऋण मूल्यांकन रिपोर्ट — यह आधिकारिक CIBIL रिपोर्ट नहीं है।",
+        "loadAssessmentError": "पात्रता मूल्यांकन रिपोर्ट लोड नहीं हो सकी।",
+        "unavailable": "उपलब्ध नहीं",
+        "allMembers": "सभी सदस्य",
+        "memberFilter": "सदस्य के अनुसार फ़िल्टर",
+        "batchMemberSelect": "बैच सदस्य आवेदन",
+        "sections": {
+          "overview": "1. आवेदक एवं आवेदन सारांश",
+          "creditExposure": "2. मौजूदा ऋण एवं क्रेडिट जोखिम",
+          "householdIncome": "3. परिवार एवं आय क्षमता",
+          "foirRatio": "4. आय-से-ऋण अनुपात (FOIR)",
+          "previousLoans": "5. पिछले ऋण का प्रदर्शन",
+          "eligibilityTable": "6. पात्रता नियम मूल्यांकन",
+          "savingsLink": "7. बचत लिंकेज",
+          "bureauAndScore": "8. आंतरिक स्कोर एवं ब्यूरो सत्यापन",
+          "recommendation": "9. मूल्यांकन परिणाम एवं अनुशंसा"
+        },
+        "labels": {
+          "borrower": "आवेदक",
+          "refCode": "सदस्य कोड",
+          "appType": "आवेदन प्रकार",
+          "branchFo": "शाखा एवं अधिकारी",
+          "scheme": "ऋण योजना",
+          "purpose": "ऋण उद्देश्य",
+          "loanCycle": "ऋण चक्र",
+          "appliedAmount": "आवेदित राशि",
+          "tenureFreq": "अवधि एवं आवृत्ति",
+          "roi": "ब्याज दर",
+          "activeLoans": "सक्रिय ऋण",
+          "closedLoans": "बंद ऋण",
+          "outstandingPrincipal": "बकाया मूलधन",
+          "overdueAmount": "अतिदेय राशि",
+          "maxDpd": "अधिकतम बकाया दिन (DPD)",
+          "monthlyIncome": "मासिक आय",
+          "incomeBasis": "आय का आधार",
+          "incomeBasisHousehold": "सहेजा गया पारिवारिक आकलन",
+          "incomeBasisMember": "सदस्य पंजीकरण / आवेदन रिकॉर्ड",
+          "incomeBasisBulkMember": "समूह सदस्य आवेदन विवरण",
+          "monthlyExpenses": "मासिक व्यय",
+          "householdNotPersisted": "विस्तृत घरेलू व्यय डेटा बैकएंड में सहेजा नहीं गया है।",
+          "internalDebt": "आंतरिक मासिक दायित्व",
+          "externalDebt": "बाहरी मासिक दायित्व",
+          "existingObligation": "कुल मौजूदा दायित्व",
+          "proposedInstallment": "प्रस्तावित मासिक-समतुल्य किस्त",
+          "totalObligations": "कुल चुकौती दायित्व",
+          "disposableIncome": "अनुमानित अधिशेष आय",
+          "foirPercent": "FOIR %",
+          "maxEligibleAmount": "अधिकतम पात्र राशि",
+          "savingsRequired": "बचत-लिंक्ड योजना",
+          "savingsBalance": "बचत शेष",
+          "requiredSavings": "आवश्यक बचत",
+          "savingsPassed": "बचत जांच",
+          "chkCibilEnabled": "CIBIL गेट सेटिंग (ChkCibil)",
+          "bureauStatus": "ब्यूरो सत्यापन स्थिति",
+          "bureauUnavailable": "ब्यूरो सत्यापन उपलब्ध नहीं (CIBIL एकीकरण सक्रिय नहीं)।",
+          "internalScore": "आंतरिक स्कोर",
+          "scoreUnavailable": "आंतरिक क्रेडिट स्कोर उपलब्ध नहीं।",
+          "fieldRecommended": "फील्ड अधिकारी की अनुशंसित राशि",
+          "fieldRemarks": "फील्ड अधिकारी की टिप्पणी",
+          "noIndependentRecommendation": "स्वतंत्र क्रेडिट अधिकारी अनुशंसा रिकॉर्ड बैकएंड में उपलब्ध नहीं है।",
+          "enabled": "सक्रिय",
+          "disabled": "निष्क्रिय",
+          "yes": "हाँ",
+          "no": "नहीं",
+          "passed": "उत्तीर्ण",
+          "failed": "असफल",
+          "notEvaluated": "मूल्यांकित नहीं",
+          "noPreviousLoans": "पिछले ऋण का कोई विवरण उपलब्ध नहीं।",
+          "disbursed": "वितरित",
+          "outstanding": "बकाया",
+          "status": "स्थिति"
+        },
+        "table": {
+          "member": "सदस्य",
+          "parameter": "पैरामीटर",
+          "rule": "निर्धारित नियम",
+          "actual": "वास्तविक मान",
+          "mandatory": "अनिवार्यता",
+          "result": "परिणाम",
+          "mandatoryBadge": "अनिवार्य",
+          "advisoryBadge": "सलाहकार",
+          "nullMandatoryNote": "{count} नियम का मूल्यांकन नहीं हो सका; अपूर्ण अनिवार्य नियम उत्तीर्ण नहीं माने जाते।"
+        },
+        "verdict": {
+          "passedTitle": "पात्रता जांच उत्तीर्ण",
+          "passedDesc": "सभी अनिवार्य पात्रता नियम संतुष्ट हैं।",
+          "failedTitle": "पात्रता जांच असफल",
+          "failedDesc": "एक या अधिक अनिवार्य नियम पूर्ण नहीं हुए।"
         }
       },
       "fieldVerification": {
@@ -6865,6 +7255,74 @@
             "foRequired": "फील्ड अधिकारी चुनें।",
             "saveFailed": "क्षेत्र सत्यापन सहेजा नहीं जा सका।"
           }
+        },
+        "overview": {
+          "applicationNo": "आवेदन संख्या",
+          "applicant": "आवेदक एवं सदस्य कोड",
+          "applicationType": "आवेदन प्रकार",
+          "individualType": "व्यक्तिगत",
+          "groupMemberType": "समूह / बैच सदस्य",
+          "groupBatchRef": "समूह / बैच संदर्भ",
+          "branchCenter": "शाखा एवं केंद्र",
+          "fieldOfficer": "नियुक्त फील्ड अधिकारी",
+          "scheme": "ऋण योजना",
+          "purpose": "ऋण उद्देश्य",
+          "appliedAmount": "आवेदित राशि",
+          "tenure": "ऋण अवधि",
+          "frequency": "भुगतान आवृत्ति",
+          "roi": "ब्याज दर",
+          "estimatedInstallment": "अनुमानित किस्त",
+          "loanCycle": "ऋण चक्र",
+          "existingOutstanding": "मौजूदा ऋण बकाया",
+          "status": "आवेदन स्थिति",
+          "unavailable": "उपलब्ध नहीं"
+        },
+        "workspace": {
+          "backToQueue": "सत्यापन सूची पर लौटें",
+          "overviewTitle": "सत्यापित आवेदन विवरण",
+          "entryTitle": "फील्ड सत्यापन प्रविष्टि",
+          "checklistTitle": "अनिवार्य सत्यापन चेकलिस्ट",
+          "checklistHint": "सकारात्मक परिणाम के लिए सभी 5 जांच और फोटो अपलोड आवश्यक हैं।",
+          "allVerifiedLabel": "समग्र सत्यापन स्थिति (सर्वर द्वारा व्युत्पन्न)",
+          "allVerifiedComplete": "सभी 5 जांच पूर्ण",
+          "allVerifiedPending": "अपूर्ण",
+          "checks": {
+            "applicant_verified": "1. आवेदक पहचान सत्यापित",
+            "residence_verified": "2. निवास सत्यापित",
+            "income_verified": "3. आय स्रोत सत्यापित",
+            "business_verified": "4. व्यवसाय या ऋण उद्देश्य सत्यापित",
+            "doc_photo_verified": "5. दस्तावेज़ और फोटो सत्यापित"
+          },
+          "scheduleVisitDate": "निर्धारित भ्रमण तिथि",
+          "gpsRequiredNote": "FieldGPS नीति के अनुसार सकारात्मक सत्यापन के लिए GPS अनिवार्य है।",
+          "gpsOptionalNote": "वर्तमान नीति में GPS वैकल्पिक है; स्थल पर होने पर कैप्चर करें।",
+          "gpsUnknownNote": "FieldGPS सेटिंग की पुष्टि नहीं हो सकी; उपलब्ध हो तो GPS कैप्चर करें।",
+          "gpsPermissionHint": "GPS कैप्चर बटन दबाने पर ही स्थान अनुमति मांगी जाएगी।",
+          "retryGps": "GPS पुनः प्रयास करें",
+          "photoSectionTitle": "सत्यापन फ़ोटो",
+          "photoHelp": "समर्थित प्रारूप: JPG, JPEG, PNG, WEBP (अधिकतम 5 MB)।",
+          "takePhoto": "कैमरे से फोटो लें",
+          "chooseFile": "फ़ाइल चुनें",
+          "replacePhoto": "फ़ोटो बदलें",
+          "removePhoto": "फ़ोटो हटाएं",
+          "existingPhotoNotice": "सुरक्षित सर्वर से सहेजी गई फ़ोटो लोड हुई।",
+          "photoTypeError": "असमर्थित फ़ाइल। कृपया JPG, JPEG, PNG या WEBP चुनें।",
+          "photoSizeError": "फ़ोटो का आकार 5 MB सीमा से अधिक है।",
+          "photoEmptyError": "चयनित फ़ाइल खाली है।",
+          "editVisit": "सत्यापन संपादित करें",
+          "geoSecureContext": "GPS कैप्चर के लिए HTTPS या सुरक्षित संदर्भ आवश्यक है।"
+        },
+        "validation": {
+          "appRequired": "एक ऋण आवेदन चुनें।",
+          "dateRequired": "भ्रमण / निरीक्षण तिथि आवश्यक है।",
+          "foRequired": "फील्ड अधिकारी चुनें।",
+          "resultRequired": "सत्यापन परिणाम चुनें।",
+          "recommendedInvalid": "मान्य अनुशंसित राशि दर्ज करें।",
+          "recommendedExceedsApplied": "अनुशंसित राशि आवेदित राशि से अधिक नहीं हो सकती।",
+          "checklistIncomplete": "सकारात्मक परिणाम के लिए सभी 5 जांच चिह्नित करना आवश्यक है।",
+          "photoRequired": "सकारात्मक परिणाम के लिए सत्यापन फ़ोटो (≤ 5 MB) आवश्यक है।",
+          "gpsRequired": "FieldGPS सक्रिय होने पर मान्य GPS निर्देशांक आवश्यक हैं।",
+          "gpsRange": "मान्य अक्षांश और देशांतर दर्ज करें।"
         }
       },
       "approval": {
@@ -6877,7 +7335,129 @@
           "rate": "दर",
           "duration": "अवधि",
           "approver": "अनुमोदक",
-          "status": "स्थिति"
+          "status": "स्थिति",
+          "appliedAmount": "आवेदित राशि",
+          "foRecommended": "FO अनुशंसा",
+          "fieldVisit": "फील्ड भ्रमण",
+          "pendingCommittee": "समिति लंबित"
+        },
+        "tabs": {
+          "pending": "समिति स्वीकृति हेतु लंबित",
+          "decided": "स्वीकृत एवं निर्णय इतिहास"
+        },
+        "actions": {
+          "viewKfs": "KFS देखें",
+          "sanctionDecide": "स्वीकृति / निर्णय",
+          "cancel": "रद्द करें",
+          "processing": "प्रक्रिया जारी…",
+          "approveSubmit": "ऋण स्वीकृत करें",
+          "rejectSubmit": "आवेदन अस्वीकार करें",
+          "revisionSubmit": "संशोधन हेतु भेजें"
+        },
+        "modal": {
+          "title": "स्वीकृति मूल्यांकन एवं KFS — {number}",
+          "subtitle": "{borrower} · योजना: {scheme} · आवेदित: {applied} · अनुशंसित: {recommended}",
+          "footerHint": "स्वीकृति से ऋण खाता खुलेगा; संवितरण स्वतः पोस्ट नहीं होगा।",
+          "repricingAlert": "दर परिवर्तन सूचना: आवेदित दर ({appRate}%) और प्रस्तावित स्वीकृत दर ({sanctionRate}%) भिन्न हैं।",
+          "sanctionBlocked": "स्वीकृति अवरोध: {reasons}",
+          "sanctionNotReadyFallback": "स्वीकृति तत्परता जांच पूरी नहीं है।",
+          "remarksRequired": "अस्वीकार या संशोधन के लिए टिप्पणी अनिवार्य है।",
+          "financialMismatch": "???????? ?? ??????????? ????? ?? ?? ??????? ??????? ??? ???? ?????? ???????? ??? ?? ?? ???",
+          "stalePreviewHint": "शर्तें बदली हैं — स्वीकृति से पहले KFS पूर्वावलोकन ताज़ा किया जा रहा है।",
+          "makerCheckerNote": "निर्णय दर्ज करते समय सर्वर पर मेकर-चेकर नियम लागू होते हैं।"
+        },
+        "sections": {
+          "dossier": "सत्यापित आवेदन डोजियर (केवल पढ़ने हेतु)",
+          "borrowerTerms": "आवेदक एवं मूल आवेदन",
+          "verificationEvidence": "फील्ड सत्यापन एवं फ़ोटो",
+          "creditEligibility": "क्रेडिट एवं पात्रता सारांश",
+          "childrenSummary": "गारंटर, बंधक, परियोजना एवं शुल्क",
+          "previousLoans": "पिछले ऋण",
+          "sanctionTerms": "स्वीकृति शर्तें",
+          "kfsSummary": "मुख्य तथ्य विवरण (KFS)",
+          "deductionsByStage": "चरण-वार शुल्क एवं कटौती",
+          "schedulePreview": "चुकौती अनुसूची पूर्वावलोकन",
+          "committeeDecision": "समिति निर्णय"
+        },
+        "fields": {
+          "sanctionedAmount": "स्वीकृत राशि",
+          "interestRate": "ब्याज दर (%)",
+          "duration": "स्वीकृत अवधि",
+          "repaySchedule": "चुकौती अनुसूची",
+          "moratoriumDays": "मोराटोरियम दिन",
+          "firstDueDate": "प्रथम देय तिथि",
+          "remarks": "समिति टिप्पणी",
+          "remarksPlaceholder": "निर्णय का कारण या टिप्पणी लिखें…",
+          "scheduleOptions": {
+            "daily": "1 — दैनिक",
+            "weekly": "2 — साप्ताहिक",
+            "monthly": "3 — मासिक",
+            "balloon": "4 — बैलून (अंतिम मूलधन)"
+          }
+        },
+        "kfs": {
+          "sanctionedPrincipal": "स्वीकृत मूलधन",
+          "annualRoi": "वार्षिक ब्याज दर",
+          "interestMethod": "ब्याज गणना विधि",
+          "tenureSchedule": "अवधि एवं अनुसूची",
+          "scheduleDurationGroup4": "अवधि कोड 4 ({method})",
+          "installmentAmount": "किस्त राशि",
+          "totalInterest": "कुल ब्याज",
+          "totalRepayment": "कुल देय राशि",
+          "applicationCharges": "आवेदन चरण शुल्क",
+          "sanctionCharges": "स्वीकृति चरण शुल्क",
+          "disbursementCharges": "संवितरण चरण शुल्क",
+          "netDisbursement": "शुद्ध संवितरण",
+          "apr": "प्रभावी APR",
+          "aprUnavailable": "उपलब्ध नहीं",
+          "firstDue": "प्रथम देय तिथि",
+          "lastDue": "अंतिम देय तिथि",
+          "schedulePartialNote": "{total} में से प्रथम {shown} किस्तें दिख रही हैं।",
+          "noDeductions": "कोई कटौती लागू नहीं है।"
+        },
+        "decisions": {
+          "approve": "1 — स्वीकृत (ऋण खाता खोलें)",
+          "revision": "3 — संशोधन (पुनः जमा करें)",
+          "reject": "2 — अस्वीकृत"
+        },
+        "toast": {
+          "sanctionedWithAc": "ऋण स्वीकृत। खाता {accountNo} खोला गया।",
+          "sanctioned": "ऋण स्वीकृत।",
+          "decisionSaved": "निर्णय सहेजा गया।",
+          "slabChargesTitle": "स्वीकृत स्लैब शुल्क",
+          "slabChargesTotal": "कुल स्लैब शुल्क: {amount}"
+        },
+        "dossier": {
+          "jointHolders": "संयुक्त आवेदक",
+          "noJointHolders": "कोई नहीं",
+          "visitResult": "निरीक्षण परिणाम",
+          "checklistVerified": "{count}/5 जांच सत्यापित",
+          "noInspection": "फील्ड निरीक्षण उपलब्ध नहीं।",
+          "noPhoto": "सत्यापन फ़ोटो उपलब्ध नहीं।",
+          "foir": "FOIR %",
+          "mandatoryChecks": "अनिवार्य नियम",
+          "bureauStatus": "ब्यूरो सत्यापन",
+          "guarantors": "गारंटर",
+          "mortgages": "संपत्ति / बंधक",
+          "project": "परियोजना",
+          "charges": "आवेदन शुल्क",
+          "freezes": "जमा फ्रीज़",
+          "none": "कोई नहीं",
+          "loadingDossier": "आवेदन डोजियर लोड हो रहा है…"
+        },
+        "handoff": {
+          "batchMappingIncomplete": "??? ????? ?? ?????? ???? ???? ??????? ?? ???? ????? ?????",
+          "title": "स्वीकृत: आवेदन {number}",
+          "accountReady": "ऋण खाता बन गया है",
+          "accountPending": "खाता जांच लंबित",
+          "summary": "{borrower} · स्वीकृत {amount} · खाता #{accountNo}",
+          "accountUnassigned": "अनिर्धारित",
+          "batchContext": "समूह {group} · सदस्य बैच #{batchId}",
+          "selectBatchMember": "बैच सदस्य खाता",
+          "goToDisbursement": "वितरण पर जाएं",
+          "noVerifiedAccountId": "ऋण खाता आईडी उपलब्ध नहीं है; वितरण से पहले खाता सूची जांचें।",
+          "dismiss": "बंद करें",
+          "disburseAction": "वितरण"
         }
       },
       "disbursement": {
@@ -6894,7 +7474,8 @@
           "net": "शुद्ध",
           "mode": "माध्यम",
           "tranche": "किस्त",
-          "status": "स्थिति"
+          "status": "स्थिति",
+          "otherDeductionTag": "अन्य {amount}"
         },
         "tranche": {
           "final": "अंतिम",
@@ -6904,7 +7485,8 @@
           "totalGross": "कुल वितरित (सकल)",
           "netPaid": "शुद्ध भुगतान",
           "pending": "चेकर स्वीकृति लंबित",
-          "finalSettled": "अंतिम किस्तें निपटाईं"
+          "finalSettled": "अंतिम किस्तें निपटाईं",
+          "pageScopeNote": "दृश्यमान {count} प्रविष्टियों का योग (कुल मिलान: {total})"
         },
         "filters": {
           "search": "खोजें",
@@ -6949,7 +7531,8 @@
           "createdBy": "द्वारा बनाया",
           "approvedBy": "द्वारा स्वीकृत",
           "remarks": "टिप्पणी",
-          "dash": "—"
+          "dash": "—",
+          "bankVoucherDisclaimer": "बैंक ट्रांसफर के लिए लेखा वाउचर दर्ज हो चुका है; बाहरी बैंक UTR निपटान अलग से सत्यापित करें।"
         },
         "modal": {
           "title": "स्वीकृत ऋण वितरित करें",
@@ -7010,13 +7593,64 @@
             "chequeRequired": "चेक भुगतान के लिए चेक नंबर आवश्यक है।",
             "referenceRequired": "बैंक ट्रांसफर के लिए संदर्भ / UTR आवश्यक है।",
             "sbRequired": "बचत जमा के लिए उधारकर्ता का बचत खाता चुनें।",
-            "submitFailed": "ऋण वितरण दर्ज नहीं हो सका।"
-          }
+            "submitFailed": "ऋण वितरण दर्ज नहीं हो सका।",
+            "otherDeductionInvalid": "अन्य कटौती शून्य या धनात्मक होनी चाहिए।",
+            "unsupportedMode": "केवल नकद (1), बैंक ट्रांसफर (3) और S/B खाता (4) समर्थित हैं।",
+            "referenceMaxLen": "UTR / संदर्भ संख्या 20 अक्षरों से अधिक नहीं हो सकती।",
+            "remarksTooLong": "टिप्पणी 200 अक्षरों से अधिक नहीं हो सकती।",
+            "earlyFinalConfirmRequired": "सहेजने से पहले समय-पूर्व अंतिम किस्त की पुष्टि करें।",
+            "uncertainTimeout": "वितरण अनुरोध समय-समाप्त या बाधित हो गया। दोहरी प्रविष्टि से बचने के लिए पुनः प्रयास से पहले खाता रीफ्रेश करें।",
+            "date_future": "वितरण तिथि भविष्य की नहीं हो सकती।",
+            "date_beforeLoanDate": "वितरण तिथि ऋण स्वीकृति तिथि से पहले नहीं हो सकती।",
+            "date_beforePreviousTranche": "वितरण तिथि पिछली किस्त की तिथि से पहले नहीं हो सकती।"
+          },
+          "schemePurpose": "योजना और उद्देश्य",
+          "roiTenure": "ब्याज दर व अवधि",
+          "installmentLabel": "निर्धारित किस्त",
+          "earlyFinalWarning": "आपने शेष अवितरित राशि से कम पर अंतिम किस्त चुनी है। अंतिम वितरित मूलधन स्वीकृत राशि से भिन्न होगा और पुनर्भुगतान अनुसूची पुनः बन सकती है।",
+          "earlyFinalConfirm": "मैं इस कम मूलधन पर वितरण समाप्त करने और अनुसूची पुनः बनाने की पुष्टि करता/करती हूं।",
+          "beneficiaryDestination": "पंजीकृत लाभार्थी बैंक विवरण (केवल पढ़ने योग्य)",
+          "summaryTitle": "आधिकारिक वितरण पूर्वावलोकन",
+          "previewVerified": "सत्यापित",
+          "previewOutdated": "अद्यतन हो रहा है…",
+          "chargesLabel": "शुल्क कटौती",
+          "remainingPrincipal": "वितरण के बाद शेष मूलधन",
+          "selectAccountHint": "आधिकारिक कटौती देखने के लिए एक सक्रिय ऋण खाता चुनें।",
+          "reconcileAction": "मिलान व खाता रीफ्रेश करें",
+          "postingSummaryTitle": "वितरण पोस्टिंग सारांश",
+          "rescheduleStatus": "??????????? ??????? ?? ??????",
+          "savingsPostStatus": "??? ??? ?? ??????",
+          "savingsCandidateNotice": "?? ??????? ???? ???? ??????? ??? ???? ?? ????? ???????? ?? ??????? ?? ???? ???? ???",
+          "readbackLoading": "???? ?? ??????? ????? ?? ??? ???",
+          "readbackError": "????? ???? ???? ???? ??????? ??? ???; ???? ??????? ???? ??????",
+          "readbackAmounts": "?????: {principal} ? ?????: {interest} ? ??????? ????: {total}",
+          "savingsPending": "??? ??? ??????? ?? ????????? ???",
+          "savingsUnknown": "??? ??? ?? ?????? ?????? ????",
+          "savingsCreditTitle": "बचत खाता (S/B) जमा",
+          "savingsTransNo": "बचत लेनदेन सं.",
+          "savingsBalanceAfter": "जमा के बाद शेष",
+          "savingsVoucherNo": "बचत वाउचर",
+          "scheduleSummaryLine": "{count} किस्तें · ईएमआई {emi} · अंतिम तिथि {finalDate}"
         },
         "toast": {
           "pendingApproval": "वितरण दर्ज हो गया और चेकर स्वीकृति के लिए भेजा गया",
           "settled": "वितरण {number} सफलतापूर्वक निपटाया गया",
-          "decisionUpdated": "वितरण स्वीकृति निर्णय अपडेट हो गया"
+          "decisionUpdated": "वितरण स्वीकृति निर्णय अपडेट हो गया",
+          "rejectedRemoved": "लंबित वितरण अस्वीकृत कर सूची से हटा दिया गया"
+        },
+        "handoffBanner": "स्वीकृति हैंडऑफ से ऋण खाता #{accountId} के लिए फ़िल्टर किया गया।",
+        "showAllAccounts": "सभी वितरण दिखाएं",
+        "approve": {
+          "title": "चेकर समीक्षा: {number}",
+          "subtitle": "खाता {account} के लिए ऋण भुगतान स्वीकृति सत्यापित करें",
+          "reject": "भुगतान अस्वीकृत करें",
+          "confirm": "स्वीकृत करें व वाउचर पोस्ट करें",
+          "pendingNotice": "चेकर अनुमोदन लंबित है। वाउचर पोस्ट करने के लिए स्वीकृत करें या टिप्पणी सहित अस्वीकृत करें।",
+          "remarksLabel": "चेकर निर्णय टिप्पणी",
+          "remarksPlaceholder": "टिप्पणी लिखें (अस्वीकृत करने पर अनिवार्य)...",
+          "rejectDeleteHint": "लंबित वितरण अस्वीकृत करने पर पंक्ति हट जाती है और ऑडिट इतिहास सुरक्षित रहता है।",
+          "remarksRequired": "लंबित वितरण अस्वीकृत करने के लिए टिप्पणी अनिवार्य है।",
+          "decisionFailed": "वितरण अनुमोदन निर्णय सहेजा नहीं जा सका।"
         }
       },
       "recovery": {
@@ -7138,7 +7772,9 @@
           "upcomingHint": "{count} आगामी",
           "scheduledEmi": "निर्धारित EMI",
           "nextDueHint": "अगली देय {date}",
-          "noNextDue": "कोई आगामी देय नहीं"
+          "noNextDue": "कोई आगामी देय नहीं",
+          "disbursedOutstanding": "वितरित {disbursed} · बकाया {outstanding}",
+          "overdueHint": "अतिदेय {amount}"
         },
         "columns": {
           "installment": "#",
@@ -7147,7 +7783,11 @@
           "interest": "ब्याज",
           "emiTotal": "EMI कुल",
           "balance": "शेष",
-          "status": "स्थिति"
+          "status": "स्थिति",
+          "paidBreakdown": "भुगतान (मूल/ब्याज/अग्रिम)",
+          "waived": "माफ़",
+          "balanceDue": "शेष देय",
+          "receiptNo": "रसीद सं."
         },
         "status": {
           "current": "चालू",
@@ -7162,6 +7802,120 @@
           "exported": "अनुसूची निर्यात हुई",
           "nothingToExport": "निर्यात करने के लिए कुछ नहीं",
           "nothingToPrint": "प्रिंट करने के लिए कुछ नहीं"
+        },
+        "asOnDateLabel": "दिनांक तक"
+      },
+      "loanBook": {
+        "title": "सक्रिय ऋण बही",
+        "description": "लाइव पोर्टफोलियो खाता बही, DPD बकेट, अतिदेय विवरण और खाता 360°।",
+        "dash": "—",
+        "disbursedLabel": "वित.",
+        "overdueLabel": "अतिदेय",
+        "emptyTitle": "कोई ऋण खाता नहीं मिला",
+        "emptyMessage": "ऋण बही देखने के लिए बकेट, स्थिति या खोज फ़िल्टर बदलें।",
+        "metrics": {
+          "totalOutstanding": "कुल बकाया मूलधन",
+          "totalOverdue": "कुल अतिदेय",
+          "parExposure": "PAR जोखिम",
+          "npaExposure": "NPA जोखिम",
+          "activeCount": "{active} सक्रिय / {total} कुल खाते",
+          "currentClosed": "{current} नियमित · {closed} बंद",
+          "accountCount": "{count} खाते",
+          "serverSummaryHint": "सारांश लोड हो रहा है"
+        },
+        "filters": {
+          "search": "खोजें",
+          "searchPlaceholder": "खाता, आवेदन सं., सदस्य, मोबाइल…",
+          "bucket": "आयु बकेट",
+          "allBuckets": "सभी बकेट",
+          "status": "खाता स्थिति",
+          "allStatuses": "सभी स्थितियाँ",
+          "asOnDate": "दिनांक तक",
+          "branch": "शाखा",
+          "allBranches": "सभी शाखाएँ"
+        },
+        "buckets": {
+          "current": "नियमित (0 DPD)",
+          "par": "PAR",
+          "npa": "NPA",
+          "closed": "बंद",
+          "approvalPending": "अनुमोदन लंबित"
+        },
+        "statuses": {
+          "active": "सक्रिय",
+          "closed": "बंद",
+          "approvalPending": "अनुमोदन लंबित"
+        },
+        "columns": {
+          "account": "ऋण / आवेदन सं.",
+          "borrower": "ऋणी और योजना",
+          "sanctionedDisbursed": "स्वीकृत / वितरित",
+          "outstanding": "बकाया",
+          "nextDue": "अगली किस्त",
+          "bucketDpd": "बकेट व स्थिति",
+          "actions": "कार्रवाई"
+        },
+        "actions": {
+          "view": "खाता 360°",
+          "schedule": "अनुसूची",
+          "disburse": "वितरण"
+        },
+        "detail": {
+          "title": "ऋण खाता {accountNo}",
+          "loading": "खाता विवरण लोड हो रहा है…",
+          "emptySection": "इस अनुभाग में कोई प्रविष्टि नहीं है।",
+          "applicationNo": "आवेदन संख्या",
+          "sanctioned": "स्वीकृत",
+          "disbursed": "वितरित",
+          "outstanding": "बकाया मूलधन",
+          "overdue": "अतिदेय राशि",
+          "penaltyDue": "देय दंड",
+          "interestRate": "ब्याज दर",
+          "tenure": "भुगतान की गई किस्तें",
+          "fieldOfficer": "फील्ड अधिकारी",
+          "dueDate": "देय तिथि",
+          "principal": "मूलधन",
+          "interest": "ब्याज",
+          "paid": "भुगतान",
+          "balanceDue": "शेष देय",
+          "status": "स्थिति",
+          "refNo": "संदर्भ",
+          "date": "तिथि",
+          "gross": "सकल",
+          "net": "शुद्ध",
+          "mode": "माध्यम",
+          "total": "कुल",
+          "chargesCount": "शुल्क ({count})",
+          "guarantorsCount": "गारंटर ({count})",
+          "mortgagesCount": "बंधक ({count})",
+          "openingBalance": "प्रारंभिक मूलधन",
+          "closingBalance": "अंतिम मूलधन",
+          "narration": "विवरण",
+          "debit": "डेबिट",
+          "credit": "क्रेडिट",
+          "balance": "शेष",
+          "tabs": {
+            "overview": "सारांश",
+            "schedule": "अनुसूची",
+            "disbursements": "वितरण",
+            "collections": "वसूली",
+            "security": "सुरक्षा व शुल्क",
+            "ledger": "सदस्य खाता बही"
+          }
+        },
+        "ledger": {
+          "selectAccount": "ऋण खाता चुनें",
+          "fromDate": "प्रारंभ तिथि",
+          "toDate": "अंतिम तिथि",
+          "type": "प्रविष्टि प्रकार",
+          "dateOrderError": "अंतिम तिथि प्रारंभ तिथि से पहले नहीं हो सकती।",
+          "emptyTitle": "कोई खाता बही प्रविष्टि नहीं",
+          "emptyMessage": "इस फ़िल्टर से कोई लेनदेन मेल नहीं खाता।"
+        },
+        "errors": {
+          "loadFailed": "ऋण बही लोड नहीं हो सकी।",
+          "detailFailed": "खाता विवरण लोड नहीं हो सका।",
+          "ledgerFailed": "सदस्य खाता बही लोड नहीं हो सकी।"
         }
       }
     }

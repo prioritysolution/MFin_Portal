@@ -10,6 +10,7 @@ export type LoanDisbursementRow = {
   member_name: string;
   group_id: number | null;
   group_name: string | null;
+  batch_id?: number | null;
   disbursement_date: string;
   gross_amount: number;
   charge_deduction: number;
@@ -84,6 +85,11 @@ export type LoanDisbursementPreviewResult = {
   undisbursed_amount: number;
   pending_disbursements: number;
   gross_amount: number;
+  application_charges_total?: number;
+  sanction_charges_total?: number;
+  disbursement_charges_total?: number;
+  waived_charges_total?: number;
+  previously_collected_charges_total?: number;
   charge_deduction: number;
   other_deduction: number;
   net_amount: number;
@@ -96,8 +102,7 @@ export type LoanDisbursementAddInput = {
   disbursement_date?: string;
   gross_amount: number;
   other_deduction?: number;
-  payment_mode_cd: number;
-  cheque_no?: string;
+  payment_mode_cd: 1 | 3 | 4;
   reference_no?: string;
   sb_account_id?: number;
   is_final?: boolean;
@@ -111,6 +116,10 @@ export type LoanDisbursementAddResult = LoanDisbursementRow & {
     trans_no: string;
     status_cd: number;
     balance_after: number;
+    savings_voucher?: {
+      voucher_id: number;
+      voucher_no: string;
+    } | null;
     message: string;
   } | null;
   schedule_summary?: {
@@ -121,6 +130,8 @@ export type LoanDisbursementAddResult = LoanDisbursementRow & {
     message: string;
   } | null;
   reschedule_amount?: number | null;
+  reschedule_status?: "not_required" | "blocked_existing_collections" | "pending_reschedule" | "rescheduled" | null;
+  savings_post_status?: "posted" | "pending_approval";
 };
 
 export type LoanDisbursementApproveInput = {

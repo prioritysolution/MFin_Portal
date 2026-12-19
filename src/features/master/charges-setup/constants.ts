@@ -21,3 +21,11 @@ export const DEPOSIT_INACTIVE_ACTIVATION_TYPE_CODE = 13;
 
 /** Basundhara option code in group 51 for dormant account activation charges. */
 export const DEPOSIT_DORMANT_ACTIVATION_TYPE_CODE = 14;
+
+/** Deposit charge types that use minimum balance and period-in-days rules instead of max amount. */
+export function isDepositThresholdChargeType(typeCd: number | null | undefined): boolean {
+  return (
+    typeCd === DEPOSIT_INACTIVE_ACTIVATION_TYPE_CODE ||
+    typeCd === DEPOSIT_DORMANT_ACTIVATION_TYPE_CODE
+  );
+}

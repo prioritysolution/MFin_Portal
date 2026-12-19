@@ -12,8 +12,10 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { parseYmd } from "@/features/deposits/savings/deposit-account.rules";
+import { apiDateToIso } from "@/lib/date-format";
 import {
   STATUS_PENDING,
+  STATUS_POSTED,
   TRANS_MODES,
   TRANS_WITHDRAWAL,
   type TransMode,
@@ -60,7 +62,7 @@ export function MemberLedgerPrintPreview({ report, onClose }: MemberLedgerPrintP
         });
 
   const dateLabel = (value: string) => {
-    const parsed = parseYmd(value);
+    const parsed = parseYmd(apiDateToIso(value) ?? value);
     return parsed
       ? format.dateTime(parsed, { month: "short", day: "numeric", year: "numeric" })
       : t("dash");
@@ -150,6 +152,14 @@ export function MemberLedgerPrintPreview({ report, onClose }: MemberLedgerPrintP
               { label: t("print.currentBalance"), value: money(report.account.currentBalance) },
               { label: t("print.period"), value: t("print.dateRange", { from: periodFrom, to: periodTo }) },
               { label: t("print.transactions"), value: t("print.transactionCount", { count: report.rows.length }) },
+              ...(report.summary
+                ? [
+                    { label: t("summary.opening"), value: money(report.summary.openingBalance) },
+                    { label: t("summary.totalDeposits"), value: money(report.summary.totalCredit) },
+                    { label: t("summary.totalWithdrawals"), value: money(report.summary.totalDebit) },
+                    { label: t("summary.closing"), value: money(report.summary.closingBalance) },
+                  ]
+                : []),
             ].map((item) => (
               <div key={item.label} className="min-w-0">
                 <dt className="text-muted">{item.label}</dt>
@@ -173,6 +183,16 @@ export function MemberLedgerPrintPreview({ report, onClose }: MemberLedgerPrintP
               </tr>
             </thead>
             <tbody>
+              {report.showFinancialYearOpening && report.summary && (report.fromDate || report.summary.openingDate) ? (
+                <tr className="break-inside-avoid bg-surface-muted font-semibold">
+                  <td className={NUMERIC_CELL}>—</td>
+                  <td className={CELL} colSpan={4}>{t("summary.byBalance")}</td>
+                  <td className={NUMERIC_CELL}>—</td>
+                  <td className={NUMERIC_CELL}>{money(report.summary.openingBalance)}</td>
+                  <td className={CELL}>—</td>
+                  <td className={`${CELL} whitespace-nowrap`}>{dateLabel(report.fromDate || report.summary.openingDate || "")}</td>
+                </tr>
+              ) : null}
               {rows.length === 0 ? (
                 <tr>
                   <td colSpan={9} className={`${CELL} py-8 text-center text-muted`}>
@@ -192,7 +212,7 @@ export function MemberLedgerPrintPreview({ report, onClose }: MemberLedgerPrintP
                     <td className={CELL}>{modeLabel(row)}</td>
                     <td className={NUMERIC_CELL}>{money(row.transAmount)}</td>
                     <td className={NUMERIC_CELL}>
-                      {row.statusCd === STATUS_PENDING ? tTxn("form.sentForApproval") : money(row.balanceAfter)}
+                      {row.statusCd === STATUS_PENDING ? tTxn("form.sentForApproval") : row.statusCd === STATUS_POSTED ? money(row.balanceAfter) : t("dash")}
                     </td>
                     <td className={CELL}>{row.statusDesc || t("dash")}</td>
                     <td className={`${CELL} whitespace-nowrap`}>{dateLabel(row.transDate)}</td>

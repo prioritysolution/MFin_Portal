@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useId } from "react";
 import { FormField } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import type { LoanSchemeSetup } from "@/features/master/loan-schemes/types/loan-schemes.types";
@@ -30,6 +31,7 @@ export function LoanTenureField({
   formatMoney: (n: number) => string;
 }) {
   const t = useTranslations("los.applications.workspace.tenure");
+  const inputId = useId();
 
   const scheduleCd = slab?.repayScheduleCd ?? scheme?.repayScheduleCd ?? null;
   const scheduleDesc = slab?.repayScheduleDesc ?? scheme?.repayScheduleDesc ?? null;
@@ -47,6 +49,7 @@ export function LoanTenureField({
   return (
     <FormField
       label={t("label")}
+      inputId={inputId}
       required
       error={
         error ||
@@ -71,6 +74,8 @@ export function LoanTenureField({
       <div className="flex items-stretch gap-2">
         <div className="min-w-0 flex-1">
           <Input
+            id={inputId}
+            aria-describedby={[Boolean(error || exceedsMax) && `${inputId}-error`, (slab || scheme) && `${inputId}-hint`].filter(Boolean).join(" ") || undefined}
             type="text"
             inputMode="numeric"
             value={value}

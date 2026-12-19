@@ -3,11 +3,11 @@
  */
 
 import { endpoints } from "@/lib/api/endpoints";
-import { dedupeRequest } from "@/lib/client/request-dedupe";
+import { isoDateToApi } from "@/lib/date-format";
+import { bffGet, buildBffSearchParams, isBffClientError } from "@/lib/client";
 import type {
   LoanAccountListQuery,
   LoanAccountListResult,
-  PaginationMeta,
 } from "../types/loan-account.types";
 
 export type LoanAccountClientError = {
@@ -16,42 +16,6 @@ export type LoanAccountClientError = {
   code?: string;
   details?: unknown;
 };
-
-type Envelope<T> = {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  meta?: PaginationMeta | null;
-  errors?: unknown;
-};
-
-async function parseEnvelope<T>(response: Response): Promise<T> {
-  let payload: Envelope<T> = {};
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: LoanAccountClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 422
-            ? "VALIDATION"
-            : response.status === 404
-              ? "NOT_FOUND"
-              : "UNEXPECTED",
-    };
-    throw error;
-  }
-
-  return payload.data as T;
-}
 
 export function isLoanAccountClientError(
   value: unknown,
@@ -66,38 +30,60 @@ export function isLoanAccountClientError(
 }
 
 function listQueryKey(query: LoanAccountListQuery): string {
-  const params = new URLSearchParams();
-  if (query.page != null) params.set("page", String(query.page));
-  if (query.perPage != null) params.set("per_page", String(query.perPage));
-  if (query.statusCd != null) params.set("status_cd", String(query.statusCd));
-  if (query.isDefaulter != null) {
-    params.set("is_defaulter", query.isDefaulter ? "1" : "0");
-  }
-  if (query.isNpa != null) params.set("is_npa", query.isNpa ? "1" : "0");
-  if (query.search) params.set("search", query.search);
-  if (query.fromDate) params.set("from_date", query.fromDate);
-  if (query.toDate) params.set("to_date", query.toDate);
+  const params = buildBffSearchParams({
+    page: query.page,
+    per_page: query.perPage,
+    loan_account_id: query.loanAccountId,
+    application_id: query.applicationId,
+    branch_id: query.branchId,
+    fo_id: query.foId,
+    scheme_id: query.schemeId,
+    cust_type_cd: query.custTypeCd,
+    member_id: query.memberId,
+    group_id: query.groupId,
+    status_cd: query.statusCd,
+    is_defaulter:
+      query.isDefaulter != null ? (query.isDefaulter ? "1" : "0") : undefined,
+    is_npa: query.isNpa != null ? (query.isNpa ? "1" : "0") : undefined,
+    search: query.search,
+    from_date: query.fromDate
+      ? (isoDateToApi(query.fromDate) ?? query.fromDate)
+      : undefined,
+    to_date: query.toDate
+      ? (isoDateToApi(query.toDate) ?? query.toDate)
+      : undefined,
+  });
   return params.toString() || "default";
 }
 
 export async function fetchLoanAccounts(
   query: LoanAccountListQuery = {},
+  signal?: AbortSignal,
 ): Promise<LoanAccountListResult> {
   const qs = listQueryKey(query);
-  return dedupeRequest(
-    `lms:loan-accounts:${qs}`,
-    async () => {
-      const response = await fetch(
-        `${endpoints.bff.loanAccounts}${qs === "default" ? "" : `?${qs}`}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          cache: "no-store",
-        },
-      );
-      return parseEnvelope<LoanAccountListResult>(response);
-    },
-    0,
-  );
+  const url = `${endpoints.bff.loanAccounts}${qs === "default" ? "" : `?${qs}`}`;
+  try {
+    return await bffGet<LoanAccountListResult>(url, {
+      signal,
+      dedupeKey: `lms:loan-accounts:${qs}`,
+      ttlMs: 0,
+      scope: "auth",
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    if (isBffClientError(error)) {
+      throw {
+        status: error.status,
+        message: error.message,
+        code: error.code,
+        details: error.details,
+      } satisfies LoanAccountClientError;
+    }
+    if (isLoanAccountClientError(error)) throw error;
+    throw {
+      status: 500,
+      message: error instanceof Error ? error.message : "Request failed",
+      code: "UNEXPECTED",
+    } satisfies LoanAccountClientError;
+  }
 }

@@ -26,6 +26,7 @@ export type LoanSchemeSetup = {
   inttTypeDesc: string;
   repayScheduleCd: number;
   repayScheduleDesc: string;
+  defaultRepayDurationCd?: number | null;
   isInttCapitalisation: boolean;
   capitalisationOnCd: number | null;
   capitalisationOnDesc: string;
@@ -39,8 +40,10 @@ export type LoanSchemeSetup = {
   overdurRate: number | null;
   isNpa: boolean;
   npaAfterDays: number | null;
-  isMortgageReqd: boolean;
-  isGuarantorReqd: boolean;
+  isMortgageReqd: boolean | null;
+  isGuarantorReqd: boolean | null;
+  mortgageRequirementKnown?: boolean;
+  guarantorRequirementKnown?: boolean;
   loanLedger: number | null;
   loanLedgerCode: string | null;
   loanLedgerName: string | null;

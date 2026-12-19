@@ -23,7 +23,6 @@ export function mapChargeRow(dto: ChargeRowDto): ChargeRow {
     chargeName: text(dto.charge_name),
     figureCd: dto.figure_cd ?? null,
     chargeRate: dto.charge_rate ?? null,
-    maxAmount: dto.max_amount ?? null,
     taxPercent: Math.max(0, dto.tax_percent ?? 0),
     duringDesc: text(dto.charges_during_desc),
     lastChargedDate: text(dto.last_charged_date),

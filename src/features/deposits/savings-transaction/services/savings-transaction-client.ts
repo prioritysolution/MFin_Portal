@@ -204,17 +204,9 @@ export async function fetchSavingsTransactions(
 export async function addSavingsTransaction(
   input: SavingsTransactionAddInput,
 ): Promise<SavingsTransactionResult> {
-  const response = await fetch(endpoints.bff.savingsTransactions, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify({ action: "add", ...input }),
-  });
-  const payload = await readEnvelope<SavingsTransaction>(response);
-  if (!payload.data) {
-    throw { status: 500, message: payload.message || "Transaction could not be saved" };
-  }
-  return { item: payload.data, message: payload.message || "" };
+  const item = await bffMutate<SavingsTransaction>(endpoints.bff.savingsTransactions, { action: "add", ...input }, { invalidateKeys: ["deposits:savings-transactions:*", "deposits:accounts:*", "deposits:savings-balance:*"] });
+  if (!item) throw { status: 502, message: "Transaction result could not be confirmed" };
+  return { item, message: "" };
 }
 
 export async function fetchSavingsCustomers(query: {

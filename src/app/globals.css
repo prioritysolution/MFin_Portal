@@ -10,6 +10,8 @@
   --surface-muted: #f1f5f9;
   --border: #c5d0dc;
   --border-strong: #94a3b8;
+  --scrollbar-thumb: #a8b7c8;
+  --scrollbar-thumb-hover: #73869d;
   --muted: #475569;
   --muted-soft: #64748b;
   --brand: #16a34a;
@@ -140,6 +142,16 @@ body {
   width: 100%;
   max-width: none;
   min-width: 0;
+}
+
+/* Opt-in workspace panel: sticks within the app's main scrolling region. */
+@container (min-width: 960px) {
+  .workspace-sticky-panel {
+    position: sticky;
+    top: var(--content-gap);
+    align-self: start;
+    z-index: 10;
+  }
 }
 
 @keyframes page-enter {
@@ -915,30 +927,36 @@ html.dark .toast-card--info {
   min-width: 640px;
 }
 
-.scrollbar-thin,
-:where([aria-modal="true"], [aria-modal="true"] *):not(.no-scrollbar) {
+:where(html, body, *):not(.no-scrollbar) {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
-.scrollbar-thin::-webkit-scrollbar,
-:where([aria-modal="true"], [aria-modal="true"] *):not(.no-scrollbar)::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+:where(html, body, *):not(.no-scrollbar)::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 
-.scrollbar-thin::-webkit-scrollbar-thumb,
-:where([aria-modal="true"], [aria-modal="true"] *):not(.no-scrollbar)::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+:where(html, body, *):not(.no-scrollbar)::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border: 2px solid transparent;
+  background-clip: padding-box;
   border-radius: 999px;
 }
 
-.scrollbar-thin::-webkit-scrollbar-track {
+:where(html, body, *):not(.no-scrollbar)::-webkit-scrollbar-track,
+:where(html, body, *):not(.no-scrollbar)::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-.scrollbar-thin::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+:where(html, body, *):not(.no-scrollbar)::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+:where(html, body, *):not(.no-scrollbar)::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .no-scrollbar {
@@ -1159,6 +1177,8 @@ select:disabled,
 /* Dark theme — token swap plus light-only utility remaps. */
 html.dark {
   color-scheme: dark;
+  --scrollbar-thumb: #657991;
+  --scrollbar-thumb-hover: #9aabc0;
   --background: #0a101c;
   --foreground: #f1f5f9;
   --surface: #111827;
@@ -1349,16 +1369,6 @@ html.dark .btn-amber {
   background: #3b2a0b;
   color: #fde68a;
   border-color: #92400e;
-}
-
-html.dark .scrollbar-thin,
-html.dark :where([aria-modal="true"], [aria-modal="true"] *):not(.no-scrollbar) {
-  scrollbar-color: #3b4d66 transparent;
-}
-
-html.dark .scrollbar-thin::-webkit-scrollbar-thumb,
-html.dark :where([aria-modal="true"], [aria-modal="true"] *):not(.no-scrollbar)::-webkit-scrollbar-thumb {
-  background: #3b4d66;
 }
 
 html.dark .auth-shell {

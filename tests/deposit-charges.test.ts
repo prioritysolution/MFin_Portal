@@ -13,10 +13,10 @@ import {
   mapChargeServerFieldErrors,
   normalizeChargePostPayload,
 } from "@/features/master/charges-setup/services/charges-setup.payload";
-import { ApiError } from "@/lib/api/errors";
+import { parseDepositSchemeChargeRow } from "@/features/master/deposit-schemes/mappers/deposit-schemes.mapper";
 
 describe("Deposit & Loan Charges API Contract, Mappers, and Validation", () => {
-  it("maps Deposit list DTO including type_cd, type_desc, and read-only min_balance/period_based", () => {
+  it("maps Deposit list DTO including type_cd, type_desc, and min_balance/period_based while omitting maxAmount", () => {
     const mapped = mapChargeSetupDto(
       {
         charge_id: 4,
@@ -26,7 +26,6 @@ describe("Deposit & Loan Charges API Contract, Mappers, and Validation", () => {
         charge_rate: "2.5",
         figure_cd: 2,
         figure_desc: "Percentage (%)",
-        max_amount: 100,
         min_balance: "500.00",
         period_based: 30,
         tax_prcent: 18,
@@ -49,7 +48,7 @@ describe("Deposit & Loan Charges API Contract, Mappers, and Validation", () => {
     assert.equal(mapped.chargeTypeDesc, "SMS Alert Charge");
     assert.equal(mapped.chargeRate, 2.5);
     assert.equal(mapped.figureCd, 2);
-    assert.equal(mapped.maxAmount, 100);
+    assert.equal("maxAmount" in mapped, false);
     assert.equal(mapped.minBalance, 500);
     assert.equal(mapped.periodBased, 30);
     assert.equal(mapped.taxPercent, 18);
@@ -58,17 +57,18 @@ describe("Deposit & Loan Charges API Contract, Mappers, and Validation", () => {
     assert.equal(mapped.isActive, true);
   });
 
-  it("supports deposit inactive (13) and dormant (14) selection create, edit, and reopening without submitting read-only fields", () => {
+  it("supports deposit inactive (13) and dormant (14) selection create, edit, and reopening with min_balance/period_based and omitted max_amount", () => {
     assert.equal(DEPOSIT_INACTIVE_ACTIVATION_TYPE_CODE, 13);
     assert.equal(DEPOSIT_DORMANT_ACTIVATION_TYPE_CODE, 14);
 
-    // 1. Create with dormant type_cd = 14 (submitted using opt_code, never option_id)
+    // 1. Create with dormant type_cd = 14 (submitted using opt_code, never option_id; max_amount omitted)
     const createDto = mapChargeSetupSaveToDto("deposit", {
       chargeName: "Dormant Activation Fee",
       chargeType: DEPOSIT_DORMANT_ACTIVATION_TYPE_CODE,
       chargeRate: 100,
       figureCd: 1,
-      maxAmount: null,
+      minBalance: 500,
+      periodBased: 90,
       taxPercent: 18,
       duringCd: 1,
       chargesGl: 2,
@@ -76,10 +76,11 @@ describe("Deposit & Loan Charges API Contract, Mappers, and Validation", () => {
     });
     assert.equal(createDto.type_cd, 14);
     assert.equal(createDto.charges_during_cd, 1);
-    assert.equal("min_balance" in createDto, false);
-    assert.equal("period_based" in createDto, false);
+    assert.equal("max_amount" in createDto, false);
+    assert.equal(createDto.min_balance, 500);
+    assert.equal(createDto.period_based, 90);
 
-    // 2. Reopen saved record (server echoes persisted type_cd + read-only columns)
+    // 2. Reopen saved record (server omits max_amount and echoes persisted type_cd and threshold fields)
     const reopened = mapChargeSetupDto(
       {
         charge_id: 19,
@@ -89,7 +90,6 @@ describe("Deposit & Loan Charges API Contract, Mappers, and Validation", () => {
         charge_rate: "100.00",
         figure_cd: 1,
         figure_desc: "Fixed",
-        max_amount: "150.00",
         min_balance: "1000.00",
         period_based: 90,
         tax_prcent: "18.00",
@@ -102,18 +102,19 @@ describe("Deposit & Loan Charges API Contract, Mappers, and Validation", () => {
     );
     assert.ok(reopened);
     assert.equal(reopened.chargeType, 14);
-    assert.equal(reopened.maxAmount, 150);
+    assert.equal("maxAmount" in reopened, false);
     assert.equal(reopened.minBalance, 1000);
     assert.equal(reopened.periodBased, 90);
 
-    // 3. Edit switching to inactive (13): unchanged or changed type_cd maps cleanly; min_balance/period_based never sent
+    // 3. Edit switching to inactive (13): min_balance/period_based forwarded, max_amount omitted
     const editSwitched = mapChargeSetupSaveToDto("deposit", {
       chargeId: reopened.chargeId,
       chargeName: reopened.chargeName,
       chargeType: DEPOSIT_INACTIVE_ACTIVATION_TYPE_CODE,
       chargeRate: reopened.chargeRate ?? 0,
       figureCd: reopened.figureCd ?? 1,
-      maxAmount: reopened.maxAmount,
+      minBalance: reopened.minBalance,
+      periodBased: 30,
       taxPercent: reopened.taxPercent,
       duringCd: reopened.duringCd ?? 1,
       chargesGl: reopened.chargesGl,
@@ -121,24 +122,85 @@ describe("Deposit & Loan Charges API Contract, Mappers, and Validation", () => {
     });
     assert.equal(editSwitched.charge_id, 19);
     assert.equal(editSwitched.type_cd, 13);
-    assert.equal(editSwitched.max_amount, 150);
-    assert.equal("min_balance" in editSwitched, false);
-    assert.equal("period_based" in editSwitched, false);
+    assert.equal("max_amount" in editSwitched, false);
+    assert.equal(editSwitched.min_balance, 1000);
+    assert.equal(editSwitched.period_based, 30);
+
+    // 4. Edit switching away from 13/14 to another type: omits min_balance/period_based and max_amount
+    const editOtherType = mapChargeSetupSaveToDto("deposit", {
+      chargeId: reopened.chargeId,
+      chargeName: reopened.chargeName,
+      chargeType: 5,
+      chargeRate: 50,
+      figureCd: 1,
+      maxAmount: 100,
+      minBalance: 1000,
+      periodBased: 30,
+      taxPercent: 18,
+      duringCd: 1,
+      chargesGl: 2,
+      isActive: true,
+    });
+    assert.equal(editOtherType.type_cd, 5);
+    assert.equal("max_amount" in editOtherType, false);
+    assert.equal("min_balance" in editOtherType, false);
+    assert.equal("period_based" in editOtherType, false);
   });
 
-  it("maps deposit edit omitting unchanged type_cd, sending explicit null when cleared, and never sending read-only fields", () => {
+  it("omits unused fields on compact DepositSchemeCharges and never maps max_amount", () => {
+    const compact = parseDepositSchemeChargeRow({
+      id: 1,
+      scheme_id: 1,
+      scheme_code: "DS-0003",
+      scheme_name: "Regular Savings",
+      charges_id: 4,
+      charge_name: "SMS Alert Charge",
+      charge_rate: 2.5,
+      figure_cd: 2,
+      figure_desc: "Percentage (%)",
+      charge_is_active: true,
+      is_active: true,
+    });
+    assert.ok(compact);
+    assert.equal("maxAmount" in compact, false);
+    assert.equal("taxPercent" in compact, false);
+    assert.equal("chargesDuringCd" in compact, false);
+    assert.equal("chargesGl" in compact, false);
+    assert.equal("createdBy" in compact, false);
+
+    const legacyMaxIgnored = parseDepositSchemeChargeRow({
+      id: 2,
+      scheme_id: 1,
+      scheme_code: "DS-0003",
+      scheme_name: "Regular Savings",
+      charges_id: 5,
+      charge_name: "Cheque Book",
+      charge_rate: 50,
+      figure_cd: 1,
+      figure_desc: "Fixed",
+      max_amount: 100,
+      tax_prcent: 18,
+      charge_is_active: true,
+      is_active: true,
+    });
+    assert.ok(legacyMaxIgnored);
+    assert.equal("maxAmount" in legacyMaxIgnored, false);
+    assert.equal(legacyMaxIgnored.taxPercent, 18);
+  });
+
+  it("maps deposit edit omitting unchanged type_cd and max_amount, sending explicit null when cleared", () => {
     const omittedDto = mapChargeSetupSaveToDto("deposit", {
       chargeId: 3,
       chargeName: "Cheque Clearance",
       chargeRate: 12,
       figureCd: 2,
-      maxAmount: null,
       taxPercent: 0,
       duringCd: 2,
       chargesGl: null,
       isActive: true,
     });
     assert.equal("type_cd" in omittedDto, false);
+    assert.equal("max_amount" in omittedDto, false);
     assert.equal("min_balance" in omittedDto, false);
     assert.equal("period_based" in omittedDto, false);
     assert.equal("created_by" in omittedDto, false);
@@ -149,7 +211,6 @@ describe("Deposit & Loan Charges API Contract, Mappers, and Validation", () => {
       chargeType: null,
       chargeRate: 12,
       figureCd: 2,
-      maxAmount: null,
       taxPercent: 0,
       duringCd: 2,
       chargesGl: null,
@@ -157,6 +218,7 @@ describe("Deposit & Loan Charges API Contract, Mappers, and Validation", () => {
     });
     assert.equal("type_cd" in clearedDto, true);
     assert.equal(clearedDto.type_cd, null);
+    assert.equal("max_amount" in clearedDto, false);
   });
 
   it("keeps Loan charges isolated from deposit type_cd, min_balance, and period_based across create/edit/reopen", () => {
@@ -246,53 +308,96 @@ describe("Deposit & Loan Charges API Contract, Mappers, and Validation", () => {
     assert.equal(aliasNormalized.chargeType, 5);
   });
 
-  it("rejects non-empty read-only min_balance and period_based on deposit add/edit with structured 422 field errors", () => {
-    assert.throws(
-      () =>
-        normalizeChargePostPayload("deposit", {
-          chargeName: "Dormant Fee",
-          chargeRate: 50,
-          figureCd: 1,
-          duringCd: 1,
-          min_balance: 500,
-        }),
-      (err) =>
-        err instanceof ApiError &&
-        err.status === 422 &&
-        Boolean(
-          (err.details as { fieldErrors?: Record<string, string[]> })?.fieldErrors
-            ?.min_balance?.length,
-        ),
-    );
+  it("normalizes min_balance and period_based on deposit add/edit while ignoring empty strings", () => {
+    const withThresholds = normalizeChargePostPayload("deposit", {
+      chargeName: "Dormant Fee",
+      type_cd: 14,
+      chargeRate: 50,
+      figureCd: 1,
+      max_amount: 100,
+      maxAmount: 100,
+      duringCd: 1,
+      min_balance: 500,
+      periodBased: 90,
+    });
+    assert.equal(withThresholds.chargeType, 14);
+    assert.equal(withThresholds.minBalance, 500);
+    assert.equal(withThresholds.periodBased, 90);
+    assert.equal("maxAmount" in withThresholds, false);
 
-    assert.throws(
-      () =>
-        normalizeChargePostPayload("deposit", {
-          chargeName: "Dormant Fee",
-          chargeRate: 50,
-          figureCd: 1,
-          duringCd: 1,
-          periodBased: 90,
-        }),
-      (err) =>
-        err instanceof ApiError &&
-        err.status === 422 &&
-        Boolean(
-          (err.details as { fieldErrors?: Record<string, string[]> })?.fieldErrors
-            ?.period_based?.length,
-        ),
-    );
+    const loanNormalizedMax = normalizeChargePostPayload("loan", {
+      chargeName: "Loan Fee",
+      chargeRate: 50,
+      figureCd: 1,
+      max_amount: 200,
+      duringCd: 1,
+    });
+    assert.equal(loanNormalizedMax.maxAmount, 200);
 
-    // Null/empty read-only fields should not falsely reject echoed DTO payloads
-    const emptyReadOnly = normalizeChargePostPayload("deposit", {
-      chargeName: "SMS Fee",
-      chargeRate: 10,
+    // Explicit null stays null so schema rejects null for types 13/14
+    const explicitNull = normalizeChargePostPayload("deposit", {
+      chargeName: "Dormant Fee",
+      type_cd: 13,
+      chargeRate: 50,
       figureCd: 1,
       duringCd: 1,
       min_balance: null,
       period_based: "",
     });
-    assert.equal(emptyReadOnly.chargeName, "SMS Fee");
+    assert.equal(explicitNull.minBalance, null);
+    assert.equal("periodBased" in explicitNull, false);
+
+    assert.equal(
+      chargeSetupSaveInputSchema.safeParse({
+        chargeName: "Inactive Account Fee",
+        chargeType: 13,
+        chargeRate: 50,
+        figureCd: 1,
+        minBalance: 500,
+        periodBased: 30,
+        duringCd: 1,
+      }).success,
+      true,
+    );
+
+    // Missing minBalance/periodBased on Create for type 13 fails
+    assert.equal(
+      chargeSetupSaveInputSchema.safeParse({
+        chargeName: "Inactive Account Fee",
+        chargeType: 13,
+        chargeRate: 50,
+        figureCd: 1,
+        duringCd: 1,
+      }).success,
+      false,
+    );
+
+    // Explicit null on Edit for type 14 fails; periodBased > 32767 or <= 0 fails
+    assert.equal(
+      chargeSetupSaveInputSchema.safeParse({
+        chargeId: 5,
+        chargeName: "Dormant Account Fee",
+        chargeType: 14,
+        chargeRate: 5,
+        figureCd: 2,
+        minBalance: null,
+        periodBased: 30,
+        duringCd: 1,
+      }).success,
+      false,
+    );
+    assert.equal(
+      chargeSetupSaveInputSchema.safeParse({
+        chargeName: "Bad Period",
+        chargeType: 14,
+        chargeRate: 50,
+        figureCd: 1,
+        minBalance: 500,
+        periodBased: 40000,
+        duringCd: 1,
+      }).success,
+      false,
+    );
   });
 
   it("maps Laravel/BFF 422 field errors for both Deposit and Loan controls", () => {

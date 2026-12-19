@@ -20,6 +20,7 @@ import {
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
+import { ErrorState } from "@/components/shared/ErrorState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { DashboardSkeleton } from "@/components/shared/skeletons/DashboardSkeleton";
 import { Badge } from "@/components/ui/Badge";
@@ -71,7 +72,7 @@ export function DashboardView({ canPickBranch }: DashboardViewProps) {
   const [reloadKey, setReloadKey] = useState(0);
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [loanQuery, setLoanQuery] = useState("");
   const [branches, setBranches] = useState<Array<{ value: string; label: string }>>([]);
 
@@ -110,7 +111,11 @@ export function DashboardView({ canPickBranch }: DashboardViewProps) {
       .catch((reason: unknown) => {
         if (cancelled) return;
         setSnapshot(null);
-        setError(isDashboardClientError(reason) ? reason.message : t("loadFailed"));
+        setError(
+          isDashboardClientError(reason)
+            ? { message: reason.message, code: reason.code }
+            : { message: t("loadFailed") },
+        );
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -299,13 +304,12 @@ export function DashboardView({ canPickBranch }: DashboardViewProps) {
       {loading && !snapshot ? (
         <DashboardSkeleton />
       ) : error && !snapshot ? (
-        <section className="rounded-2xl border border-border bg-surface p-8 text-center shadow-[var(--shadow-card)]">
-          <p className="text-sm font-semibold text-foreground">{t("loadFailed")}</p>
-          <p className="mt-1 text-sm text-muted">{error}</p>
-          <Button type="button" className="mt-4" onClick={() => setReloadKey((key) => key + 1)}>
-            {tCommon("retry")}
-          </Button>
-        </section>
+        <ErrorState
+          title={t("loadFailed")}
+          message={error.message}
+          variant={error.code === "NETWORK" || error.code === "TIMEOUT" ? "network" : undefined}
+          onRetry={() => setReloadKey((key) => key + 1)}
+        />
       ) : (
         <>
           <section className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-4 lg:gap-4">

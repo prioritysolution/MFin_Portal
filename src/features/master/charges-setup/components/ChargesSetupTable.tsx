@@ -117,12 +117,31 @@ export function ChargesSetupTable({
             ? "—"
             : row.figureDesc || optionLabel(figureOptions, row.figureCd),
       },
-      {
-        id: "maxAmount",
-        header: t("fields.maxAmount"),
-        cell: (row) =>
-          row.maxAmount != null ? amountFormat.format(row.maxAmount) : "—",
-      },
+      ...(kind === "loan"
+        ? [
+            {
+              id: "maxAmount",
+              header: t("fields.maxAmount"),
+              cell: (row: ChargeSetup) =>
+                row.maxAmount != null ? amountFormat.format(row.maxAmount) : "—",
+            },
+          ]
+        : [
+            {
+              id: "minBalance",
+              header: t("fields.minBalance"),
+              cell: (row: ChargeSetup) =>
+                row.minBalance != null ? amountFormat.format(row.minBalance) : "—",
+            },
+            {
+              id: "periodBased",
+              header: t("fields.periodBased"),
+              cell: (row: ChargeSetup) =>
+                row.periodBased != null
+                  ? t("periodDaysValue", { days: row.periodBased })
+                  : "—",
+            },
+          ]),
       {
         id: "taxPercent",
         header: t("fields.taxPercent"),
@@ -190,7 +209,7 @@ export function ChargesSetupTable({
       onRetry={onRetry}
       emptyTitle={t("emptyTitle")}
       emptyMessage={t("emptyMessage")}
-      minWidth="1100px"
+      minWidth={kind === "deposit" ? "1280px" : "1100px"}
       caption={caption}
       rowActions={{
         header: tCommon("actions"),

@@ -18,7 +18,7 @@ import type {
   LoanApplicationTimelineEvent,
 } from "../types/los.types";
 
-type StageVisualStatus =
+export type StageVisualStatus =
   | "completed"
   | "in_progress"
   | "upcoming"
@@ -35,65 +35,85 @@ type LifecycleStageSpec = {
     | "creditAssessment"
     | "recommendation"
     | "approval"
-    | "agreement"
     | "accountCreated"
-    | "disbursement";
+    | "disbursement"
+    | "closed";
+  exactStages: string[];
   matchKeywords: string[];
 };
 
 const LIFECYCLE_STAGES: LifecycleStageSpec[] = [
-  { id: "created", labelKey: "created", matchKeywords: ["create", "draft"] },
-  { id: "submitted", labelKey: "submitted", matchKeywords: ["submit"] },
-  { id: "kyc", labelKey: "kyc", matchKeywords: ["kyc", "document"] },
+  { id: "created", labelKey: "created", exactStages: ["created", "draft"], matchKeywords: ["create", "draft"] },
+  { id: "submitted", labelKey: "submitted", exactStages: ["submitted"], matchKeywords: ["submit"] },
+  { id: "kyc", labelKey: "kyc", exactStages: ["kyc"], matchKeywords: ["kyc", "document"] },
   {
     id: "field_verification",
     labelKey: "fieldVerification",
+    exactStages: ["field_verification"],
     matchKeywords: ["inspect", "field", "visit", "verification"],
   },
   {
     id: "assessment",
     labelKey: "creditAssessment",
+    exactStages: ["assessment", "credit_assessment"],
     matchKeywords: ["assess", "credit", "eligib", "foir"],
   },
   {
     id: "recommendation",
     labelKey: "recommendation",
+    exactStages: ["recommendation"],
     matchKeywords: ["recommend"],
   },
   {
     id: "approval",
     labelKey: "approval",
-    matchKeywords: ["approv", "sanction"],
-  },
-  {
-    id: "agreement",
-    labelKey: "agreement",
-    matchKeywords: ["agreement", "documentation"],
+    exactStages: ["approval_pending", "sanctioned", "rejected", "revision"],
+    matchKeywords: ["approv", "sanction", "reject", "revision"],
   },
   {
     id: "account",
     labelKey: "accountCreated",
-    matchKeywords: ["account", "open", "loan_ac"],
+    exactStages: ["account_opened"],
+    matchKeywords: ["account_opened", "loan_ac"],
   },
   {
     id: "disbursement",
     labelKey: "disbursement",
+    exactStages: ["disbursement_pending", "disbursed"],
     matchKeywords: ["disburs"],
+  },
+  {
+    id: "closed",
+    labelKey: "closed",
+    exactStages: ["closed"],
+    matchKeywords: ["closed", "closure"],
   },
 ];
 
-function classifyEventStatus(evt: LoanApplicationTimelineEvent): StageVisualStatus {
-  const res = `${evt.result ?? ""} ${evt.remarks ?? ""} ${evt.stage}`.toLowerCase();
-  if (res.includes("reject") || res.includes("declin") || res.includes("cancel")) {
+export function classifyTimelineEventStatus(evt: LoanApplicationTimelineEvent): StageVisualStatus {
+  const stage = evt.stage.trim().toLowerCase();
+  const res = `${evt.result ?? ""} ${evt.remarks ?? ""} ${stage}`.toLowerCase();
+  if (stage === "rejected" || res.includes("reject") || res.includes("declin") || res.includes("cancel") || res.includes("negative")) {
     return "rejected";
   }
   if (
+    stage === "revision" ||
     res.includes("return") ||
     res.includes("resubmi") ||
     res.includes("reinspect") ||
+    res.includes("re-inspect") ||
+    res.includes("revision") ||
     res.includes("hold")
   ) {
     return "returned";
+  }
+  if (
+    stage === "approval_pending" ||
+    stage === "disbursement_pending" ||
+    stage.includes("pending") ||
+    res.includes("pending")
+  ) {
+    return "in_progress";
   }
   return "completed";
 }
@@ -102,6 +122,8 @@ function findMatchingEvent(
   spec: LifecycleStageSpec,
   events: LoanApplicationTimelineEvent[],
 ): LoanApplicationTimelineEvent | null {
+  const exact = events.filter((e) => spec.exactStages.includes(e.stage.trim().toLowerCase()));
+  if (exact.length > 0) return exact[exact.length - 1]!;
   const matches = events.filter((e) => {
     const s = e.stage.toLowerCase();
     return spec.matchKeywords.some((kw) => s.includes(kw));
@@ -151,7 +173,7 @@ export function LoanLifecycleTimeline({
       let amount: number | null = null;
 
       if (matchedEvent) {
-        status = classifyEventStatus(matchedEvent);
+        status = classifyTimelineEventStatus(matchedEvent);
         officer = matchedEvent.by || null;
         timestamp = matchedEvent.date || null;
         remarks = matchedEvent.remarks || null;
@@ -159,9 +181,9 @@ export function LoanLifecycleTimeline({
         outcome = matchedEvent.result || null;
         amount = matchedEvent.amount ?? null;
       } else if (spec.id === "created" && appRow) {
-        status = "completed";
+        status = appRow.created_at ? "completed" : "upcoming";
         officer = appRow.created_by_name || null;
-        timestamp = appRow.created_at || appRow.application_date || null;
+        timestamp = appRow.created_at || null;
         refNo = appRow.application_no;
       } else if (spec.id === "submitted" && appRow && appRow.appl_status_cd >= 1) {
         status = isResubmission ? "returned" : "completed";
@@ -172,6 +194,10 @@ export function LoanLifecycleTimeline({
         const allVerified = kycDocs.every((k) => k.verifyStatus === 1);
         const anyRejected = kycDocs.some((k) => k.verifyStatus === 2);
         status = anyRejected ? "rejected" : allVerified ? "completed" : "in_progress";
+      } else if (spec.id === "assessment") {
+        status = currentStage === "assessment" ? "in_progress" : "upcoming";
+      } else if (spec.id === "recommendation") {
+        status = "upcoming";
       } else if (
         spec.id === "account" &&
         appRow?.loan_account_id &&
@@ -179,9 +205,14 @@ export function LoanLifecycleTimeline({
       ) {
         status = "completed";
         refNo = appRow.loan_account_no;
-      } else if (spec.id === "disbursement" && appRow?.disbursed_amount) {
-        status = "completed";
-        amount = appRow.disbursed_amount;
+      } else if (spec.id === "disbursement") {
+        if (currentStage === "disbursement_pending") {
+          status = "in_progress";
+          officer = appRow?.current_owner || null;
+        } else if (appRow?.disbursed_amount && (currentStage === "disbursed" || currentStage === "closed")) {
+          status = "completed";
+          amount = appRow.disbursed_amount;
+        }
       } else if (appRow) {
         const matchesActive = spec.matchKeywords.some((kw) =>
           currentStage.includes(kw),
@@ -288,7 +319,7 @@ export function LoanLifecycleTimeline({
         ) : null}
       </div>
 
-      {/* 10-Stage Vertical Processing Timeline */}
+      {/* Vertical Lifecycle Stages */}
       <ol className="relative ms-3 space-y-4 border-s-2 border-border ps-6">
         {stageItems.map((item, idx) => {
           const Icon =
@@ -387,7 +418,7 @@ export function LoanLifecycleTimeline({
         })}
       </ol>
 
-      {/* Raw Event Audit Log (shows all recorded returned/failed events clearly) */}
+      {/* Recorded Backend Events Audit Log */}
       {events.length > 0 ? (
         <div className="space-y-2 border-t border-border pt-3">
           <h4 className="text-xs font-semibold text-foreground">
@@ -395,7 +426,7 @@ export function LoanLifecycleTimeline({
           </h4>
           <div className="space-y-2">
             {events.map((evt) => {
-              const evtTone = classifyEventStatus(evt);
+              const evtTone = classifyTimelineEventStatus(evt);
               return (
                 <div
                   key={`${evt.seq}-${evt.stage}-${evt.date}`}
@@ -416,7 +447,9 @@ export function LoanLifecycleTimeline({
                               ? "danger"
                               : evtTone === "returned"
                                 ? "warning"
-                                : "info"
+                                : evtTone === "in_progress"
+                                  ? "warning"
+                                  : "info"
                           }
                         >
                           {evt.result}
@@ -438,7 +471,9 @@ export function LoanLifecycleTimeline({
             })}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <p className="text-xs text-muted">{t("unrecordedNote")}</p>
+      )}
     </div>
   );
 }

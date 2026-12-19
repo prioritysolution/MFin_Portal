@@ -48,12 +48,41 @@ export type MemberLedgerSummary = {
   fromDate: string | null;
   toDate: string | null;
   openingBalance: number;
+  openingDate?: string | null;
+  accountOpeningDeposit?: number | null;
+  openingEntryMatched?: boolean | null;
   totalCredit: number;
   totalDebit: number;
   closingBalance: number;
   postedCount: number;
   pendingCount: number;
   rejectedCount: number;
+};
+
+export type GroupLedgerQuery = {
+  groupId: number;
+  branchId?: number;
+  depositTypeCd: 1 | 2;
+  accountState: "all" | "open" | "closed";
+  schemeId?: number;
+  keyword?: string;
+  page: number;
+  perPage: number;
+};
+
+export type GroupLedgerResult = {
+  accounts: import("../member-ledger.utils").LedgerAccountItem[];
+  savingsCount: number;
+  termCount: number;
+  sections: { savings: { totalBalance: number | null; unknownCount: number }; term: { totalBalance: number | null; unknownCount: number } };
+  meta: MemberLedgerMeta;
+};
+
+export type MemberLedgerPageSummary = {
+  firstDate: string | null;
+  lastDate: string | null;
+  openingBalance: number | null;
+  closingBalance: number | null;
 };
 
 export type MemberLedgerTransaction = {
@@ -81,6 +110,7 @@ export type MemberLedgerMeta = {
 
 export type MemberLedgerTransactions = {
   summary: MemberLedgerSummary;
+  pageSummary: MemberLedgerPageSummary | null;
   transactions: MemberLedgerTransaction[];
   meta: MemberLedgerMeta;
 };

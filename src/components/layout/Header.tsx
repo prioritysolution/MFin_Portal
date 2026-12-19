@@ -7,7 +7,7 @@ import { ChevronDown, Globe, LogOut, Menu, Settings, UserRound } from "lucide-re
 import type { AppLocale } from "@/i18n/routing";
 import type { AuthUser } from "@/features/auth/types/auth";
 import { clearMenuClientCache } from "@/features/navigation/services/menu-client";
-import { clearStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
+import { clearLoanSessionDrafts, clearStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
 import { QuickSearch } from "@/features/navigation/components/QuickSearch";
 import { SupportDeskLink } from "@/features/support/components/SupportDeskLink";
 import {
@@ -52,6 +52,14 @@ export function Header({ onMenuClick, sidebarCollapsed, onSidebarToggle, user }:
     languages.find((lang) => lang.code === locale) ?? languages[0]!;
 
   useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === "mfin.auth.user.v1" && event.newValue === null) clearLoanSessionDrafts();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  useEffect(() => {
     if (!accountOpen && !langOpen) return;
 
     function onPointerDown(event: MouseEvent) {
@@ -91,6 +99,8 @@ export function Header({ onMenuClick, sidebarCollapsed, onSidebarToggle, user }:
       clearMenuClientCache();
       clearStoredAuthUser();
       clearSupportInbox();
+      // A full navigation clears all in-memory data after logout.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign("/login");
     }
   }

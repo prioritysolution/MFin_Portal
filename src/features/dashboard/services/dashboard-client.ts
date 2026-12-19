@@ -2,9 +2,9 @@ import { endpoints } from "@/lib/api/endpoints";
 import { dedupeRequest } from "@/lib/client/request-dedupe";
 import type { DashboardQuery, DashboardSnapshot } from "../types/dashboard.types";
 
-type Envelope<T> = { success?: boolean; message?: string; data?: T };
+type Envelope<T> = { success?: boolean; message?: string; code?: string; data?: T };
 
-export type DashboardClientError = { status: number; message: string };
+export type DashboardClientError = { status: number; message: string; code?: string };
 
 export function isDashboardClientError(value: unknown): value is DashboardClientError {
   return typeof value === "object" && value !== null && "status" in value && "message" in value;
@@ -13,7 +13,11 @@ export function isDashboardClientError(value: unknown): value is DashboardClient
 async function parse<T>(response: Response, fallback: string): Promise<T> {
   const payload = (await response.json().catch(() => ({}))) as Envelope<T>;
   if (!response.ok || payload.success === false || payload.data == null) {
-    throw { status: response.status || 500, message: payload.message || fallback } satisfies DashboardClientError;
+    throw {
+      status: response.status || 500,
+      message: payload.message || fallback,
+      code: payload.code,
+    } satisfies DashboardClientError;
   }
   return payload.data;
 }
@@ -25,12 +29,21 @@ export function fetchDashboard(query: DashboardQuery, generation = 0): Promise<D
   return dedupeRequest(
     `dashboard:${params}#${generation}`,
     async () => {
-      const response = await fetch(`${endpoints.bff.dashboard}?${params}`, {
-        credentials: "same-origin",
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-      });
-      return parse<DashboardSnapshot>(response, "Dashboard could not be loaded");
+      try {
+        const response = await fetch(`${endpoints.bff.dashboard}?${params}`, {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        return await parse<DashboardSnapshot>(response, "Dashboard could not be loaded");
+      } catch (error) {
+        if (isDashboardClientError(error)) throw error;
+        throw {
+          status: 0,
+          message: "Backend server is unreachable. Check your connection and try again.",
+          code: "NETWORK",
+        } satisfies DashboardClientError;
+      }
     },
     0,
   );

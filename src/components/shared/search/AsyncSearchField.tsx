@@ -466,6 +466,7 @@ export function AsyncSearchField<T>({
       error={error}
       hint={hint}
       className={className}
+      inputId={`${listId}-input`}
     >
       <div className="relative">
         <div className="relative">
@@ -492,6 +493,7 @@ export function AsyncSearchField<T>({
             aria-label={ariaLabel ?? label}
             aria-required={required || undefined}
             aria-invalid={error ? true : undefined}
+            aria-describedby={[error && `${listId}-input-error`, hint && `${listId}-input-hint`].filter(Boolean).join(" ") || undefined}
             disabled={disabled}
             readOnly={readOnly}
             maxLength={maxLength}

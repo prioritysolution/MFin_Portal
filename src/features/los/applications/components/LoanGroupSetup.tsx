@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle2, Info, Lock } from "lucide-react";
+import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -11,10 +12,12 @@ import { BranchSelector, GroupSearch, StaffSelector } from "@/features/lookups";
 import type { Group } from "@/features/onboarding/group-management/types/group.types";
 import type { LoanSchemeSetup } from "@/features/master/loan-schemes/types/loan-schemes.types";
 import type { LoanSchemeSlab } from "@/features/master/loan-roi-slabs/types/loan-roi-slabs.types";
+import type { LoanPurpose } from "@/features/master/loan-purposes/types/loan-purposes.types";
 import { LoanTenureField } from "./LoanTenureField";
 
 export function LoanGroupSetup({
   mode,
+  memberTermsMode,
   isHead,
   branchName,
   branchId,
@@ -30,6 +33,10 @@ export function LoanGroupSetup({
   selectedScheme,
   schemeId,
   onChangeSchemeId,
+  purposeId,
+  purposes,
+  purposesLoading,
+  onChangePurposeId,
   foId,
   onChangeFoId,
   tenure,
@@ -42,6 +49,7 @@ export function LoanGroupSetup({
   formatMoney,
 }: {
   mode: "create" | "edit";
+  memberTermsMode: boolean;
   isHead: boolean;
   branchName: string;
   branchId: string;
@@ -57,6 +65,10 @@ export function LoanGroupSetup({
   selectedScheme: LoanSchemeSetup | null;
   schemeId: string;
   onChangeSchemeId: (v: string) => void;
+  purposeId: string;
+  purposes: LoanPurpose[];
+  purposesLoading: boolean;
+  onChangePurposeId: (v: string) => void;
   foId: string;
   onChangeFoId: (v: string) => void;
   tenure: string;
@@ -69,6 +81,7 @@ export function LoanGroupSetup({
   formatMoney: (n: number) => string;
 }) {
   const t = useTranslations("los.applications.workspace.groupSetup");
+  const dateId = useId();
   const tReq = useTranslations("los.applications.workspace.requirement");
 
   const activeSchemes = schemes.filter(
@@ -99,17 +112,21 @@ export function LoanGroupSetup({
 
       {/* Step 1-2: Application Date, Branch & Centre */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-        <FormField
+        <div id="loan-group-date" tabIndex={-1}><FormField
           label={tReq("applicationDate")}
           required
           error={errors.applicationDate}
+          inputId={dateId}
         >
           <DatePicker
+            id={dateId}
+            aria-invalid={Boolean(errors.applicationDate)}
+            aria-describedby={errors.applicationDate ? `${dateId}-error` : undefined}
             value={applicationDate}
             disabled={mode === "edit"}
             onChange={onChangeApplicationDate}
           />
-        </FormField>
+        </FormField></div>
 
         {isHead && mode === "create" ? (
           <BranchSelector
@@ -166,7 +183,7 @@ export function LoanGroupSetup({
       ) : null}
 
       {/* Step 4 & 5: Loan Scheme & Assigned Field Officer */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+      <div id="loan-group-scheme" tabIndex={-1} className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <SelectField
           label={tReq("scheme")}
           required
@@ -196,16 +213,27 @@ export function LoanGroupSetup({
         />
       </div>
 
+      {!memberTermsMode ? <div id="loan-group-purpose" tabIndex={-1}><SelectField
+        label={tReq("purpose")}
+        value={purposeId}
+        disabled={purposesLoading}
+        placeholder={purposesLoading ? tReq("loadingPurposes") : tReq("purposeSelectPlaceholder")}
+        hint={tReq("purposeCatalogueHint")}
+        error={errors.purposeId}
+        options={purposes.map((purpose) => ({ value: String(purpose.id), label: purpose.purposeName }))}
+        onChange={onChangePurposeId}
+      /></div> : null}
+
       {/* Group Header Tenure & Remarks */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-        <LoanTenureField
+      <div id="loan-group-tenure" tabIndex={-1} className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        {!memberTermsMode ? <LoanTenureField
           value={tenure}
           onChange={onChangeTenure}
           scheme={selectedScheme}
           slab={defaultSlab}
           error={errors.tenure}
           formatMoney={formatMoney}
-        />
+        /> : null}
 
         <FormField label={tReq("remarks")}>
           <Textarea
@@ -220,7 +248,7 @@ export function LoanGroupSetup({
       <Alert tone="info">
         <div className="flex items-start gap-2 text-xs">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{t("headerContractNote")}</span>
+          <span>{t(memberTermsMode ? "memberContractNote" : "headerContractNote")}</span>
         </div>
       </Alert>
     </div>

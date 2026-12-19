@@ -8,19 +8,20 @@ import { Button } from "@/components/ui/Button";
 import type { LoanSchemeSetup } from "@/features/master/loan-schemes/types/loan-schemes.types";
 import type { LoanSchemeSlab } from "@/features/master/loan-roi-slabs/types/loan-roi-slabs.types";
 import type { DisbursementDraft, GroupMemberDraft } from "../schemas/loan-application.schema";
-import {
-  calculateLoanQuotation,
-  resolveApplicableSlab,
-} from "../utils/loan-calculations";
+import { memberQuoteTerms } from "../utils/member-batch-workflow";
+import type { PaymentModeOption } from "../hooks/useLoanDisbursement";
 import { computeGroupAggregateTotals } from "../utils/loan-application-payload";
 
 export function LoanGroupMembersTable({
   members,
+  memberTermsMode, paymentModes, submissionErrors,
   headerComplete,
   applicationDate,
   scheme,
   schemeSlabs,
   groupTenure,
+  purposeId,
+  quoteScope,
   disbursement,
   paymentModeLabel,
   onAddMember,
@@ -29,11 +30,16 @@ export function LoanGroupMembersTable({
   onRemoveMember,
 }: {
   members: GroupMemberDraft[];
+  memberTermsMode: boolean;
+  paymentModes: PaymentModeOption[];
+  submissionErrors: Record<number, string[]>;
   headerComplete: boolean;
   applicationDate: string;
   scheme: LoanSchemeSetup | null;
   schemeSlabs: LoanSchemeSlab[];
   groupTenure: number;
+  purposeId: number | null;
+  quoteScope: string;
   disbursement: DisbursementDraft;
   paymentModeLabel: string;
   onAddMember: () => void;
@@ -53,35 +59,13 @@ export function LoanGroupMembersTable({
 
   const rows = useMemo(() => {
     return members.map((member) => {
-      const amt = Number(member.requestedAmount) || 0;
-      const slabRes = scheme
-        ? resolveApplicableSlab(schemeSlabs, scheme.id, amt, applicationDate)
-        : { status: "idle" as const, slab: null, matchingSlabs: [] };
-
-      const quotation =
-        scheme && slabRes.slab && amt > 0 && groupTenure > 0
-          ? calculateLoanQuotation({
-              principal: amt,
-              roiPercent: slabRes.slab.roi,
-              tenure: groupTenure,
-              scheme,
-              slab: slabRes.slab,
-              applicationDate,
-            })
-          : null;
-
-      const exceedsMax =
-        slabRes.slab?.maxDuration != null &&
-        groupTenure > slabRes.slab.maxDuration;
-      const valid =
-        Boolean(member.loanPurpose.trim()) &&
-        amt > 0 &&
-        slabRes.status === "resolved" &&
-        !exceedsMax;
-
+      const { amount: amt, tenure, resolution: slabRes, quotation } = memberQuoteTerms(member, scheme, schemeSlabs, applicationDate, quoteScope, groupTenure, purposeId, memberTermsMode);
+      const exceedsMax = slabRes.slab?.maxDuration != null && tenure > slabRes.slab.maxDuration;
+      const valid = Boolean(member.loanPurpose.trim()) && amt > 0 && slabRes.status === "resolved" && !exceedsMax && Boolean(quotation);
       return {
         member,
         amt,
+        tenure,
         slab: slabRes.slab,
         slabStatus: slabRes.status,
         quotation,
@@ -89,7 +73,7 @@ export function LoanGroupMembersTable({
         exceedsMax,
       };
     });
-  }, [members, scheme, schemeSlabs, applicationDate, groupTenure]);
+  }, [members, scheme, schemeSlabs, applicationDate, groupTenure, purposeId, quoteScope, memberTermsMode]);
 
   const totals = useMemo(
     () =>
@@ -160,17 +144,18 @@ export function LoanGroupMembersTable({
                     </td>
                     <td className="p-2.5 text-foreground">
                       {r.member.loanPurpose || "—"}
+                      {submissionErrors[r.member.customerId]?.length ? <p role="alert" className="text-red-700 dark:text-red-300">{submissionErrors[r.member.customerId].join(" ")}</p> : null}
                     </td>
                     <td className="p-2.5 text-end font-semibold text-blue-800 dark:text-blue-200">
                       {money(r.amt)}
                     </td>
                     <td className="p-2.5 text-end">
-                      {groupTenure > 0
-                        ? `${groupTenure} ${r.quotation?.frequency.label ?? ""}`
+                      {r.tenure > 0
+                        ? `${r.tenure} ${r.quotation?.frequency.label ?? ""}`
                         : "—"}
                     </td>
                     <td className="p-2.5 text-end font-medium text-violet-700 dark:text-violet-300">
-                      {r.slab ? `${r.slab.roi}%` : "—"}
+                      {r.quotation ? `${r.quotation.roiPercent}%` : "—"}
                     </td>
                     <td className="p-2.5 text-end text-amber-700 dark:text-amber-300">
                       {r.quotation ? money(r.quotation.totalInterestPayable) : "—"}
@@ -179,7 +164,7 @@ export function LoanGroupMembersTable({
                       {r.quotation ? money(r.quotation.installmentAmount) : "—"}
                     </td>
                     <td className="p-2.5 text-[11px] text-muted">
-                      {paymentModeLabel || `#${disbursement.paymentModeCd}`}
+                      {memberTermsMode ? paymentModes.find((p) => String(p.code) === r.member.disbursement?.paymentModeCd)?.label ?? "—" : paymentModeLabel || `#${disbursement.paymentModeCd}`}
                     </td>
                     <td className="p-2.5 text-center">
                       <Badge tone={r.valid ? "success" : "danger"}>
@@ -237,13 +222,13 @@ export function LoanGroupMembersTable({
             <div>
               <dt className="text-[11px] text-muted">{t("totals.interest")}</dt>
               <dd className="font-bold tabular-nums text-amber-700 dark:text-amber-300">
-                {money(totals.totalEstimatedInterest)}
+                {totals.validQuotedMembers === rows.length ? money(totals.totalEstimatedInterest) : "—"}
               </dd>
             </div>
             <div>
               <dt className="text-[11px] text-muted">{t("totals.repayment")}</dt>
               <dd className="font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
-                {money(totals.totalRepaymentAmount)}
+                {totals.validQuotedMembers === rows.length ? money(totals.totalRepaymentAmount) : "—"}
               </dd>
             </div>
 

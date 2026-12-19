@@ -1,3 +1,4 @@
+import { isDepositThresholdChargeType } from "../constants";
 import type {
   ChargeKind,
   ChargeSetup,
@@ -25,6 +26,7 @@ export function mapChargeSetupDto(
   const chargeId = asNumber(dto.charge_id);
   const chargeName = dto.charge_name?.trim() ?? "";
   if (chargeId == null || chargeId < 1 || !chargeName) return null;
+  if (kind === "loan" && dto.max_amount != null && dto.max_amount !== "" && asNumber(dto.max_amount) == null) return null;
 
   const duringDesc =
     kind === "deposit"
@@ -39,7 +41,7 @@ export function mapChargeSetupDto(
     chargeRate: asNumber(dto.charge_rate),
     figureCd: asNumber(dto.figure_cd),
     figureDesc: dto.figure_desc ?? "",
-    maxAmount: asNumber(dto.max_amount),
+    ...(kind === "loan" ? { maxAmount: asNumber(dto.max_amount) } : {}),
     minBalance: kind === "deposit" ? asNumber(dto.min_balance) : null,
     periodBased: kind === "deposit" ? asNumber(dto.period_based) : null,
     taxPercent: asNumber(dto.tax_prcent) ?? 0,
@@ -63,6 +65,12 @@ export function mapChargeSetupSaveToDto(
   input: ChargeSetupSaveInput,
 ): Record<string, unknown> {
   const isUpdate = input.chargeId != null;
+  const isThresholdDeposit =
+    kind === "deposit" &&
+    (isDepositThresholdChargeType(input.chargeType) ||
+      (input.chargeType === undefined &&
+        (input.minBalance !== undefined || input.periodBased !== undefined)));
+
   const body: Record<string, unknown> = {
     charge_name: input.chargeName.trim(),
   };
@@ -70,12 +78,18 @@ export function mapChargeSetupSaveToDto(
     body.charge_rate = input.chargeRate;
     body.figure_cd = input.figureCd;
     body.tax_prcent = input.taxPercent ?? 0;
-    body.max_amount = input.maxAmount ?? null;
+    if (kind === "loan") {
+      body.max_amount = input.maxAmount ?? null;
+    }
   }
 
   if (kind === "deposit") {
     body.charges_during_cd = input.duringCd;
     if (input.chargeType !== undefined) body.type_cd = input.chargeType;
+    if (isThresholdDeposit) {
+      if (input.minBalance !== undefined) body.min_balance = input.minBalance;
+      if (input.periodBased !== undefined) body.period_based = input.periodBased;
+    }
   } else {
     body.deduct_during_cd = input.duringCd;
     body.is_refundable = input.isRefundable === true;
@@ -87,7 +101,7 @@ export function mapChargeSetupSaveToDto(
     body.charges_gl = input.chargesGl ?? null;
     if (input.isActive != null) body.is_active = input.isActive;
   } else {
-    if (input.maxAmount != null) body.max_amount = input.maxAmount;
+    if (kind === "loan" && input.maxAmount != null) body.max_amount = input.maxAmount;
     if (input.chargesGl != null) body.charges_gl = input.chargesGl;
     if (input.isActive != null) body.is_active = input.isActive;
   }

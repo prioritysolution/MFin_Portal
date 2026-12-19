@@ -564,6 +564,23 @@
     "message": "The address may be mistyped, or the page has moved. You can return to the dashboard.",
     "home": "Back to dashboard"
   },
+  "serviceUnavailable": {
+    "configStatus": "Configuration required",
+    "configTitle": "Application configuration is incomplete",
+    "configMessage": "Required environment settings are missing or invalid. Please check your configuration or contact your administrator.",
+    "configHint": "Check the following environment keys in .env:",
+    "backendStatus": "Server unreachable",
+    "backendTitle": "Unable to connect to the server",
+    "backendMessage": "The backend service is currently unreachable or timed out. Please check the server connection and try again.",
+    "forbiddenStatus": "Access restricted",
+    "forbiddenTitle": "You do not have access to this page",
+    "forbiddenMessage": "Your current role does not allow opening this module. Return to the dashboard or contact your administrator.",
+    "errorStatus": "Service error",
+    "errorTitle": "Something went wrong",
+    "errorMessage": "An unexpected error occurred while loading this page. Please try again.",
+    "retry": "Try again",
+    "home": "Back to dashboard"
+  },
   "ui": {
     "loadingTitle": "Loading",
     "loading": "Loading…",
@@ -981,6 +998,7 @@
     "notFound": "The requested resource was not found.",
     "validation": "Please check the form and correct the highlighted fields.",
     "server": "A server error occurred. Please try again later.",
+    "configUnavailable": "Service configuration is incomplete. Please contact your administrator.",
     "unexpected": "An unexpected error occurred."
   },
   "master": {
@@ -2469,8 +2487,8 @@
       "chargeNamesError": "Unable to load charge names or existing charges. Close and reopen the form to retry.",
       "chargeTypeLabel": "Charge type",
       "chargeTypeLoadError": "Unable to load charge types. Close and reopen the form to retry.",
-      "readOnlyThresholdTitle": "Balance threshold & period rules",
-      "readOnlyThresholdNotice": "Minimum balance threshold and inactive/dormant day rules are read-only in this release and cannot be configured until backend save and posting enforcement are released.",
+      "periodDaysValue": "{days} days",
+      "daysUnit": "days",
       "optionsError": "Some dropdown lists could not be loaded. Refresh the page and try again.",
       "tabs": {
         "deposit": "Deposit Charges",
@@ -2518,8 +2536,8 @@
         "chargesDuringCd": "Charged During",
         "deductDuringCd": "Deduct During",
         "chargesGl": "Charges GL",
-        "minBalance": "Min Balance (Read-only)",
-        "periodBased": "Period Days (Read-only)",
+        "minBalance": "Minimum Balance",
+        "periodBased": "Based on Period in Days",
         "isActive": "Active",
         "isRefundable": "Refundable"
       },
@@ -2528,6 +2546,8 @@
         "chargeName": "Enter charge name",
         "chargeRate": "Enter charge rate",
         "maxAmount": "Enter max amount",
+        "minBalance": "Enter minimum balance",
+        "periodBased": "Enter days",
         "taxPercent": "Enter tax percent",
         "selectFigure": "Select figure",
         "selectDuring": "Select when the charge applies",
@@ -2541,6 +2561,8 @@
         "figureCd": "Figure is required",
         "maxAmount": "Enter a valid max amount",
         "maxAmountBelowRate": "Max amount cannot be less than the fixed charge rate",
+        "minBalance": "Enter a valid minimum balance (0 to 999,999.99, up to 2 decimals)",
+        "periodBased": "Enter a valid period in whole days (1 to 32,767)",
         "taxPercent": "Tax percent must be between 0 and 100",
         "chargesDuringCd": "Charged during is required",
         "chargesGl": "Charges ledger is required"
@@ -3783,8 +3805,8 @@
         "3": "Bank transfer"
       },
       "statuses": {
-        "1": "Entered",
-        "2": "Approved",
+        "1": "Approved",
+        "2": "Entered",
         "3": "Rejected",
         "4": "Reversed",
         "5": "Deleted"
@@ -4398,29 +4420,92 @@
       "verifyResult": "The payment result could not be confirmed. Check the refreshed list before trying again."
     },
     "memberLedger": {
+      "workspace": {"showAccounts": "Show accounts", "hideAccounts": "Hide accounts", "expandLedger": "Expand ledger", "restoreLedger": "Restore workspace", "filters": "Filters ({count})", "advanced": "Advanced filters"},
       "metaTitle": "Member ledger",
-      "metaDescription": "Savings and term deposit ledger for a member",
+      "metaDescription": "Savings and term deposit ledger dashboard",
       "tabsLabel": "Deposit type",
       "savings": "Savings Deposit",
       "term": "Term Deposit",
       "savingsCount": "Savings Deposit ({count})",
       "termCount": "Term Deposit ({count})",
+      "savingsLoading": "Savings Deposit (…)",
+      "termLoading": "Term Deposit (…)",
       "dash": "—",
       "closed": "Closed",
       "loading": "Loading…",
       "loadError": "The member ledger could not be loaded.",
       "dateOrder": "The end date cannot be before the start date.",
       "selectAccount": "Select account",
-      "selectAccountHint": "Select an account to see its ledger.",
-      "noAccounts": "No accounts in this section.",
+      "selectAccountHint": "Select an account from the explorer to view its summary and transactions.",
+      "noAccounts": "No accounts match the active filters in this section.",
       "pendingApproval": "Pending approval",
       "emptyTitle": "No transactions for this period",
-      "emptyMessage": "Posted entries for the selected account appear here.",
+      "emptyMessage": "Entries matching the selected filters appear here.",
       "accountTitle": "{account} · {holder}",
       "sectionSummary": "Balance {balance} · Credit {credit} · Debit {debit}",
+      "hierarchy": {
+        "branch": "Branch",
+        "allBranches": "All Branches",
+        "branchFixed": "Current branch",
+        "group": "Group",
+        "allGroups": "All Groups",
+        "findGroup": "Search group…",
+        "groupsFailed": "Could not load groups.",
+        "member": "Member",
+        "allMembers": "All Members",
+        "findMember": "Search member…",
+        "membersFailed": "Could not load members.",
+        "scheme": "Scheme",
+        "allSchemes": "All Schemes",
+        "accountStatus": "Account status",
+        "statusAll": "All Statuses",
+        "statusOpen": "Active / Open",
+        "statusClosed": "Closed",
+        "resetFilters": "Reset filters"
+      },
+      "explorer": {
+        "title": "Account explorer",
+        "matchingCount": "{count} matching accounts",
+        "listLabel": "Matching deposit accounts",
+        "active": "Active",
+        "loadMore": "Load more ({loaded} of {total})",
+        "showingRange": "Showing {loaded} of {total} accounts",
+        "chooseAccount": "Choose account",
+        "hideAccounts": "Hide list",
+        "groupMemberLimitHint": "Showing accounts for the first 25 active group members. Select a specific member above to inspect others."
+      },
+      "profile": {
+        "accountSubline": "{account} · {scheme}",
+        "currentBalance": "Current account balance",
+        "accountNo": "Account no",
+        "group": "Group",
+        "branch": "Branch",
+        "scheme": "Scheme",
+        "openingDate": "Opening date",
+        "depositAmount": "Deposit balance",
+        "installmentAmount": "Installment amount",
+        "tenure": "Tenure",
+        "installmentsCount": "{count} installments",
+        "maturityDate": "Maturity date",
+        "maturityAmount": "Maturity amount"
+      },
+      "analytics": {
+        "title": "Graphical analytics",
+        "balanceTrend": "Account balance trend",
+        "latest200": "Latest 200 posted entries",
+        "pointsCount": "{count} posted entries",
+        "noTrendData": "No posted balance points in this date range.",
+        "flowComparison": "Deposits vs withdrawals",
+        "netFlow": "Net {amount}",
+        "noFlowData": "Period comparison is available when a member account is selected.",
+        "posted": "Posted",
+        "pending": "Pending",
+        "rejected": "Rejected",
+        "groupUnavailable": "Trend analytics are available on individual member deposit accounts."
+      },
       "search": {
         "label": "Account",
-        "placeholder": "Search account or holder",
+        "placeholder": "Account no, member or scheme",
         "clear": "Clear account search",
         "hint": "Search for a member to open the ledger.",
         "searching": "Searching…",
@@ -4434,16 +4519,54 @@
       "filters": {
         "from": "From",
         "to": "To",
+        "dateRange": "Date range",
         "pending": "Show pending",
         "sort": "Sort",
         "newest": "Newest first",
-        "passbook": "Passbook order"
+        "passbook": "Passbook order",
+        "presetsLabel": "Date presets",
+        "finYearUnavailable": "Financial-year dates are unavailable. Select a date range instead.",
+        "presets": {
+          "all": "All dates",
+          "today": "Today",
+          "this_month": "This month",
+          "last_month": "Last month",
+          "fin_year": "Current FY"
+        },
+        "type": "Type",
+        "typeAll": "All types",
+        "typeDeposit": "Deposits",
+        "typeWithdrawal": "Withdrawals",
+        "status": "Status",
+        "statusPosted": "Posted only",
+        "statusPostedPending": "Posted & pending",
+        "statusPendingOnly": "Pending only",
+        "statusRejectedOnly": "Rejected only",
+        "txnSearch": "Search transactions",
+        "txnSearchPlaceholder": "Search trans no, voucher or narration…",
+        "clearTxnSearch": "Clear transaction search",
+        "sortLimitedNotice": "Multi-page passbook ascending order is available when Type is All and Status is Posted or Posted & Pending on member accounts."
       },
       "summary": {
         "opening": "Opening balance",
         "credit": "Total credit",
         "debit": "Total debit",
-        "closing": "Closing balance"
+        "closing": "Closing balance",
+        "totalDeposits": "Total deposits",
+        "totalWithdrawals": "Total withdrawals",
+        "periodClosing": "Period closing balance",
+        "byBalance": "By Balance",
+        "openingMismatch": "The account opening deposit ({amount}) could not be matched to the posted ledger. Reconcile the account before using this amount.",
+        "pageRange": "Page: {first} to {last}",
+        "pageOpening": "Page opening balance",
+        "pageClosing": "Page closing balance",
+        "groupBalance": "Group section balance",
+        "groupBalanceIncomplete": "Incomplete: {count} account(s) have an unknown balance.",
+        "postedCount": "Posted: {count}",
+        "pendingCount": "Pending: {count}",
+        "rejectedCount": "Rejected: {count}",
+        "currentBalanceComparison": "Current account balance: {current}",
+        "groupSummaryUnavailable": "Period opening/credit/debit totals apply to individual member accounts. Current balance is shown above."
       },
       "columns": {
         "date": "Date",
@@ -4469,8 +4592,8 @@
         "transactionCount": "{count, plural, one {# transaction} other {# transactions}}"
       },
       "tabHints": {
-        "savings": "Savings accounts of this member",
-        "term": "Fixed and recurring deposits of this member"
+        "savings": "Savings deposit accounts matching filters",
+        "term": "Fixed and recurring deposits matching filters"
       }
     },
     "specimenUpdate": {
@@ -5572,6 +5695,15 @@
         "reject": "Reject"
       },
       "form": {
+        "recoveryStorageUnavailable": "Transaction recovery storage is unavailable. Posting is disabled.",
+        "recoveryReadFailed": "Could not load account history. Try the read again.",
+        "recoveryConfirm": "Have you reviewed this account with an authorized officer? A matching record does not prove which request committed.",
+        "recoveryUncertain": "The transaction result is uncertain. Review account history with an authorized officer before another submission.",
+        "recoveryReference": "Unresolved transaction for account ID #{accountId}.",
+        "recoveryRecent": "Recent matching account transactions (up to 50):",
+        "recoveryReview": "Read account history",
+        "recoveryAcknowledge": "Confirm reconciliation",
+        "posted": "Transaction posted",
         "title": "New transaction",
         "accountSearch": "Find account",
         "accountPlaceholder": "Account no, holder, application no",
@@ -6131,6 +6263,38 @@
         }
       },
       "workspace": {
+        "memberBatch": {
+          "previousAccount": "Previous loan account",
+          "memberRemarks": "Member remarks",
+
+          "savedMembersFixed": "Submitted batch membership is fixed. Save or discard changes before switching members.",
+          "recoverTitle": "Recover an application batch",
+          "recoveryInvalid": "Enter a valid request ID, batch ID, or both.",
+          "recoveryHelp": "For member-mode group applications, the portal creates a request ID when you submit; the server assigns a batch ID after creation. Use either ID to find an existing batch. You do not create these IDs manually.",
+          "recoveryForbidden": "You do not have permission to recover this batch.",
+          "recoveryNotFound": "The batch was not found. This does not establish that the earlier submission failed. Retry recovery or contact an administrator.",
+          "recoveryFailed": "Batch recovery could not be verified. Do not submit a replacement batch; retry recovery.",
+
+          "unknown": "Verify organization settings before adding group members.",
+          "enabled": "Member-specific group entry is enabled. Each member has independent loan terms and payment instructions.",
+          "disabled": "Member-specific entry is disabled. Legacy group entry is available.",
+          "title": "Group application batch",
+          "requestId": "Request ID",
+          "batchId": "Batch ID",
+          "saved": "Batch saved and member applications reconciled.",
+          "reconcile": "The batch exists, but member identities could not be reconciled. Retry reconciliation before entering child records.",
+          "conflict": "This request ID conflicts with an existing batch. Do not submit again; ask an authorized officer to reconcile the displayed ID.",
+          "uncertain": "The result is uncertain. Retry the identical request, not a new application.",
+          "retry": "Retry same request",
+          "retryReconcile": "Retry reconciliation",
+          "selectMember": "Select member application",
+          "keepOpen": "Keep this page open until the batch result is resolved. Do not start another batch.",
+          "childrenAfterSave": "Save the batch first, then enter charges, guarantors, mortgages and projects separately for each member. Remove any queued common child drafts before submitting.",
+          "memberApplication": "Member application #{id}",
+          "loading": "Loading saved records…",
+          "refreshChildren": "Refresh saved records",
+          "childUncertain": "The write or its confirmation failed. Refresh and review saved records before adding anything again."
+        },
         "header": {
           "breadcrumbLabel": "Breadcrumb",
           "newShort": "New application",
@@ -6154,7 +6318,13 @@
             "description": "Configure group header first, then select participating members from the group roster."
           }
         },
+        "sidePanel": {"label": "Application details", "quotation": "Quotation", "household": "Household", "disbursement": "Disbursement"},
+        "draft": {"save": "Save as draft", "restore": "Restore draft", "saved": "Draft saved for this browser session.", "restored": "Draft restored. Review the details before submission.", "saveError": "Could not save the session draft.", "restoreError": "Could not restore this session draft.", "replaceConfirm": "Replace the current unsaved form with the saved session draft?"},
+        "liens": {"title": "Deposit liens", "description": "Liens are linked to this saved application.", "saveFirst": "Save the application before adding a deposit lien.", "refresh": "Refresh liens and accounts", "reference": "Reference", "account": "Deposit account", "amount": "Amount", "status": "Status", "empty": "No deposit liens found.", "add": "Mark deposit lien", "warning": "Marking a lien can reduce the available savings balance. The server checks ownership and available balance.", "chooseAccount": "Select a deposit account", "type": "Freeze type", "full": "Full balance", "partial": "Partial balance", "loadError": "Could not load liens or deposit accounts.", "uncertain": "The result could not be confirmed. Refresh and review before trying again.", "confirm": "Mark this lien on the selected deposit account? The available savings balance may be reduced.", "loading": "Loading liens and deposit accounts?", "release": "Release lien", "reasonPrompt": "Enter the reason for releasing this lien:", "confirmRelease": "Release this lien? The server will enforce loan-status restrictions.", "fullExplanation": "Full freezes use the entire available balance. The API still requires a positive amount, but ignores the amount entered.", "recoveryStorageError": "Recovery storage is unavailable or invalid. Lien changes are disabled until it is available.", "recoveryReference": "Unresolved lien action: application #{applicationId}, deposit account ID #{accountId}. Refresh and review with an authorized officer.", "reviewRequired": "Read-back completed. A matching record does not prove which request committed. Reconcile the records with an authorized officer before continuing.", "reconciled": "Confirm reconciliation", "reconcileConfirm": "Have you reconciled the result with an authorized officer? This will allow another lien action."},
         "sections": {
+          "liens": "Deposit Liens",
+          "required": "Required",
+          "optional": "Optional",
           "navAria": "Loan application sections",
           "basic": "Loan Application Basic",
           "charges": "Loan Charges",
@@ -6163,6 +6333,7 @@
           "projects": "Loan Projects"
         },
         "borrower": {
+          "registeredIncome": "Registered monthly income",
           "searchLabel": "Primary borrower",
           "searchHint": "Search by member name, member code, reference code, or mobile number.",
           "lockedOnEdit": "Primary borrower cannot be changed while editing an existing application.",
@@ -6179,8 +6350,11 @@
           "activeLoans": "Active Loans",
           "outstanding": "Outstanding",
           "overdue": "Overdue",
-          "ineligibleWarning": "Borrower flagged as ineligible by lookup check.",
-          "existingPendingAppl": "Borrower already has {count} pending or resubmission loan application(s).",
+          "eligibilityUnavailable": "Eligibility information is unavailable or the selected borrower was not found. This does not establish eligibility.",
+          "retryEligibility": "Retry eligibility check",
+          "eligibilityOverdue": "The borrower lookup reports an overdue amount of {amount}.",
+          "ineligibleWarning": "The loan borrower lookup reports that KYC is not currently verified. Check whether an active, verified, unexpired document is available with the responsible officer.",
+          "existingPendingAppl": "The borrower lookup reports a pending application: {count}.",
           "showDetails": "Show registration details",
           "hideDetails": "Hide registration details",
           "fatherHusband": "Father / Husband Name",
@@ -6217,6 +6391,12 @@
           }
         },
         "history": {
+          "previousUnavailable": "Previous loan accounts could not be verified.",
+
+          "previousAccountSelect": "Previous loan account (optional)",
+          "noPreviousAccount": "No previous loan selected",
+          "previousOutstandingInput": "Previous outstanding amount",
+
           "loading": "Loading previous loan history and cycle…",
           "loadUnavailable": "Historical loan summary could not be retrieved right now.",
           "pendingWarningTitle": "Existing pending applications found",
@@ -6292,6 +6472,24 @@
           "title": "Live Repayment Quotation",
           "emptyHint": "Select a scheme, valid amount matching an active ROI slab, and tenure to preview calculations.",
           "refreshing": "Syncing backend quote…",
+          "retry": "Retry",
+          "finalInstallment": "Final installment",
+          "applicationCharges": "Application charges",
+          "sanctionCharges": "Sanction charges",
+          "disbursementCharges": "Disbursement charges",
+          "savingsRequirement": "Savings balance / required",
+          "partialSchedule": "The server returned a partial schedule.",
+          "termsMismatch": "Quotation does not match the selected terms.",
+          "unknownChargeStage": "Quotation contains an unknown charge stage.",
+          "feeMismatch": "Quotation fees do not match the stage totals.",
+          "scheduleMismatch": "Quotation schedule does not reconcile.",
+          "required": "A current server quotation is required for each borrower.",
+          "unavailable": "Quotation is unavailable; review the borrower terms.",
+          "changed": "Quotation terms changed; refresh and review before saving.",
+          "scheduleUnavailable": "The scheme repayment schedule is unavailable or unsupported.",
+          "scheduleComplete": "Complete and reconciled schedule",
+          "schedulePartial": "Partial schedule",
+          "scheduleUnverified": "Schedule completeness has not been confirmed by the server.",
           "authoritativeBadge": "Backend Preview",
           "indicativeBadge": "Indicative Estimate",
           "principal": "Principal Amount",
@@ -6316,6 +6514,8 @@
             "total": "Total"
           }
         },
+        "releaseUpdate": {"destination": "Payment mode is chosen at disbursement and is not saved on this application. Bank name is not saved; the beneficiary, unmasked account number, IFSC or eligible savings account can be saved.", "previousOutstanding": "Enter the previous outstanding amount if known. A previous loan account reference is not stored with this application.", "uncertainCreate": "The submission result is uncertain. Check the application list with an authorized officer before submitting again. A missing result does not prove the request failed.", "checkApplications": "Check applications", "purposePolicy": "Purpose requirements are catalogue information. The current backend does not yet enforce project or verification requirements; confirm them before approval."},
+        "householdContract": {"title": "Household assessment", "description": "Enter the supported household totals for this application.", "include": "Include household assessment", "optional": "Leave unknown values blank. Income categories must not overlap.", "family_member": "Family members", "earning_member": "Earning members", "monthly_income": "Monthly income", "agri_income": "Agricultural income", "business_income": "Business income", "other_income": "Other income", "total_monthly_income": "Total monthly income", "monthly_expenses": "Monthly expenses", "existing_loan_emi": "Existing loan EMI", "proposed_loan_emi": "Proposed monthly EMI", "proposedHint": "If left blank, the server may calculate the monthly equivalent.", "invalid": "Enter at least one valid value. Counts must be 0–127, earning members must not exceed family members, and money must be 0–999999.99 with at most two decimals.", "unavailable": "The application response did not include household information. Refresh before changing it.", "notIncluded": "No household assessment included.", "saved": "A household assessment was returned for this application.", "notSaved": "No household assessment was returned for this application.", "clearNote": "Submitting with this unchecked will remove the saved household assessment."},
         "household": {
           "title": "Household Assessment",
           "subtitle": "Income, non-loan expenses & FOIR",
@@ -6377,6 +6577,7 @@
           "showAcct": "Show account number",
           "hideAcct": "Hide account number",
           "maskedAccountPreview": "Masked Account: {masked}",
+          "savingsUnverified": "Some savings accounts cannot be verified because approval, operational status, closing date or savings details are missing. They cannot be selected.",
           "singleSbAutoSelected": "Single active savings account auto-selected.",
           "multipleSbPrompt": "{count} active savings accounts found; select the target account."
         },
@@ -6390,9 +6591,20 @@
           "groupLabel": "Select Group (JLG / SHG)",
           "groupHint": "Branch and centre auto-populate from the selected group.",
           "groupMeta": "Branch: {branch} · Centre: {center}",
-          "headerContractNote": "Verified LoanApplicationBulkAdd contract stores tenure, repayment unit, and disbursement mode at the group header level. Per-member tenure/payment overrides are BACKEND_REQUIRED."
+          "headerContractNote": "Verified LoanApplicationBulkAdd contract stores tenure, repayment unit, and disbursement mode at the group header level. Per-member tenure/payment overrides are BACKEND_REQUIRED.",
+          "memberContractNote": "Each member has their own purpose, tenure and payment destination. The selected scheme and officer apply to all members."
         },
         "groupMemberDrawer": {
+          "borrowerNotVerified": "The selected group member could not be verified as an eligible borrower.",
+          "eligibilityChecking": "Checking borrower eligibility...",
+          "eligibilityPending": "The borrower lookup reports a pending application: {reference}.",
+          "previousAccount": "Previous loan account",
+          "previousNone": "No previous loan",
+          "previousOutstanding": "Previous outstanding",
+          "memberRemarks": "Member remarks",
+          "previousInvalid": "The selected previous account or amount could not be verified.",
+          "previousUnavailable": "Previous loan accounts could not be verified.",
+
           "addTitle": "Add Group Member",
           "editTitle": "Edit Group Member",
           "viewTitle": "View Group Member Details",
@@ -6407,8 +6619,8 @@
           "rosterLoading": "Loading group roster…",
           "rosterEmpty": "No matching members found in this group roster.",
           "rosterLoadError": "Could not load group roster.",
-          "kycOk": "KYC OK",
-          "kycPending": "KYC Pending",
+          "kycOk": "Verified document",
+          "kycPending": "No verified document",
           "alreadyInGroup": "Added",
           "pageIndicator": "Page {page} of {lastPage}",
           "prevPage": "Prev",
@@ -6416,6 +6628,7 @@
           "loanPurpose": "Member Loan Purpose",
           "loanPurposePlaceholder": "Enter business or income purpose",
           "headerTermsNote": "Group Header governs Tenure ({tenure} · {schedule}) and Payment Mode #{mode} for persistence (member-level overrides BACKEND_REQUIRED).",
+          "goToHeader": "Review group header",
           "memberQuotationTitle": "Member Repayment Preview",
           "historyLoadWarning": "Historical loan records could not be loaded.",
           "errors": {
@@ -6424,7 +6637,9 @@
             "amountRequired": "Enter a requested amount greater than zero.",
             "validSlabRequired": "Requested amount must resolve cleanly to a single active ROI slab.",
             "tenureExceedsSlab": "Group tenure exceeds this member slab maximum of {max} installments."
-          }
+          },
+          "memberTermsInvalid": "Choose a valid purpose, tenure, server quotation and payment destination.",
+          "householdUnavailable": "Detailed household data cannot be saved for member-specific applications under the current database contract."
         },
         "groupTable": {
           "title": "Participating Group Members ({count})",
@@ -6466,7 +6681,21 @@
           "installments": "Installment Totals"
         },
         "charges": {
+          "waiverReasonRequired": "A waiver reason is required.",
+          "pendingStatus": "Pending",
+          "collectedStatus": "Collected",
+
           "previewSafetyNotice": "Charge previews never create savings debits, financial transactions, or accounting vouchers until authorized collection.",
+          "slabChargesTitle": "Applicable slab charges",
+          "slabChargesSubtitle": "Current server quotation for the selected loan terms. Saved charges below are the application record.",
+          "slabAutomaticNotice": "Application-stage charges are attached by the server when the application is saved. Other charges apply at their respective stages.",
+          "slabQuoteUnavailable": "Complete the loan details and obtain a valid quotation to see slab charges.",
+          "noSlabCharges": "No charges were returned for this slab.",
+          "someQuotesUnavailable": "Some members do not yet have a valid quotation; their charges are not shown.",
+          "stageApplication": "Application",
+          "stageSanction": "Sanction",
+          "stageDisbursement": "Disbursement",
+          "additionalCharges": "Add an extra charge",
           "schemeChargesTitle": "Scheme Applicable Charges",
           "schemeChargesSubtitle": "Configured charges and tax rules on selected scheme",
           "countBadge": "{count} configured",
@@ -6506,6 +6735,10 @@
           }
         },
         "guarantor": {
+          "consentUpload": "Consent document",
+          "consentUploadHint": "PDF, JPG or PNG up to 5 MB. A selected file replaces the path.",
+          "consentUploadAfterSave": "Save the application first to upload a consent document.",
+          "requirementUnknown": "Scheme requirement is unavailable; confirm with the loan officer.",
           "title": "Loan Guarantors",
           "requiredSubtitle": "Selected scheme requires at least one eligible guarantor.",
           "optionalSubtitle": "Guarantors are optional for the selected scheme.",
@@ -6530,12 +6763,17 @@
           "errors": {
             "memberRequired": "Select a guarantor member.",
             "selfNotAllowed": "Primary borrower or joint holders cannot guarantee their own loan.",
+            "invalidConsentFile": "Choose a PDF, JPG or PNG file up to 5 MB.",
+            "relationshipTooLong": "Relationship must be at most 50 characters.",
             "relationshipRequired": "Select the relationship with borrower.",
             "invalidAmount": "Enter a valid guarantee amount.",
             "saveFailed": "Could not save guarantor."
           }
         },
         "mortgage": {
+          "requirementUnknown": "Scheme requirement is unavailable; confirm with the loan officer.",
+          "expiryDate": "Expiry date",
+          "invalidDates": "Execution cannot be in the future, and expiry cannot be before execution.",
           "title": "Mortgage & Collateral",
           "requiredSubtitle": "Selected scheme requires pledged collateral.",
           "optionalSubtitle": "Collateral details are optional for the selected scheme.",
@@ -6576,6 +6814,15 @@
           }
         },
         "projects": {
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "startDate": "Project start date",
+          "existingProject": "Existing project",
+          "yes": "Yes",
+          "no": "No",
+          "invalidCoordinates": "Enter a latitude from -90 to 90 and a longitude from -180 to 180.",
+          "otherFunding": "Other funding",
+          "fundingExceeds": "Funding components cannot exceed the total project cost.",
           "title": "Loan Project & Business Activity",
           "subtitle": "Business profile, project cost, contribution, and projected income",
           "savedBadge": "Saved",
@@ -6605,6 +6852,9 @@
           }
         },
         "review": {
+          "supportingIncomplete": "Required supporting records are missing. The application can be saved, but is not ready for the next stage.",
+          "reviewBeforeSave": "Review these details before saving the application.",
+
           "title": "Review Loan Application",
           "backToEdit": "Back to Edit",
           "confirmSubmit": "Submit Application",
@@ -6655,6 +6905,11 @@
           "updated": "Loan application updated successfully."
         },
         "errors": {
+          "editNotAllowed": "This application cannot be edited in its current status or after a loan account has opened.",
+          "readBackRequired": "The application was saved, but its details could not be read. Retry the read without submitting again.",
+          "previousAccountInvalid": "Check the selected previous account and outstanding amount.",
+          "borrowerLookupUnavailable": "Borrower eligibility could not be verified. Retry the eligibility lookup before submitting.",
+          "borrowerNotVerified": "The selected borrower could not be verified as eligible.",
           "loadEditFailed": "Could not load loan application for editing.",
           "dateRequired": "Application date is required.",
           "branchRequired": "Branch is required.",
@@ -6668,7 +6923,7 @@
           "fieldOfficerRequired": "Select an assigned field officer.",
           "groupMembersRequired": "Add at least one member from the group roster.",
           "invalidGroupMemberRow": "Member {name} has incomplete or invalid amount/purpose/slab values.",
-          "guarantorRequiredByScheme": "This scheme requires at least one active guarantor before submission.",
+          "guarantorRequiredByScheme": "This scheme requires an active guarantor for the later approval stage.",
           "mortgageRequiredByScheme": "This scheme requires at least one pledged collateral asset before submission.",
           "fixValidationBeforeSave": "Please resolve the highlighted validation errors before saving.",
           "saveFailed": "Could not save loan application."
@@ -6721,7 +6976,11 @@
           "actionBy": "Action: {name}",
           "outcome": "Outcome: {result}",
           "amount": "Amount: {amount}",
-          "ref": "Ref: {ref}"
+          "ref": "Ref: {ref}",
+          "batchMemberLabel": "Batch member application",
+          "batchNote": "Member-specific group batch — select an individual member application to inspect its timeline.",
+          "missingAssessmentNote": "Credit Assessment is evaluated dynamically by LoanEligibilityCheck and is not persisted as a separate timestamped timeline event.",
+          "missingRecommendationNote": "Independent Credit Recommendation events are not persisted by the current backend contract."
         },
         "lifecycle": {
           "checklistTitle": "Document & KYC Verification Checklist",
@@ -6751,8 +7010,10 @@
             "approval": "Loan Approval / Sanction",
             "agreement": "Loan Agreement & Documentation",
             "accountCreated": "Loan Account Creation",
-            "disbursement": "Loan Disbursement"
-          }
+            "disbursement": "Loan Disbursement",
+            "closed": "Loan Closure"
+          },
+          "unrecordedNote": "Not separately persisted in backend timeline"
         }
       },
       "creditAssessment": {
@@ -6764,6 +7025,135 @@
           "requested": "Requested",
           "purpose": "Purpose",
           "recommendation": "Recommendation"
+        },
+        "assessEligibility": "Assess eligibility",
+        "modalTitle": "Internal Loan Credit Assessment — {appNo}",
+        "modalSubtitle": "{borrower} · Applied: {amount}",
+        "recommendation": {
+          "title": "Credit recommendation",
+          "notSanction": "A recommendation is not a sanction. Mandatory checks and CIBIL restrictions still apply.",
+          "decision": "Recommendation",
+          "approve": "Approve",
+          "conditional": "Conditional",
+          "revision": "Revision",
+          "reject": "Reject",
+          "amount": "Recommended amount",
+          "tenure": "Recommended tenure",
+          "notes": "Assessment notes",
+          "conditions": "Conditions",
+          "condition": "Condition",
+          "remove": "Remove",
+          "addCondition": "Add condition",
+          "save": "Save recommendation",
+          "saving": "Saving?",
+          "invalid": "Check notes, amount, tenure and conditions.",
+          "baselineError": "History could not be read; nothing was submitted.",
+          "uncertain": "The save outcome is uncertain. Do not submit again; check history.",
+          "reconcileError": "History could not be reconciled. Retry the history check.",
+          "saved": "Recommendation saved.",
+          "savedRefreshError": "Recommendation saved, but some details could not be refreshed.",
+          "checkHistory": "Check history",
+          "possibleMatches": "Possible matching audit records",
+          "newRecommendation": "Record another recommendation",
+          "history": "Recommendation history",
+          "loading": "Loading history?",
+          "historyError": "History unavailable or access denied.",
+          "empty": "No saved recommendations.",
+          "officerId": "Officer ID",
+          "time": "Time",
+          "historicalSnapshot": "Historical eligibility snapshot",
+          "previous": "Previous",
+          "next": "Next",
+          "page": "Page {page} of {total}"
+        },
+        "internalReportBanner": "Internal Loan Assessment Report — Not an official CIBIL / Credit Bureau report.",
+        "loadAssessmentError": "Failed to load credit assessment report.",
+        "unavailable": "Unavailable",
+        "allMembers": "All members",
+        "memberFilter": "Filter member checks",
+        "batchMemberSelect": "Batch member application",
+        "sections": {
+          "overview": "1. Borrower & Application Summary",
+          "creditExposure": "2. Existing Loan & Credit Exposure",
+          "householdIncome": "3. Household & Income Capacity",
+          "foirRatio": "4. Repayment-to-Income Ratio (FOIR)",
+          "previousLoans": "5. Previous Loan Performance",
+          "eligibilityTable": "6. Eligibility Rule Evaluation",
+          "savingsLink": "7. Savings Linkage",
+          "bureauAndScore": "8. Internal Score & Bureau Verification",
+          "recommendation": "9. Assessment Outcome & Field Recommendation"
+        },
+        "labels": {
+          "borrower": "Borrower",
+          "refCode": "Member ID",
+          "appType": "Application type",
+          "branchFo": "Branch & officer",
+          "scheme": "Loan scheme",
+          "purpose": "Loan purpose",
+          "loanCycle": "Loan cycle",
+          "appliedAmount": "Applied amount",
+          "tenureFreq": "Tenure & frequency",
+          "roi": "Interest rate",
+          "activeLoans": "Active loans",
+          "closedLoans": "Closed loans",
+          "outstandingPrincipal": "Outstanding principal",
+          "overdueAmount": "Overdue amount",
+          "maxDpd": "Max days past due (DPD)",
+          "monthlyIncome": "Monthly income",
+          "incomeBasis": "Income basis",
+          "incomeBasisHousehold": "Saved household assessment (mst_loan_application_household)",
+          "incomeBasisMember": "Member registration / application record",
+          "incomeBasisBulkMember": "Group member application breakdown",
+          "monthlyExpenses": "Monthly expenses",
+          "householdNotPersisted": "Detailed household breakdown (mst_loan_application_household) is not persisted by the backend.",
+          "internalDebt": "Internal monthly obligations",
+          "externalDebt": "External monthly obligations",
+          "existingObligation": "Total existing obligation",
+          "proposedInstallment": "Proposed monthly-equivalent installment",
+          "totalObligations": "Total repayment obligations",
+          "disposableIncome": "Estimated disposable surplus",
+          "foirPercent": "FOIR %",
+          "maxEligibleAmount": "Max eligible amount",
+          "savingsRequired": "Savings-linked product",
+          "savingsBalance": "Savings balance",
+          "requiredSavings": "Required savings",
+          "savingsPassed": "Savings check",
+          "chkCibilEnabled": "CIBIL gate setting (ChkCibil)",
+          "bureauStatus": "Bureau verification status",
+          "bureauUnavailable": "Bureau verification unavailable (CIBIL integration not active).",
+          "internalScore": "Internal score",
+          "scoreUnavailable": "Internal credit score unavailable.",
+          "fieldRecommended": "Field officer recommended amount",
+          "fieldRemarks": "Field officer notes",
+          "noIndependentRecommendation": "No separate credit-officer recommendation record is persisted by the backend.",
+          "enabled": "Enabled",
+          "disabled": "Disabled",
+          "yes": "Yes",
+          "no": "No",
+          "passed": "Passed",
+          "failed": "Failed",
+          "notEvaluated": "Not evaluated",
+          "noPreviousLoans": "No previous loan history returned.",
+          "disbursed": "Disbursed",
+          "outstanding": "Outstanding",
+          "status": "Status"
+        },
+        "table": {
+          "member": "Member",
+          "parameter": "Parameter",
+          "rule": "Configured rule",
+          "actual": "Actual value",
+          "mandatory": "Mandatory status",
+          "result": "Evaluation result",
+          "mandatoryBadge": "Mandatory",
+          "advisoryBadge": "Advisory",
+          "nullMandatoryNote": "{count} check(s) could not be evaluated; mandatory rules with null outcome are not treated as passed."
+        },
+        "verdict": {
+          "passedTitle": "Eligibility Gate Passed",
+          "passedDesc": "All mandatory configured eligibility rules passed.",
+          "failedTitle": "Eligibility Gate Failed",
+          "failedDesc": "One or more mandatory eligibility rules failed or lacked required data."
         }
       },
       "fieldVerification": {
@@ -6865,6 +7255,74 @@
             "foRequired": "Select a field officer.",
             "saveFailed": "Field verification could not be saved."
           }
+        },
+        "overview": {
+          "applicationNo": "Application no",
+          "applicant": "Applicant & member code",
+          "applicationType": "Application type",
+          "individualType": "Individual",
+          "groupMemberType": "Group / Batch member",
+          "groupBatchRef": "Group / Batch reference",
+          "branchCenter": "Branch & centre",
+          "fieldOfficer": "Assigned field officer",
+          "scheme": "Loan scheme",
+          "purpose": "Loan purpose",
+          "appliedAmount": "Applied amount",
+          "tenure": "Loan tenure",
+          "frequency": "Repayment frequency",
+          "roi": "Applied ROI",
+          "estimatedInstallment": "Estimated installment",
+          "loanCycle": "Loan cycle",
+          "existingOutstanding": "Existing loan outstanding",
+          "status": "Application status",
+          "unavailable": "Unavailable"
+        },
+        "workspace": {
+          "backToQueue": "Back to verification queue",
+          "overviewTitle": "Verified Application Overview",
+          "entryTitle": "Field Verification Entry",
+          "checklistTitle": "Mandatory Verification Checklist",
+          "checklistHint": "Positive verification requires all 5 physical checks plus uploaded photograph evidence.",
+          "allVerifiedLabel": "Overall verification status (server-derived)",
+          "allVerifiedComplete": "All 5 checks complete",
+          "allVerifiedPending": "Incomplete",
+          "checks": {
+            "applicant_verified": "1. Applicant Identity Verified",
+            "residence_verified": "2. Residence Verified",
+            "income_verified": "3. Income Source Verified",
+            "business_verified": "4. Business or Loan Purpose Verified",
+            "doc_photo_verified": "5. Documents and Photographs Verified"
+          },
+          "scheduleVisitDate": "Scheduled visit date",
+          "gpsRequiredNote": "GPS required by FieldGPS policy for Positive verification.",
+          "gpsOptionalNote": "GPS coordinates optional under current policy; capture when on site.",
+          "gpsUnknownNote": "FieldGPS setting could not be confirmed; capture GPS if available.",
+          "gpsPermissionHint": "Location permission is requested only when you tap Capture device GPS.",
+          "retryGps": "Retry GPS",
+          "photoSectionTitle": "Verification Photograph",
+          "photoHelp": "Accepted formats: JPG, JPEG, PNG, WEBP up to 5 MB. Private authenticated storage only.",
+          "takePhoto": "Capture with camera",
+          "chooseFile": "Select photo file",
+          "replacePhoto": "Replace photo",
+          "removePhoto": "Remove photo",
+          "existingPhotoNotice": "Saved photograph verified via protected endpoint.",
+          "photoTypeError": "Unsupported file format. Select JPG, JPEG, PNG, or WEBP.",
+          "photoSizeError": "Selected photograph exceeds 5 MB maximum limit.",
+          "photoEmptyError": "Selected file is empty.",
+          "editVisit": "Edit visit",
+          "geoSecureContext": "GPS capture requires HTTPS or localhost secure context."
+        },
+        "validation": {
+          "appRequired": "Select a loan application.",
+          "dateRequired": "Visit / inspection date is required.",
+          "foRequired": "Select an assigned field officer.",
+          "resultRequired": "Select an inspection result.",
+          "recommendedInvalid": "Enter a positive recommended amount.",
+          "recommendedExceedsApplied": "Recommended amount cannot exceed applied amount.",
+          "checklistIncomplete": "All 5 verification checks must be ticked for a Positive result.",
+          "photoRequired": "A verification photograph (JPG/JPEG/PNG/WEBP ≤ 5 MB) is required for Positive result.",
+          "gpsRequired": "Valid GPS latitude and longitude are required when FieldGPS is active.",
+          "gpsRange": "Enter valid GPS coordinates (latitude -90..90, longitude -180..180)."
         }
       },
       "approval": {
@@ -6877,7 +7335,129 @@
           "rate": "Rate",
           "duration": "Duration",
           "approver": "Approver",
-          "status": "Status"
+          "status": "Status",
+          "appliedAmount": "Applied amount",
+          "foRecommended": "FO recommended",
+          "fieldVisit": "Field visit",
+          "pendingCommittee": "Pending committee"
+        },
+        "tabs": {
+          "pending": "Pending committee approval",
+          "decided": "Sanctioned & decided history"
+        },
+        "actions": {
+          "viewKfs": "View KFS",
+          "sanctionDecide": "Sanction / decide",
+          "cancel": "Cancel",
+          "processing": "Processing…",
+          "approveSubmit": "Approve & sanction loan",
+          "rejectSubmit": "Reject application",
+          "revisionSubmit": "Send for revision"
+        },
+        "modal": {
+          "title": "Sanction Appraisal & Key Facts Statement — {number}",
+          "subtitle": "{borrower} · Scheme: {scheme} · Applied: {applied} · FO Rec: {recommended}",
+          "footerHint": "Approving opens a Loan Account and generates a schedule without posting disbursement.",
+          "repricingAlert": "Repricing notice: applied rate ({appRate}%) differs from proposed sanction rate ({sanctionRate}%).",
+          "sanctionBlocked": "Sanction readiness blocked: {reasons}",
+          "sanctionNotReadyFallback": "Sanction readiness check did not return sanction_ready = true.",
+          "remarksRequired": "Remarks are mandatory when rejecting or requesting revision.",
+          "financialMismatch": "The sanction preview is incomplete or its financial amounts do not reconcile. Approval is blocked.",
+          "stalePreviewHint": "Sanction terms changed — refreshing Key Facts Statement preview before enabling approval.",
+          "makerCheckerNote": "Maker-checker & authority rules are enforced on the server when recording committee decisions."
+        },
+        "sections": {
+          "dossier": "Verified Application & Appraisal Dossier (Read-Only)",
+          "borrowerTerms": "Borrower & Original Application",
+          "verificationEvidence": "Field Verification & Photograph",
+          "creditEligibility": "Credit & Eligibility Summary",
+          "childrenSummary": "Guarantors, Collateral, Project & Charges",
+          "previousLoans": "Previous Loans",
+          "sanctionTerms": "Sanction Terms",
+          "kfsSummary": "Key Facts Statement (KFS)",
+          "deductionsByStage": "Charges & Deductions by Stage",
+          "schedulePreview": "Repayment Schedule Preview",
+          "committeeDecision": "Committee Decision"
+        },
+        "fields": {
+          "sanctionedAmount": "Sanctioned amount",
+          "interestRate": "Interest rate (%)",
+          "duration": "Sanctioned duration",
+          "repaySchedule": "Repayment schedule",
+          "moratoriumDays": "Moratorium days",
+          "firstDueDate": "First due date",
+          "remarks": "Committee remarks",
+          "remarksPlaceholder": "Record approval rationale or rejection/revision grounds…",
+          "scheduleOptions": {
+            "daily": "1 — Daily",
+            "weekly": "2 — Weekly",
+            "monthly": "3 — Monthly (Amortized)",
+            "balloon": "4 — Balloon (Terminal Principal)"
+          }
+        },
+        "kfs": {
+          "sanctionedPrincipal": "Sanctioned principal",
+          "annualRoi": "Annual ROI",
+          "interestMethod": "Interest method",
+          "tenureSchedule": "Tenure & schedule",
+          "scheduleDurationGroup4": "Repayment duration code 4 ({method})",
+          "installmentAmount": "Installment amount",
+          "totalInterest": "Total interest",
+          "totalRepayment": "Total repayment",
+          "applicationCharges": "Application stage charges",
+          "sanctionCharges": "Sanction stage charges",
+          "disbursementCharges": "Disbursement stage charges",
+          "netDisbursement": "Net disbursement",
+          "apr": "Effective APR",
+          "aprUnavailable": "Unavailable",
+          "firstDue": "First due date",
+          "lastDue": "Last due date",
+          "schedulePartialNote": "Preview showing first {shown} of {total} installments — incomplete schedule is not extrapolated.",
+          "noDeductions": "No deductions returned for these terms."
+        },
+        "decisions": {
+          "approve": "1 — Approved (Open Loan Account)",
+          "revision": "3 — Revision (Send for Resubmission)",
+          "reject": "2 — Rejected"
+        },
+        "toast": {
+          "sanctionedWithAc": "Loan sanctioned. Account {accountNo} opened.",
+          "sanctioned": "Loan sanctioned.",
+          "decisionSaved": "Committee decision recorded.",
+          "slabChargesTitle": "Sanctioned slab charges saved",
+          "slabChargesTotal": "Total slab charges: {amount}"
+        },
+        "dossier": {
+          "jointHolders": "Joint holders",
+          "noJointHolders": "None",
+          "visitResult": "Inspection result",
+          "checklistVerified": "{count}/5 checks verified",
+          "noInspection": "No field inspection loaded.",
+          "noPhoto": "No verification photograph available.",
+          "foir": "FOIR %",
+          "mandatoryChecks": "Mandatory rules",
+          "bureauStatus": "Bureau verification",
+          "guarantors": "Guarantors",
+          "mortgages": "Collateral / Mortgages",
+          "project": "Project",
+          "charges": "Application charges",
+          "freezes": "Deposit freezes",
+          "none": "None",
+          "loadingDossier": "Loading application dossier…"
+        },
+        "handoff": {
+          "batchMappingIncomplete": "Batch account mapping could not be verified. Refresh and reconcile before disbursement.",
+          "title": "Sanctioned: Application {number}",
+          "accountReady": "Loan account created",
+          "accountPending": "Account lookup pending",
+          "summary": "{borrower} · Sanctioned {amount} · Account #{accountNo}",
+          "accountUnassigned": "Unassigned",
+          "batchContext": "Group {group} · Member Batch #{batchId}",
+          "selectBatchMember": "Batch member account",
+          "goToDisbursement": "Proceed to Disbursement",
+          "noVerifiedAccountId": "Loan account ID is unavailable; verify account list before disbursing.",
+          "dismiss": "Dismiss",
+          "disburseAction": "Disburse"
         }
       },
       "disbursement": {
@@ -6894,7 +7474,8 @@
           "net": "Net",
           "mode": "Mode",
           "tranche": "Tranche",
-          "status": "Status"
+          "status": "Status",
+          "otherDeductionTag": "Other {amount}"
         },
         "tranche": {
           "final": "Final",
@@ -6904,7 +7485,8 @@
           "totalGross": "Total disbursed (gross)",
           "netPaid": "Net paid out",
           "pending": "Pending checker authorization",
-          "finalSettled": "Final tranches settled"
+          "finalSettled": "Final tranches settled",
+          "pageScopeNote": "Page metrics across {count} visible rows (total matching: {total})"
         },
         "filters": {
           "search": "Search",
@@ -6949,7 +7531,8 @@
           "createdBy": "Created by",
           "approvedBy": "Approved by",
           "remarks": "Remarks",
-          "dash": "—"
+          "dash": "—",
+          "bankVoucherDisclaimer": "Accounting voucher posted for bank transfer; external bank UTR settlement must be reconciled separately."
         },
         "modal": {
           "title": "Disburse sanctioned loan",
@@ -7010,13 +7593,64 @@
             "chequeRequired": "Cheque number is required for cheque payment.",
             "referenceRequired": "Reference / UTR number is required for bank transfer.",
             "sbRequired": "Select the borrower's savings account for S/B credit.",
-            "submitFailed": "Loan disbursement could not be recorded."
-          }
+            "submitFailed": "Loan disbursement could not be recorded.",
+            "otherDeductionInvalid": "Other deduction must be zero or positive.",
+            "unsupportedMode": "Only Cash (1), Bank transfer (3), and S/B account (4) disbursement modes are supported.",
+            "referenceMaxLen": "UTR / reference number must not exceed 20 characters.",
+            "remarksTooLong": "Remarks must not exceed 200 characters.",
+            "earlyFinalConfirmRequired": "Confirm early final tranche adjustment before saving.",
+            "uncertainTimeout": "The disbursement request timed out or lost connection. Reconcile and refresh the account before retrying so no duplicate entry is created.",
+            "date_future": "Disbursement date cannot be in the future.",
+            "date_beforeLoanDate": "Disbursement date cannot be before the loan sanction date.",
+            "date_beforePreviousTranche": "Disbursement date cannot be earlier than the previous tranche date."
+          },
+          "schemePurpose": "Scheme & purpose",
+          "roiTenure": "ROI & tenure",
+          "installmentLabel": "Scheduled EMI",
+          "earlyFinalWarning": "You marked Final Tranche with an amount less than the remaining undisbursed balance. Final disbursed principal will differ from sanctioned principal and the repayment schedule may be rebuilt by the server.",
+          "earlyFinalConfirm": "I confirm closing disbursement early at this reduced principal and rebuilding the schedule.",
+          "beneficiaryDestination": "Registered beneficiary bank destination (read-only)",
+          "summaryTitle": "Authoritative disbursement preview",
+          "previewVerified": "Verified",
+          "previewOutdated": "Updating…",
+          "chargesLabel": "Charge deductions",
+          "remainingPrincipal": "Remaining undisbursed after tranche",
+          "selectAccountHint": "Select an active sanctioned loan account to load authoritative deductions.",
+          "reconcileAction": "Reconcile & Refresh Account",
+          "postingSummaryTitle": "Disbursement posting summary",
+          "rescheduleStatus": "Schedule rescheduling status",
+          "savingsPostStatus": "Savings posting status",
+          "savingsCandidateNotice": "These are candidate accounts. The server validates approval and eligibility when disbursement is submitted.",
+          "readbackLoading": "Refreshing account and schedule",
+          "readbackError": "Refresh failed. The disbursement succeeded; retry the read only.",
+          "readbackAmounts": "Principal: {principal} ? Interest: {interest} ? Amount receivable: {total}",
+          "savingsPending": "Savings credit pending approval",
+          "savingsUnknown": "Savings credit status unavailable",
+          "savingsCreditTitle": "Savings Account (S/B) Credit",
+          "savingsTransNo": "Savings Trans No",
+          "savingsBalanceAfter": "Balance After Credit",
+          "savingsVoucherNo": "Savings Voucher",
+          "scheduleSummaryLine": "{count} installments · EMI {emi} · Final due {finalDate}"
         },
         "toast": {
           "pendingApproval": "Disbursement recorded and sent for checker approval",
           "settled": "Disbursement {number} settled successfully",
-          "decisionUpdated": "Disbursement approval decision updated"
+          "decisionUpdated": "Disbursement approval decision updated",
+          "rejectedRemoved": "Pending disbursement rejected and removed from active queue"
+        },
+        "handoffBanner": "Filtered for Loan Account #{accountId} from Approval handoff.",
+        "showAllAccounts": "Show all disbursements",
+        "approve": {
+          "title": "Checker Review: {number}",
+          "subtitle": "Verify loan payout authorization for Account {account}",
+          "reject": "Reject Payout",
+          "confirm": "Approve & Post Voucher",
+          "pendingNotice": "Pending checker authorization. Approve to post disbursement voucher and schedule, or reject with remarks.",
+          "remarksLabel": "Checker Decision Remarks",
+          "remarksPlaceholder": "Add decision notes (mandatory when rejecting)...",
+          "rejectDeleteHint": "Rejecting a pending disbursement deletes the pending row while preserving the audit trail.",
+          "remarksRequired": "Remarks are mandatory when rejecting a pending disbursement.",
+          "decisionFailed": "Failed to process disbursement approval decision."
         }
       },
       "recovery": {
@@ -7138,7 +7772,9 @@
           "upcomingHint": "{count} upcoming",
           "scheduledEmi": "Scheduled EMI",
           "nextDueHint": "Next due {date}",
-          "noNextDue": "No upcoming due"
+          "noNextDue": "No upcoming due",
+          "disbursedOutstanding": "Disbursed {disbursed} · O/S {outstanding}",
+          "overdueHint": "Overdue {amount}"
         },
         "columns": {
           "installment": "#",
@@ -7147,7 +7783,11 @@
           "interest": "Interest",
           "emiTotal": "EMI total",
           "balance": "Balance",
-          "status": "Status"
+          "status": "Status",
+          "paidBreakdown": "Paid (P / I / Adv)",
+          "waived": "Waived",
+          "balanceDue": "Balance due",
+          "receiptNo": "Receipt no"
         },
         "status": {
           "current": "Current",
@@ -7162,6 +7802,120 @@
           "exported": "Schedule exported",
           "nothingToExport": "Nothing to export yet",
           "nothingToPrint": "Nothing to print yet"
+        },
+        "asOnDateLabel": "As on date"
+      },
+      "loanBook": {
+        "title": "Active Loan Book",
+        "description": "Live portfolio ledger, DPD aging buckets, overdue breakdown, and account 360° drill-down.",
+        "dash": "—",
+        "disbursedLabel": "Disb",
+        "overdueLabel": "Overdue",
+        "emptyTitle": "No loan accounts found",
+        "emptyMessage": "Adjust bucket, status, or search filters to view loan book records.",
+        "metrics": {
+          "totalOutstanding": "Total Principal O/S",
+          "totalOverdue": "Total Overdue",
+          "parExposure": "PAR Exposure",
+          "npaExposure": "NPA Exposure",
+          "activeCount": "{active} active / {total} matching accounts",
+          "currentClosed": "{current} current · {closed} closed",
+          "accountCount": "{count} accounts",
+          "serverSummaryHint": "Awaiting summary totals"
+        },
+        "filters": {
+          "search": "Search",
+          "searchPlaceholder": "Account, app no, member, mobile…",
+          "bucket": "Aging bucket",
+          "allBuckets": "All buckets",
+          "status": "Account status",
+          "allStatuses": "All statuses",
+          "asOnDate": "As on date",
+          "branch": "Branch",
+          "allBranches": "All branches"
+        },
+        "buckets": {
+          "current": "Current (0 DPD)",
+          "par": "PAR",
+          "npa": "NPA",
+          "closed": "Closed",
+          "approvalPending": "Approval Pending"
+        },
+        "statuses": {
+          "active": "Active",
+          "closed": "Closed",
+          "approvalPending": "Approval Pending"
+        },
+        "columns": {
+          "account": "Loan / App No",
+          "borrower": "Borrower & Scheme",
+          "sanctionedDisbursed": "Sanctioned / Disbursed",
+          "outstanding": "Outstanding",
+          "nextDue": "Next Due",
+          "bucketDpd": "Bucket & Status",
+          "actions": "Actions"
+        },
+        "actions": {
+          "view": "Account 360°",
+          "schedule": "Schedule",
+          "disburse": "Disburse"
+        },
+        "detail": {
+          "title": "Loan Account {accountNo}",
+          "loading": "Loading account dossier…",
+          "emptySection": "No records recorded in this section.",
+          "applicationNo": "Application No",
+          "sanctioned": "Sanctioned",
+          "disbursed": "Disbursed",
+          "outstanding": "Principal O/S",
+          "overdue": "Overdue Amount",
+          "penaltyDue": "Penalty Due",
+          "interestRate": "Interest Rate",
+          "tenure": "Installments Paid",
+          "fieldOfficer": "Field Officer",
+          "dueDate": "Due Date",
+          "principal": "Principal",
+          "interest": "Interest",
+          "paid": "Paid",
+          "balanceDue": "Balance Due",
+          "status": "Status",
+          "refNo": "Reference",
+          "date": "Date",
+          "gross": "Gross",
+          "net": "Net",
+          "mode": "Mode",
+          "total": "Total",
+          "chargesCount": "Charges ({count})",
+          "guarantorsCount": "Guarantors ({count})",
+          "mortgagesCount": "Mortgages ({count})",
+          "openingBalance": "Opening Principal",
+          "closingBalance": "Closing Principal",
+          "narration": "Narration",
+          "debit": "Debit",
+          "credit": "Credit",
+          "balance": "Balance",
+          "tabs": {
+            "overview": "Overview",
+            "schedule": "Schedule",
+            "disbursements": "Disbursements",
+            "collections": "Collections",
+            "security": "Security & Charges",
+            "ledger": "Member Ledger"
+          }
+        },
+        "ledger": {
+          "selectAccount": "Select a loan account",
+          "fromDate": "From date",
+          "toDate": "To date",
+          "type": "Entry Type",
+          "dateOrderError": "To date cannot be earlier than From date.",
+          "emptyTitle": "No ledger entries",
+          "emptyMessage": "No disbursement, collection, or adjustment entries match this filter."
+        },
+        "errors": {
+          "loadFailed": "Loan book could not be loaded.",
+          "detailFailed": "Loan account details could not be loaded.",
+          "ledgerFailed": "Loan member ledger could not be loaded."
         }
       }
     }

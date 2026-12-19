@@ -15,6 +15,7 @@ import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
 import { useDebouncedValue } from "@/hooks";
 import { bffGet, bffMutate, isBffClientError } from "@/lib/client";
+import { STATUS_PENDING } from "@/features/deposits/savings-transaction/savings-transaction.constants";
 import { apiDateToIso, formatDateDMY } from "@/lib/date-format";
 import type { SiList, SiRow } from "./si-mandate.types";
 
@@ -108,7 +109,7 @@ export function SiMandateView({ enabled, canPickBranch }: { enabled: boolean; ca
     try {
       const result = await bffMutate<{ message: string; items: { status_cd: number; voucher_no: string }[] }>(path,
         { scheduleIds: ordered.map((row) => row.scheduleId) }, { timeoutMs: false, invalidateKeys: ["si-mandate:*", "deposits:savings-transactions:*"] });
-      const pending = result.items.some((item) => item.status_cd === 2);
+      const pending = result.items.some((item) => item.status_cd === STATUS_PENDING);
       const vouchers = result.items.map((item) => item.voucher_no).filter(Boolean).join(", ");
       setNotice({ tone: pending ? "warning" : "success", text: [result.message, pending ? t("pendingApproval") : vouchers].filter(Boolean).join(" · ") });
     } catch (err) {

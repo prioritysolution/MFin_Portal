@@ -2,11 +2,8 @@
 
 import { useEffect, useState } from "react";
 import {
-  Calendar,
   CheckCircle2,
-  Clock,
   Coins,
-  FileCheck2,
   FileText,
   History,
   Lock,
@@ -16,7 +13,6 @@ import {
   Shield,
   Trash2,
   UserCheck,
-  Users,
   X,
   XCircle,
 } from "lucide-react";
@@ -27,11 +23,12 @@ import { Modal } from "@/components/ui/Modal";
 import { SelectField, TextField } from "@/components/ui/Form";
 import { Alert } from "@/components/ui/Alert";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
-import { SAVINGS_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
-import { fetchDepositAccounts } from "@/features/deposits/savings/services/deposit-account-client";
 import { fetchApplOptions } from "@/features/master/appl-options";
 import { fetchChargeSetups } from "@/features/master/charges-setup";
 import { LoanLifecycleTimeline } from "./LoanLifecycleTimeline";
+import { LoanDepositLiens } from "../applications/components/LoanDepositLiens";
+import { householdKeys } from "../applications/utils/loan-household";
+import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
 import {
   APPL_STATUS_REJECTED,
   OPT_RELATION,
@@ -44,21 +41,18 @@ import {
   fetchLoanApplicationTimeline,
   fetchLoanEligibility,
   saveCharge,
-  saveDepositFreeze,
   saveGuarantor,
   saveMortgage,
-  saveProject,
 } from "../services/los-client";
 import type {
-  LoanApplicationCharge,
-  LoanApplicationDepositFreeze,
   LoanApplicationDetail,
-  LoanApplicationGuarantor,
-  LoanApplicationMortgage,
-  LoanApplicationProject,
   LoanApplicationTimelineEvent,
   LoanEligibilityResult,
 } from "../types/los.types";
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error && typeof error === "object" && "message" in error && typeof error.message === "string" ? error.message : fallback;
+}
 
 type LosApplicationDrawerProps = {
   applicationId: number | null;
@@ -87,6 +81,7 @@ export function LosApplicationDrawer({
 }: LosApplicationDrawerProps) {
   const format = useFormatter();
   const t = useTranslations("los.applications");
+  const tHousehold = useTranslations("los.applications.workspace.householdContract");
   const [tab, setTab] = useState<DrawerTab>("overview");
   const [detail, setDetail] = useState<LoanApplicationDetail | null>(null);
   const [timeline, setTimeline] = useState<LoanApplicationTimelineEvent[]>([]);
@@ -134,20 +129,6 @@ export function LosApplicationDrawer({
   const [mortgageModalOpen, setMortgageModalOpen] = useState(false);
   const [mortgageForm, setMortgageForm] = useState({ collateralTypeCd: "4", description: "", marketValue: "", ownershipTypeCd: "1", executionDate: "" });
 
-  const [freezeModalOpen, setFreezeModalOpen] = useState(false);
-  const [freezeForm, setFreezeForm] = useState({
-    depositAccountId: "",
-    freezeTypeCd: "2",
-    freezeAmount: "",
-  });
-  const [depositAccountOptions, setDepositAccountOptions] = useState<
-    { value: string; label: string }[]
-  >([]);
-  const [depositAccountsLoading, setDepositAccountsLoading] = useState(false);
-  const [depositAccountsError, setDepositAccountsError] = useState<
-    string | null
-  >(null);
-
   const [submittingChild, setSubmittingChild] = useState(false);
   const [childError, setChildError] = useToastText();
 
@@ -165,28 +146,30 @@ export function LosApplicationDrawer({
       // Fetch timeline and eligibility in background
       fetchLoanApplicationTimeline(id).then(setTimeline).catch(() => {});
       fetchLoanEligibility(id).then(setEligibility).catch(() => {});
-    } catch (err: any) {
-      setError(err?.message || "Failed to load application details");
+    } catch (err: unknown) {
+      setError(errorMessage(err, "Failed to load application details"));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (open && applicationId) {
-      setTab(initialTab);
-      setActionSuccess(null);
-      void loadData(applicationId);
-    } else {
-      setDetail(null);
-      setTimeline([]);
-      setEligibility(null);
-    }
-  }, [open, applicationId, initialTab]);
+    const timer = setTimeout(() => {
+      if (open && applicationId) {
+        setTab(initialTab);
+        setActionSuccess(null);
+        void loadData(applicationId);
+      } else {
+        setDetail(null); setTimeline([]); setEligibility(null);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [open, applicationId, initialTab, setActionSuccess]);
 
   useEffect(() => {
     if (!chargeModalOpen) return;
     let cancelled = false;
+    const timer = setTimeout(() => {
     setChargeOptionsLoading(true);
     setChargeOptionsError(null);
     void fetchChargeSetups("loan", { page: 1, perPage: 200, isActive: 1 })
@@ -211,14 +194,16 @@ export function LosApplicationDrawer({
       .finally(() => {
         if (!cancelled) setChargeOptionsLoading(false);
       });
+    }, 0);
     return () => {
-      cancelled = true;
+      cancelled = true; clearTimeout(timer);
     };
   }, [chargeModalOpen, t]);
 
   useEffect(() => {
     if (!guarantorModalOpen || !detail) return;
     let cancelled = false;
+    const timer = setTimeout(() => {
     setGuarantorOptionsLoading(true);
     setGuarantorOptionsError(null);
 
@@ -277,107 +262,12 @@ export function LosApplicationDrawer({
       .finally(() => {
         if (!cancelled) setGuarantorOptionsLoading(false);
       });
+    }, 0);
 
     return () => {
-      cancelled = true;
+      cancelled = true; clearTimeout(timer);
     };
   }, [detail, guarantorModalOpen, t]);
-
-  useEffect(() => {
-    if (!freezeModalOpen || !detail) return;
-    let cancelled = false;
-    setDepositAccountsLoading(true);
-    setDepositAccountsError(null);
-
-    const memberIds = new Set<number>();
-    if (detail.cust_type_cd === 2) {
-      memberIds.add(detail.cust_id_primary);
-      if (detail.cust_id_joint1) memberIds.add(detail.cust_id_joint1);
-      if (detail.cust_id_joint2) memberIds.add(detail.cust_id_joint2);
-    } else {
-      for (const member of detail.members ?? []) {
-        memberIds.add(member.customer_id);
-      }
-      if (memberIds.size === 0) {
-        memberIds.add(detail.cust_id_primary);
-      }
-    }
-
-    const alreadyFrozen = new Set(
-      (detail.deposit_freezes ?? [])
-        .filter((freeze) => !freeze.release_date)
-        .map((freeze) => freeze.deposit_account_id),
-    );
-
-    void Promise.all(
-      [...memberIds].map((memberId) =>
-        fetchDepositAccounts({
-          memberId,
-          depositTypeCd: SAVINGS_DEPOSIT_TYPE,
-          isClosed: false,
-          page: 1,
-          perPage: 50,
-        }).catch(() => ({ items: [], meta: null })),
-      ),
-    )
-      .then((results) => {
-        if (cancelled) return;
-        const options = results
-          .flatMap((result) => result.items)
-          .filter(
-            (account) =>
-              !account.isClosed &&
-              account.isActive &&
-              !alreadyFrozen.has(account.accountId),
-          )
-          .map((account) => {
-            const accountNo =
-              account.refAcNo ||
-              account.cbsAcNo ||
-              account.applNo ||
-              String(account.accountId);
-            const balance = account.availableBalance ?? account.currentBalance;
-            const balanceLabel =
-              balance != null
-                ? format.number(balance, {
-                    style: "currency",
-                    currency: "INR",
-                  })
-                : null;
-            return {
-              value: String(account.accountId),
-              label: [accountNo, account.schemeName, balanceLabel]
-                .filter(Boolean)
-                .join(" · "),
-            };
-          });
-
-        const unique = new Map(options.map((option) => [option.value, option]));
-        const next = [...unique.values()];
-        setDepositAccountOptions(next);
-        if (next.length === 1) {
-          setFreezeForm((current) =>
-            current.depositAccountId
-              ? current
-              : { ...current, depositAccountId: next[0].value },
-          );
-        }
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setDepositAccountOptions([]);
-        setDepositAccountsError(
-          err instanceof Error ? err.message : t("freezeModal.loadError"),
-        );
-      })
-      .finally(() => {
-        if (!cancelled) setDepositAccountsLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [detail, format, freezeModalOpen, t]);
 
   if (!open || !applicationId) return null;
 
@@ -390,6 +280,8 @@ export function LosApplicationDrawer({
     return "neutral";
   };
 
+  const currentUser = getStoredAuthUser();
+  const recoveryScope = currentUser ? `${currentUser.orgId}:${currentUser.userId}` : null;
   const isReadOnly =
     detail?.appl_status_cd === APPL_STATUS_REJECTED || detail?.stage === "rejected";
 
@@ -418,8 +310,8 @@ export function LosApplicationDrawer({
       setActionSuccess("Charge saved successfully");
       void loadData(detail.application_id);
       onApplicationUpdated?.();
-    } catch (err: any) {
-      setChildError(err?.message || "Failed to add charge");
+    } catch (err: unknown) {
+      setChildError(errorMessage(err, "Failed to add charge"));
     } finally {
       setSubmittingChild(false);
     }
@@ -432,8 +324,8 @@ export function LosApplicationDrawer({
       setActionSuccess("Charge removed");
       void loadData(detail.application_id);
       onApplicationUpdated?.();
-    } catch (err: any) {
-      setActionError(err?.message || "Failed to remove charge");
+    } catch (err: unknown) {
+      setActionError(errorMessage(err, "Failed to remove charge"));
     }
   };
 
@@ -454,8 +346,8 @@ export function LosApplicationDrawer({
       setActionSuccess("Guarantor attached successfully");
       void loadData(detail.application_id);
       onApplicationUpdated?.();
-    } catch (err: any) {
-      setChildError(err?.message || "Failed to attach guarantor");
+    } catch (err: unknown) {
+      setChildError(errorMessage(err, "Failed to attach guarantor"));
     } finally {
       setSubmittingChild(false);
     }
@@ -470,8 +362,8 @@ export function LosApplicationDrawer({
       setActionSuccess("Guarantor released");
       void loadData(detail.application_id);
       onApplicationUpdated?.();
-    } catch (err: any) {
-      setActionError(err?.message || "Failed to release guarantor");
+    } catch (err: unknown) {
+      setActionError(errorMessage(err, "Failed to release guarantor"));
     }
   };
 
@@ -492,8 +384,8 @@ export function LosApplicationDrawer({
       setActionSuccess("Collateral asset recorded");
       void loadData(detail.application_id);
       onApplicationUpdated?.();
-    } catch (err: any) {
-      setChildError(err?.message || "Failed to record mortgage");
+    } catch (err: unknown) {
+      setChildError(errorMessage(err, "Failed to record mortgage"));
     } finally {
       setSubmittingChild(false);
     }
@@ -508,44 +400,8 @@ export function LosApplicationDrawer({
       setActionSuccess("Collateral released");
       void loadData(detail.application_id);
       onApplicationUpdated?.();
-    } catch (err: any) {
-      setActionError(err?.message || "Failed to release collateral");
-    }
-  };
-
-  const handleAddDepositFreeze = async () => {
-    if (!detail) return;
-    setSubmittingChild(true);
-    setChildError(null);
-    try {
-      await saveDepositFreeze({
-        application_id: detail.application_id,
-        deposit_account_id: Number(freezeForm.depositAccountId),
-        freeze_type_cd: Number(freezeForm.freezeTypeCd),
-        freeze_amount: Number(freezeForm.freezeAmount),
-      });
-      setFreezeModalOpen(false);
-      setActionSuccess("Deposit lien freeze created");
-      void loadData(detail.application_id);
-      onApplicationUpdated?.();
-    } catch (err: any) {
-      setChildError(err?.message || "Failed to freeze deposit");
-    } finally {
-      setSubmittingChild(false);
-    }
-  };
-
-  const handleReleaseDepositFreeze = async (freezeId: number) => {
-    if (!detail) return;
-    const reason = window.prompt("Enter release reason for deposit freeze:");
-    if (!reason) return;
-    try {
-      await saveDepositFreeze({ freeze_id: freezeId, release_reason: reason, force: true }, "status");
-      setActionSuccess("Deposit lien released");
-      void loadData(detail.application_id);
-      onApplicationUpdated?.();
-    } catch (err: any) {
-      setActionError(err?.message || "Failed to release freeze");
+    } catch (err: unknown) {
+      setActionError(errorMessage(err, "Failed to release collateral"));
     }
   };
 
@@ -734,6 +590,40 @@ export function LosApplicationDrawer({
                     </dl>
                   </div>
                 </div>
+
+                {/* Household Assessment (Individual / Member-mode persisted record) */}
+                {detail.cust_type_cd === 2 && (
+                  <div className="rounded-xl border border-slate-200 p-4">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        {tHousehold("title")}
+                      </h3>
+                      {detail.household?.total_monthly_income != null ? (
+                        <span className="text-xs font-semibold text-teal-700">
+                          {tHousehold("total_monthly_income")}: {money(detail.household.total_monthly_income)}
+                        </span>
+                      ) : null}
+                    </div>
+                    {detail.household ? (
+                      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs sm:grid-cols-3">
+                        {householdKeys.map((key) => {
+                          const val = detail.household?.[key];
+                          const isCount = key === "family_member" || key === "earning_member";
+                          return (
+                            <div key={key} className="flex justify-between gap-2 border-b border-slate-100 pb-1">
+                              <dt className="text-slate-500">{tHousehold(key)}</dt>
+                              <dd className="font-semibold text-slate-900">
+                                {val == null ? "—" : isCount ? String(val) : money(val)}
+                              </dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+                    ) : (
+                      <p className="text-xs text-slate-500">{tHousehold("notSaved")}</p>
+                    )}
+                  </div>
+                )}
 
                 {/* Group Members (if JLG / Group) */}
                 {detail.cust_type_cd === 1 && detail.members && detail.members.length > 0 && (
@@ -1066,74 +956,8 @@ export function LosApplicationDrawer({
               </div>
             )}
 
-            {/* DEPOSIT FREEZES (LIEN) TAB */}
-            {tab === "freezes" && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-900">Deposit Account Liens</h3>
-                    <p className="text-xs text-slate-500">Hold on savings / term deposit balances as collateral</p>
-                  </div>
-                  {!isReadOnly && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      icon={Plus}
-                      onClick={() => {
-                        setFreezeForm({ depositAccountId: "", freezeTypeCd: "2", freezeAmount: "" });
-                        setChildError(null);
-                        setFreezeModalOpen(true);
-                      }}
-                    >
-                      Mark Lien
-                    </Button>
-                  )}
-                </div>
-
-                {detail.deposit_freezes.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-xs text-slate-500">
-                    No active deposit liens.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {detail.deposit_freezes.map((f) => (
-                      <div key={f.freeze_id} className="rounded-xl border border-slate-200 p-4 shadow-sm bg-white">
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <span className="text-[10px] font-bold text-indigo-600 tracking-wider uppercase">{f.freeze_reference_no}</span>
-                            <h4 className="font-bold text-sm text-slate-900">A/c: {f.deposit_account_no}</h4>
-                            <p className="text-xs text-slate-500">{f.deposit_type} · {f.holder_name}</p>
-                          </div>
-                          <Badge tone={f.release_date ? "neutral" : "warning"}>
-                            {f.release_date ? "Released" : f.freeze_type}
-                          </Badge>
-                        </div>
-                        <div className="mt-3 space-y-1 text-xs">
-                          <p><span className="text-slate-500">Frozen Lien Amount:</span> <span className="font-bold text-slate-900">{money(f.freeze_amount)}</span></p>
-                          <p><span className="text-slate-500">Available Balance:</span> {money(f.available_balance)}</p>
-                          <p><span className="text-slate-500">Date Marked:</span> {f.freeze_date ? f.freeze_date.slice(0, 10) : "—"}</p>
-                          {f.release_reason && (
-                            <p className="text-slate-500 italic">Release reason: {f.release_reason}</p>
-                          )}
-                        </div>
-                        {!isReadOnly && !f.release_date && (
-                          <div className="mt-3 border-t border-slate-100 pt-3 text-right">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => handleReleaseDepositFreeze(f.freeze_id)}
-                            >
-                              Release Lien
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+            {/* The shared workflow enforces scoped recovery and never forces a release. */}
+            {tab === "freezes" && <LoanDepositLiens applicationId={detail.application_id} detail={detail} recoveryScope={recoveryScope} readOnly={isReadOnly} />}
 
             {/* TIMELINE TAB */}
             {tab === "timeline" && (
@@ -1510,89 +1334,6 @@ export function LosApplicationDrawer({
         </div>
       </Modal>
 
-      {/* MODAL: MARK DEPOSIT LIEN FREEZE */}
-      <Modal
-        open={freezeModalOpen}
-        title={t("freezeModal.title")}
-        size="md"
-        onClose={() => setFreezeModalOpen(false)}
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="secondary"
-              onClick={() => setFreezeModalOpen(false)}
-            >
-              {t("freezeModal.cancel")}
-            </Button>
-            <Button
-              onClick={handleAddDepositFreeze}
-              icon={Lock}
-              disabled={
-                submittingChild ||
-                !freezeForm.depositAccountId ||
-                !freezeForm.freezeAmount
-              }
-            >
-              {submittingChild
-                ? t("freezeModal.saving")
-                : t("freezeModal.save")}
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-3">
-          <SelectField
-            label={t("freezeModal.depositAccount")}
-            value={freezeForm.depositAccountId}
-            required
-            placeholder={
-              depositAccountsLoading
-                ? t("freezeModal.loading")
-                : t("freezeModal.depositAccountPlaceholder")
-            }
-            options={[
-              {
-                value: "",
-                label: depositAccountsLoading
-                  ? t("freezeModal.loading")
-                  : t("freezeModal.depositAccountPlaceholder"),
-              },
-              ...depositAccountOptions,
-            ]}
-            disabled={
-              depositAccountsLoading || depositAccountOptions.length === 0
-            }
-            onChange={(v) =>
-              setFreezeForm((f) => ({ ...f, depositAccountId: v }))
-            }
-          />
-          {depositAccountsError ? (
-            <Alert tone="error">{depositAccountsError}</Alert>
-          ) : null}
-          {!depositAccountsLoading &&
-          !depositAccountsError &&
-          depositAccountOptions.length === 0 ? (
-            <Alert tone="warning">{t("freezeModal.empty")}</Alert>
-          ) : null}
-          <SelectField
-            label={t("freezeModal.freezeType")}
-            value={freezeForm.freezeTypeCd}
-            options={[
-              { value: "1", label: t("freezeModal.freezeTypeFull") },
-              { value: "2", label: t("freezeModal.freezeTypePartial") },
-            ]}
-            onChange={(v) => setFreezeForm((f) => ({ ...f, freezeTypeCd: v }))}
-          />
-          <TextField
-            label={t("freezeModal.freezeAmount")}
-            value={freezeForm.freezeAmount}
-            required
-            restrict="decimal"
-            placeholder={t("freezeModal.freezeAmountPlaceholder")}
-            onChange={(v) => setFreezeForm((f) => ({ ...f, freezeAmount: v }))}
-          />
-        </div>
-      </Modal>
     </div>
   );
 }

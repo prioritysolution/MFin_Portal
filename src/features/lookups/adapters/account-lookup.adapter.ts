@@ -1,8 +1,8 @@
-import type { SearchPageResult, SearchResultItem } from "@/components/shared/search";
+import type { ExactLookupOutcome, SearchPageResult, SearchResultItem } from "@/components/shared/search";
 import { fetchDepositAccounts } from "@/features/deposits/savings/services/deposit-account-client";
 import type { DepositAccount } from "@/features/deposits/savings/types/deposit-account.types";
 import { fetchSavingsCustomers } from "@/features/deposits/savings-transaction/services/savings-transaction-client";
-import type { SavingsCustomerAccount } from "@/features/deposits/savings-transaction/types/savings-transaction.types";
+import type { SavingsCustomer, SavingsCustomerAccount } from "@/features/deposits/savings-transaction/types/savings-transaction.types";
 
 export function matchesSavingsAccountDirectly(
   account: SavingsCustomerAccount,
@@ -67,6 +67,59 @@ export async function findExactSavingsAccountMatches(
 ): Promise<SavingsCustomerAccount[]> {
   const { matches } = await findExactSavingsAccountResult(keyword, signal);
   return matches;
+}
+
+export function savingsCustomerAccountToSearchItem(
+  account: SavingsCustomerAccount,
+  customer?: Pick<SavingsCustomer, "name" | "refCode" | "groupName">,
+): SearchResultItem<SavingsCustomerAccount> {
+  return {
+    id: account.accountId,
+    label: account.holderName || customer?.name || account.applNo,
+    code: account.fullAccountNo || account.applNo,
+    subtitle:
+      [
+        customer?.refCode,
+        customer?.groupName || account.groupName,
+        account.schemeName || account.schemeCode,
+      ]
+        .filter(Boolean)
+        .join(" · ") || null,
+    badge: account.statusDesc
+      ? {
+          label: account.statusDesc,
+          tone: account.statusCd === 1 ? "success" : "warning",
+        }
+      : null,
+    raw: account,
+  };
+}
+
+export async function searchSavingsCustomerAccounts(
+  keyword: string,
+  signal: AbortSignal,
+): Promise<SearchResultItem<SavingsCustomerAccount>[]> {
+  const result = await fetchSavingsCustomers(
+    { keyword: keyword.trim() || undefined, page: 1, perPage: 20 },
+    signal,
+  );
+  signal.throwIfAborted();
+  return result.items.flatMap((customer) =>
+    customer.accounts.map((account) => savingsCustomerAccountToSearchItem(account, customer)),
+  );
+}
+
+export async function exactLookupSavingsCustomerAccount(
+  keyword: string,
+  signal: AbortSignal,
+): Promise<ExactLookupOutcome<SavingsCustomerAccount>> {
+  const { matches, incomplete } = await findExactSavingsAccountResult(keyword, signal);
+  if (matches.length === 1 && !incomplete) {
+    return { status: "matched", item: savingsCustomerAccountToSearchItem(matches[0]!) };
+  }
+  if (incomplete) return { status: "incomplete" };
+  if (matches.length > 1) return { status: "ambiguous" };
+  return { status: "notFound" };
 }
 
 export function depositAccountToSearchItem(

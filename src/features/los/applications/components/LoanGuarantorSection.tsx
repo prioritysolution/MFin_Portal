@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { Input } from "@/components/ui/Input";
 import { FormField, SelectField, TextField } from "@/components/ui/Form";
 import { MemberSearch } from "@/features/lookups";
 import type { Member } from "@/features/onboarding/member-registration/types/member.types";
@@ -21,7 +22,7 @@ export type PendingGuarantorDraft = {
   guarantorName: string;
   guarantorCode: string;
   relationship: string;
-  guaranteeAmount: number;
+  guaranteeAmount: number | null;
   consentDate: string;
   docPath: string;
 };
@@ -33,6 +34,7 @@ export function LoanGuarantorSection({
   primaryMemberId,
   joint1Id,
   joint2Id,
+  otherBorrowerIds = [],
   relationshipOptions,
   persistedGuarantors,
   pendingGuarantors,
@@ -44,10 +46,12 @@ export function LoanGuarantorSection({
 }: {
   applicationId: number | null;
   branchId: number | null;
-  isGuarantorRequired: boolean;
+  isGuarantorRequired: boolean | null;
   primaryMemberId: number | null;
   joint1Id: number | null;
   joint2Id: number | null;
+  principalAmount?: number;
+  otherBorrowerIds?: number[];
   relationshipOptions: ApplOption[];
   persistedGuarantors: LoanApplicationGuarantor[];
   pendingGuarantors: PendingGuarantorDraft[];
@@ -55,10 +59,11 @@ export function LoanGuarantorSection({
   onRemovePendingGuarantor: (localId: string) => void;
   onAddPersistedGuarantor: (input: {
     guarantor_id: number;
-    relationship_with_borrower: string;
+    relationship_with_borrower?: string;
     guarantee_amount?: number;
     consent_date?: string;
     consent_document_path?: string;
+    consent_document?: File;
   }) => Promise<void>;
   onReleasePersistedGuarantor: (guarantorRowId: number) => Promise<void>;
   savingChild: boolean;
@@ -71,10 +76,12 @@ export function LoanGuarantorSection({
   const [guaranteeAmount, setGuaranteeAmount] = useState("");
   const [consentDate, setConsentDate] = useState("");
   const [docPath, setDocPath] = useState("");
+  const [consentDocument, setConsentDocument] = useState<File | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const money = (v: number) =>
-    format.number(v, {
+  const money = (v: number | null | undefined) =>
+    v == null ? "—" : format.number(v, {
       style: "currency",
       currency: "INR",
       maximumFractionDigits: 2,
@@ -84,6 +91,7 @@ export function LoanGuarantorSection({
     ...(primaryMemberId ? [primaryMemberId] : []),
     ...(joint1Id ? [joint1Id] : []),
     ...(joint2Id ? [joint2Id] : []),
+    ...otherBorrowerIds,
     ...persistedGuarantors
       .filter((g) => !g.release_date)
       .map((g) => g.guarantor_id),
@@ -101,6 +109,7 @@ export function LoanGuarantorSection({
         BigInt(0),
       ),
   );
+  const hasUnknownGuarantee = activePersisted.some((g) => g.guarantee_amount == null) || pendingGuarantors.some((g) => g.guaranteeAmount == null);
 
   const handleAttach = async () => {
     setError(null);
@@ -108,7 +117,7 @@ export function LoanGuarantorSection({
       setError(t("errors.memberRequired"));
       return;
     }
-    if (
+    if (!selectedMember.isActive || excludeIds.includes(selectedMember.memberId) ||
       !canMemberActAsGuarantor(
         selectedMember.memberId,
         primaryMemberId,
@@ -119,12 +128,16 @@ export function LoanGuarantorSection({
       setError(t("errors.selfNotAllowed"));
       return;
     }
-    if (!relationship.trim()) {
-      setError(t("errors.relationshipRequired"));
+    if (relationship.trim().length > 50) {
+      setError(t("errors.relationshipTooLong"));
       return;
     }
-    const amt = guaranteeAmount.trim() ? Number(guaranteeAmount) : 0;
-    if (amt < 0 || !Number.isFinite(amt)) {
+    if (consentDocument && (consentDocument.size > 5 * 1024 * 1024 || !/\.(pdf|jpe?g|png)$/i.test(consentDocument.name) || !["application/pdf", "image/jpeg", "image/png"].includes(consentDocument.type))) {
+      setError(t("errors.invalidConsentFile"));
+      return;
+    }
+    const amt = guaranteeAmount.trim() ? Number(guaranteeAmount) : null;
+    if (amt != null && (!/^\d+(?:\.\d{1,2})?$/.test(guaranteeAmount.trim()) || !Number.isFinite(amt) || amt < 0)) {
       setError(t("errors.invalidAmount"));
       return;
     }
@@ -133,16 +146,19 @@ export function LoanGuarantorSection({
       try {
         await onAddPersistedGuarantor({
           guarantor_id: selectedMember.memberId,
-          relationship_with_borrower: relationship.trim(),
-          guarantee_amount: amt > 0 ? amt : undefined,
+          relationship_with_borrower: relationship.trim() || undefined,
+          guarantee_amount: amt ?? undefined,
           consent_date: consentDate || undefined,
-          consent_document_path: docPath.trim() || undefined,
+          consent_document_path: consentDocument ? undefined : docPath.trim() || undefined,
+          consent_document: consentDocument ?? undefined,
         });
         setSelectedMember(null);
         setRelationship("");
         setGuaranteeAmount("");
         setConsentDate("");
         setDocPath("");
+        setConsentDocument(null);
+        setFileInputKey((value) => value + 1);
       } catch (err) {
         setError(err instanceof Error ? err.message : t("errors.saveFailed"));
       }
@@ -174,18 +190,18 @@ export function LoanGuarantorSection({
             <div>
               <h3 className="text-sm font-semibold text-foreground">{t("title")}</h3>
               <p className="text-xs text-muted">
-                {isGuarantorRequired ? t("requiredSubtitle") : t("optionalSubtitle")}
+                {isGuarantorRequired == null ? t("requirementUnknown") : isGuarantorRequired ? t("requiredSubtitle") : t("optionalSubtitle")}
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone={isGuarantorRequired ? "warning" : "neutral"}>
-              {isGuarantorRequired ? t("schemeRequired") : t("schemeNotRequired")}
+              {isGuarantorRequired == null ? t("requirementUnknown") : isGuarantorRequired ? t("schemeRequired") : t("schemeNotRequired")}
             </Badge>
             <Badge tone="info">
               {t("summaryBadge", {
                 count: activePersisted.length + pendingGuarantors.length,
-                amount: money(totalGuarantee),
+                amount: hasUnknownGuarantee ? "—" : money(totalGuarantee),
               })}
             </Badge>
           </div>
@@ -294,7 +310,6 @@ export function LoanGuarantorSection({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <SelectField
               label={t("relationship")}
-              required
               value={relationship}
               placeholder={t("relationshipPlaceholder")}
               options={relationshipOptions.map((o) => ({
@@ -315,9 +330,11 @@ export function LoanGuarantorSection({
             <TextField
               label={t("docPath")}
               value={docPath}
+              maxLength={100}
               onChange={setDocPath}
             />
           </div>
+          {applicationId ? <FormField label={t("consentUpload")} hint={t("consentUploadHint")}><Input key={fileInputKey} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => setConsentDocument(event.target.files?.[0] ?? null)} /></FormField> : <p className="text-xs text-muted">{t("consentUploadAfterSave")}</p>}
           <Button
             type="button"
             size="sm"

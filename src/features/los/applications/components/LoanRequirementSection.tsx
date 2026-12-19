@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, CheckCircle2, Info, Percent } from "lucide-react";
+import { useId } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -73,6 +74,7 @@ export function LoanRequirementSection({
   errors: Record<string, string>;
 }) {
   const t = useTranslations("los.applications.workspace.requirement");
+  const dateId = useId();
   const tRoot = useTranslations("los.applications");
   const format = useFormatter();
 
@@ -95,8 +97,12 @@ export function LoanRequirementSection({
           label={t("applicationDate")}
           required
           error={errors.applicationDate}
+          inputId={dateId}
         >
           <DatePicker
+            id={dateId}
+            aria-invalid={Boolean(errors.applicationDate)}
+            aria-describedby={errors.applicationDate ? `${dateId}-error` : undefined}
             value={applicationDate}
             disabled={mode === "edit"}
             onChange={onChangeApplicationDate}

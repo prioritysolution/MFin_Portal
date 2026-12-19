@@ -5,8 +5,8 @@ export { UTR_PATTERN };
 
 export const TRANS_DEPOSIT = 1;
 export const TRANS_WITHDRAWAL = 2;
-export const STATUS_POSTED = 1;
-export const STATUS_PENDING = 2;
+export const STATUS_POSTED = 2;
+export const STATUS_PENDING = 1;
 export const STATUS_REJECTED = 3;
 export const OPT_TRANS_TYPE = 36;
 export const OPT_PAYMENT_MODE = 41;

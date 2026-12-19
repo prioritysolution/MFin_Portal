@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Info, Search, UserCheck } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Form";
+import { SelectField, TextField, TextAreaField } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { useDebouncedValue } from "@/hooks";
@@ -18,18 +18,33 @@ import { fetchMember360 } from "@/features/onboarding/member-360/services/member
 import type { Member360 } from "@/features/onboarding/member-360/types/member-360.types";
 import {
   emptyHouseholdDraft,
+  emptyDisbursementDraft,
+  validateDisbursementDraft,
   type DisbursementDraft,
   type GroupMemberDraft,
   type HouseholdDraft,
 } from "../schemas/loan-application.schema";
 import {
-  calculateLoanQuotation,
   computeMemberLoanHistorySummary,
   resolveApplicableSlab,
+  maskAccountNumber,
 } from "../utils/loan-calculations";
 import { LoanHouseholdAssessment } from "./LoanHouseholdAssessment";
+import { LoanHouseholdFields } from "./LoanHouseholdFields";
+import { emptyHouseholdFields, parseHouseholdFields, type HouseholdFields } from "../utils/loan-household";
 import { LoanPreviousHistory } from "./LoanPreviousHistory";
 import { LoanRepaymentSummary } from "./LoanRepaymentSummary";
+import { useLoanQuotation } from "../hooks/useLoanQuotation";
+import { LoanTenureField } from "./LoanTenureField";
+import { LoanDisbursementSection } from "./LoanDisbursementSection";
+import { useLoanDisbursement } from "../hooks/useLoanDisbursement";
+import { usePreviousLoanAccounts } from "../hooks/usePreviousLoanAccounts";
+import { fetchMemberById } from "@/features/onboarding/member-registration/services/member-client";
+import type { Member } from "@/features/onboarding/member-registration/types/member.types";
+import type { LoanPurpose } from "@/features/master/loan-purposes/types/loan-purposes.types";
+import { fetchBorrowerLookup } from "../../services/los-client";
+import { findBorrowerEligibility } from "../utils/borrower-eligibility";
+import type { LoanBorrowerLookupItem } from "../../types/los.types";
 
 const ROSTER_PER_PAGE = 25;
 
@@ -41,10 +56,14 @@ export function LoanGroupMemberDrawer({
   scheme,
   schemeSlabs,
   groupTenure,
+  purposeId,
+  branchId,
   groupDisbursement,
+  memberTermsMode, purposes, submissionErrors,
   existingMemberIds,
   initialMember,
   onClose,
+  onNavigateHeader,
   onSaveMember,
 }: {
   open: boolean;
@@ -54,13 +73,22 @@ export function LoanGroupMemberDrawer({
   scheme: LoanSchemeSetup | null;
   schemeSlabs: LoanSchemeSlab[];
   groupTenure: number;
+  purposeId: number | null;
+  branchId: string;
   groupDisbursement: DisbursementDraft;
+  memberTermsMode: boolean;
+  purposes: LoanPurpose[];
+  submissionErrors: string[];
   existingMemberIds: number[];
   initialMember: GroupMemberDraft | null;
   onClose: () => void;
+  onNavigateHeader: (field: "scheme" | "date" | "purpose" | "tenure") => void;
   onSaveMember: (member: GroupMemberDraft) => void;
 }) {
   const t = useTranslations("los.applications.workspace.groupMemberDrawer");
+  const tBorrower = useTranslations("los.applications.workspace.borrower");
+  const tRelease = useTranslations("los.applications.workspace.releaseUpdate");
+  const rosterErrorId = useId();
   const tReq = useTranslations("los.applications.workspace.requirement");
   const format = useFormatter();
 
@@ -135,12 +163,46 @@ export function LoanGroupMemberDrawer({
   const [household, setHousehold] = useState<HouseholdDraft>(() =>
     initialMember?.household ? initialMember.household : emptyHouseholdDraft(),
   );
+  const [householdFields, setHouseholdFields] = useState<HouseholdFields>(() => initialMember?.householdFields ?? emptyHouseholdFields());
+  const [householdEnabled, setHouseholdEnabled] = useState(initialMember?.householdEnabled === true);
+  const [householdError, setHouseholdError] = useState<string | null>(null);
+  const tHousehold = useTranslations("los.applications.workspace.householdContract");
+  const [memberPurpose, setMemberPurpose] = useState(initialMember?.purposeId ? String(initialMember.purposeId) : "");
+  const [memberTenure, setMemberTenure] = useState(initialMember?.tenure ? String(initialMember.tenure) : "");
+  const [destination, setDestination] = useState<DisbursementDraft>(() => initialMember?.disbursement ?? emptyDisbursementDraft());
+  const [previousAccountId, setPreviousAccountId] = useState(initialMember?.previousAccountId ? String(initialMember.previousAccountId) : "");
+  const [previousOutstanding, setPreviousOutstanding] = useState<number | null>(initialMember?.previousOutstanding ?? null);
+  const [memberRemarks, setMemberRemarks] = useState(initialMember?.remarks ?? "");
+  const memberDrafts = useRef(new Map<number, { purpose:string; amount:string; tenure:string; destination:DisbursementDraft; household:HouseholdDraft; householdFields:HouseholdFields; householdEnabled:boolean; previousId:string; previousOutstanding:number | null; remarks:string; legacyPurpose:string }>());
+  const [paymentErrors, setPaymentErrors] = useState<Record<string, string>>({});
+  const [bankMember, setBankMember] = useState<Member | null>(null);
+  const selectedId = open && memberTermsMode ? selectedRosterMember?.memberId ?? null : null;
+  const previousAccounts = usePreviousLoanAccounts(selectedId);
+  useEffect(() => {
+    if (!selectedId) return;
+    const controller = new AbortController();
+    fetchMemberById(selectedId, controller.signal).then((member) => {
+      if (controller.signal.aborted || !member || member.memberId !== selectedId) return;
+      setBankMember(member);
+      // Do not replace values typed while the member profile was loading.
+      setDestination((prev) => {
+        if (Number(prev.paymentModeCd) !== 3 || prev.beneficiaryName || prev.bankName || prev.bankAccountNo || prev.ifscCode) return prev;
+        return { ...prev, beneficiaryName: member.memberName || "", bankName: member.bankName || "", bankBranch: member.bankBranch || "", bankAccountNo: member.bankAccountNo || "", confirmAccountNo: member.bankAccountNo || "", ifscCode: (member.ifscCode || "").toUpperCase(), autofilledFromMember: Boolean(member.bankAccountNo || member.ifscCode) };
+      });
+    }).catch(() => { if (!controller.signal.aborted) setBankMember(null); });
+    return () => controller.abort();
+  }, [selectedId]);
+  const registeredBank = useMemo(() => bankMember && bankMember.memberId === selectedId ? { beneficiaryName: bankMember.memberName || "", bankName: bankMember.bankName || "", bankBranch: bankMember.bankBranch || "", bankAccountNo: bankMember.bankAccountNo || "", ifscCode: bankMember.ifscCode || "" } : null, [bankMember, selectedId]);
+  const payment = useLoanDisbursement({ memberId: selectedId, isGroupMode: !memberTermsMode, registeredBank, draft: destination, onChangeDraft: setDestination });
   const [historyFetchState, setHistoryFetchState] = useState<{
     code: string;
     data: Member360 | null;
     error: string | null;
   } | null>(null);
+  const [eligibilityAttempt, setEligibilityAttempt] = useState(0);
+  const [eligibilityResult, setEligibilityResult] = useState<{ key: string; item: LoanBorrowerLookupItem | null } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [rosterSelectionError, setRosterSelectionError] = useState<string | null>(null);
 
   // Load paginated searchable roster ONLY (no manual ID fallback)
   const rosterKey =
@@ -209,6 +271,25 @@ export function LoanGroupMemberDrawer({
     open && selectedRosterMember?.memberCode != null
       ? String(selectedRosterMember.memberCode)
       : "";
+  const eligibilityRef = selectedRosterMember?.memberRefCode ?? "";
+  const eligibilityName = selectedRosterMember?.memberName ?? "";
+  const eligibilityMobile = selectedRosterMember?.mobileNo ?? "";
+  const eligibilityBranch = selectedRosterMember?.branchId ?? null;
+  const eligibilityKey = JSON.stringify([selectedId, groupId, eligibilityRef, eligibilityName, eligibilityMobile, eligibilityBranch, eligibilityAttempt]);
+  const currentEligibility = eligibilityResult?.key === eligibilityKey ? eligibilityResult : null;
+  const eligibilityItem = currentEligibility?.item ?? null;
+  const eligibleBorrower = Boolean(eligibilityItem && eligibilityItem.kyc_verified === true && !(eligibilityItem.overdue_amount > 0) && !eligibilityItem.pending_application_no);
+
+  useEffect(() => {
+    if (!selectedId || !groupId) return;
+    const controller = new AbortController();
+    findBorrowerEligibility({ memberId: selectedId, refCode: eligibilityRef, memberName: eligibilityName, mobileNo: eligibilityMobile, branchId: eligibilityBranch, groupId }, fetchBorrowerLookup, controller.signal).then((result) => {
+      if (!controller.signal.aborted) setEligibilityResult({ key: eligibilityKey, item: result.item });
+    }).catch(() => {
+      if (!controller.signal.aborted) setEligibilityResult({ key: eligibilityKey, item: null });
+    });
+    return () => controller.abort();
+  }, [selectedId, eligibilityRef, eligibilityName, eligibilityMobile, eligibilityBranch, groupId, eligibilityKey]);
 
   useEffect(() => {
     if (!historyCode) return;
@@ -262,23 +343,17 @@ export function LoanGroupMemberDrawer({
     );
   }, [scheme, schemeSlabs, numericAmount, applicationDate]);
 
-  const memberQuotation = useMemo(() => {
-    if (!scheme || !slabResolution.slab || numericAmount <= 0 || groupTenure <= 0) {
-      return null;
-    }
-    return calculateLoanQuotation({
-      principal: numericAmount,
-      roiPercent: slabResolution.slab.roi,
-      tenure: groupTenure,
-      scheme,
-      slab: slabResolution.slab,
-      applicationDate,
-    });
-  }, [scheme, slabResolution.slab, numericAmount, groupTenure, applicationDate]);
+  const chosenTenure = memberTermsMode ? Number(memberTenure || slabResolution.slab?.maxDuration || 0) : groupTenure;
+  const chosenPurpose = memberTermsMode ? Number(memberPurpose) || null : purposeId;
+  const { quotation: memberQuotation, quoteKey, previewLoading, previewError, fieldErrors: quoteFieldErrors, generalErrors: quoteGeneralErrors, retry } = useLoanQuotation({
+    applicationId: null, principal: numericAmount, tenure: chosenTenure, scheme,
+    slab: slabResolution.slab, applicationDate, memberId: open ? selectedRosterMember?.memberId : null,
+    purposeId: chosenPurpose, scope: `${branchId}:${groupId ?? ""}`,
+  });
 
   const historySummary = useMemo(
-    () => (member360 ? computeMemberLoanHistorySummary(member360) : null),
-    [member360],
+    () => (member360 ? computeMemberLoanHistorySummary(member360, { backendLoanCycle: eligibleBorrower ? eligibilityItem?.loan_cycle ?? null : null }) : null),
+    [member360, eligibleBorrower, eligibilityItem],
   );
 
   const money = (v: number) =>
@@ -290,10 +365,10 @@ export function LoanGroupMemberDrawer({
 
   const handleSave = () => {
     if (!selectedRosterMember) {
-      setFormError(t("errors.memberRequired"));
+      setRosterSelectionError(t("errors.memberRequired"));
       return;
     }
-    if (!loanPurpose.trim()) {
+    if (memberTermsMode ? !purposes.some((p) => p.id === chosenPurpose && p.isActive) : !loanPurpose.trim()) {
       setFormError(t("errors.purposeRequired"));
       return;
     }
@@ -307,7 +382,7 @@ export function LoanGroupMemberDrawer({
     }
     if (
       slabResolution.slab.maxDuration != null &&
-      groupTenure > slabResolution.slab.maxDuration
+      chosenTenure > slabResolution.slab.maxDuration
     ) {
       setFormError(
         t("errors.tenureExceedsSlab", {
@@ -317,6 +392,23 @@ export function LoanGroupMemberDrawer({
       return;
     }
 
+    if (memberTermsMode) {
+      if (householdEnabled) {
+        try { parseHouseholdFields(householdFields); setHouseholdError(null); }
+        catch { setHouseholdError(tHousehold("invalid")); setFormError(tHousehold("invalid")); return; }
+      }
+      if (!eligibleBorrower) { setFormError(t("borrowerNotVerified")); return; }
+      const previous = previousAccounts.items.find((account) => String(account.loanAccountId) === previousAccountId);
+      if (previousAccountId && (!previous || previous.reportedPrincipalOutstanding !== previousOutstanding)) { setFormError(t("previousInvalid")); return; }
+      const errors = validateDisbursementDraft(destination, { requireSbAccountSelection: true });
+      if (Number(destination.paymentModeCd) === 4 && !payment.sbAccounts.some((a) => String(a.accountId) === destination.sbAccountId)) errors.sbAccountId = "sbRequired";
+      setPaymentErrors(errors);
+      if (Object.keys(errors).length || !memberQuotation || !Number.isInteger(chosenTenure) || chosenTenure <= 0) {
+        setFormError(t("memberTermsInvalid"));
+        return;
+      }
+    }
+    setEligibilityResult(null);
     onSaveMember({
       customerId: selectedRosterMember.memberId,
       memberCode: String(selectedRosterMember.memberCode ?? selectedRosterMember.memberId),
@@ -328,9 +420,13 @@ export function LoanGroupMemberDrawer({
       centerName: selectedRosterMember.centerName ?? null,
       kycVerifiedCount: selectedRosterMember.kycVerifiedCount,
       kycCount: selectedRosterMember.kycCount,
-      loanPurpose: loanPurpose.trim(),
+      loanPurpose: memberTermsMode ? purposes.find((p) => p.id === chosenPurpose)?.purposeName ?? "" : loanPurpose.trim(),
+      ...(memberTermsMode ? { purposeId: chosenPurpose ?? undefined, tenure: chosenTenure, disbursement: destination, previousAccountId: previousAccountId ? Number(previousAccountId) : null, previousOutstanding, remarks: memberRemarks.trim() } : {}),
       requestedAmount: String(numericAmount),
       household,
+      ...(memberTermsMode ? { householdEnabled, householdFields } : {}),
+      quotation: memberQuotation,
+      quoteKey,
     });
     onClose();
   };
@@ -345,7 +441,7 @@ export function LoanGroupMemberDrawer({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => { setEligibilityResult(null); onClose(); }}
       title={title}
       size="xl"
       footer={
@@ -359,7 +455,7 @@ export function LoanGroupMemberDrawer({
               : ""}
           </span>
           <div className="flex items-center gap-2">
-            <Button type="button" variant="secondary" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={() => { setEligibilityResult(null); onClose(); }}>
               {t(mode === "view" ? "close" : "cancel")}
             </Button>
             {mode !== "view" ? (
@@ -369,7 +465,7 @@ export function LoanGroupMemberDrawer({
                 disabled={
                   !selectedRosterMember ||
                   slabResolution.status !== "resolved" ||
-                  numericAmount <= 0
+                  numericAmount <= 0 || (memberTermsMode && !memberQuotation)
                 }
                 onClick={handleSave}
               >
@@ -382,6 +478,7 @@ export function LoanGroupMemberDrawer({
     >
       <div className="space-y-4">
         {formError ? <Alert tone="error">{formError}</Alert> : null}
+        {submissionErrors.length ? <Alert tone="error">{submissionErrors.join(" ")}</Alert> : null}
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* LEFT COLUMN: Roster Selection, Terms, Slab, History */}
@@ -405,6 +502,9 @@ export function LoanGroupMemberDrawer({
                   />
                   <Input
                     type="text"
+                    aria-label={t("rosterSearchPlaceholder")}
+                    aria-invalid={Boolean(quoteFieldErrors.primaryMember || rosterSelectionError)}
+                    aria-describedby={quoteFieldErrors.primaryMember || rosterSelectionError ? rosterErrorId : undefined}
                     value={rosterSearch}
                     placeholder={t("rosterSearchPlaceholder")}
                     className="ps-8"
@@ -439,8 +539,22 @@ export function LoanGroupMemberDrawer({
                           key={m.memGroupId || m.memberId}
                           type="button"
                           disabled={!eligible}
+                          aria-describedby={isSelected && (quoteFieldErrors.primaryMember || rosterSelectionError) ? rosterErrorId : undefined}
                           onClick={() => {
+                            if (selectedRosterMember?.memberId !== m.memberId) {
+                              setEligibilityResult(null);
+                              if (selectedRosterMember) memberDrafts.current.set(selectedRosterMember.memberId, { purpose:memberPurpose, amount:requestedAmount, tenure:memberTenure, destination, household, householdFields, householdEnabled, previousId:previousAccountId, previousOutstanding, remarks:memberRemarks, legacyPurpose:loanPurpose });
+                              const existing = memberDrafts.current.get(m.memberId);
+                              setMemberPurpose(existing?.purpose ?? ""); setRequestedAmount(existing?.amount ?? ""); setMemberTenure(existing?.tenure ?? ""); setLoanPurpose(existing?.legacyPurpose ?? "");
+                              setDestination(existing?.destination ?? emptyDisbursementDraft());
+                              setBankMember(null);
+                              setHousehold(existing?.household ?? emptyHouseholdDraft());
+                              setHouseholdFields(existing?.householdFields ?? emptyHouseholdFields()); setHouseholdEnabled(existing?.householdEnabled ?? false); setHouseholdError(null);
+                              setPaymentErrors({});
+                              setPreviousAccountId(existing?.previousId ?? ""); setPreviousOutstanding(existing?.previousOutstanding ?? null); setMemberRemarks(existing?.remarks ?? "");
+                            }
                             setSelectedRosterMember(m);
+                            setRosterSelectionError(null);
                             setFormError(null);
                           }}
                           className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-xs transition-colors ${
@@ -541,17 +655,27 @@ export function LoanGroupMemberDrawer({
                 </div>
               </div>
             ) : null}
+            {memberTermsMode && selectedId && mode !== "view" ? (
+              !currentEligibility ? <Alert tone="info">{t("eligibilityChecking")}</Alert> :
+              !eligibilityItem ? <Alert tone="warning"><p>{tBorrower("eligibilityUnavailable")}</p><Button type="button" size="sm" variant="secondary" onClick={() => { setFormError(null); setEligibilityAttempt((value) => value + 1); }}>{tBorrower("retryEligibility")}</Button></Alert> :
+              <div className="space-y-2">
+                {!eligibilityItem.kyc_verified ? <Alert tone="warning">{tBorrower("ineligibleWarning")}</Alert> : null}
+                {eligibilityItem.overdue_amount > 0 ? <Alert tone="warning">{tBorrower("eligibilityOverdue", { amount: money(eligibilityItem.overdue_amount) })}</Alert> : null}
+                {eligibilityItem.pending_application_no ? <Alert tone="warning">{t("eligibilityPending", { reference: eligibilityItem.pending_application_no })}</Alert> : null}
+              </div>
+            ) : null}
+            {quoteFieldErrors.primaryMember || rosterSelectionError ? <div id={rosterErrorId}><Alert tone="error">{quoteFieldErrors.primaryMember || rosterSelectionError}</Alert></div> : null}
 
             {/* Purpose & Requested Amount */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <TextField
+              {memberTermsMode ? <SelectField label={tReq("purpose")} required disabled={mode === "view"} value={memberPurpose} options={purposes.filter((p) => p.isActive).map((p) => ({ value: String(p.id), label: p.purposeName }))} error={quoteFieldErrors.purposeId} onChange={setMemberPurpose} /> : <TextField
                 label={t("loanPurpose")}
                 required
                 disabled={mode === "view"}
                 value={loanPurpose}
                 placeholder={t("loanPurposePlaceholder")}
                 onChange={setLoanPurpose}
-              />
+              />}
               <TextField
                 label={tReq("requestedAmount")}
                 required
@@ -559,10 +683,12 @@ export function LoanGroupMemberDrawer({
                 value={requestedAmount}
                 restrict="decimal"
                 placeholder={tReq("amountPlaceholder")}
+                error={quoteFieldErrors.requestedAmount}
                 onChange={setRequestedAmount}
               />
             </div>
 
+            {memberTermsMode ? <LoanTenureField value={memberTenure || (slabResolution.slab?.maxDuration ? String(slabResolution.slab.maxDuration) : "")} onChange={setMemberTenure} scheme={scheme} slab={slabResolution.slab} disabled={mode === "view"} formatMoney={money} error={[quoteFieldErrors.tenure, quoteFieldErrors.repayDuration].filter(Boolean).join(" ")} /> : null}
             {/* Applicable ROI Slab Feedback */}
             {numericAmount > 0 ? (
               slabResolution.status === "resolved" && slabResolution.slab ? (
@@ -573,7 +699,7 @@ export function LoanGroupMemberDrawer({
                     max: money(slabResolution.slab.maxAmount),
                   })}
                   {slabResolution.slab.maxDuration != null &&
-                  groupTenure > slabResolution.slab.maxDuration ? (
+                  chosenTenure > slabResolution.slab.maxDuration ? (
                     <p className="mt-1 font-semibold text-red-700 dark:text-red-300">
                       {t("errors.tenureExceedsSlab", {
                         max: slabResolution.slab.maxDuration,
@@ -593,7 +719,7 @@ export function LoanGroupMemberDrawer({
             ) : null}
 
             {/* Group Header Contract Notice */}
-            <Alert tone="info">
+            {!memberTermsMode ? <Alert tone="info">
               <div className="flex items-start gap-2 text-xs">
                 <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
@@ -604,7 +730,10 @@ export function LoanGroupMemberDrawer({
                   })}
                 </span>
               </div>
-            </Alert>
+            </Alert> : null}
+            {([{ field: "scheme" as const, label: tReq("scheme"), message: quoteFieldErrors.schemeId }, { field: "date" as const, label: tReq("applicationDate"), message: quoteFieldErrors.applicationDate }, { field: "purpose" as const, label: tReq("purpose"), message: quoteFieldErrors.purposeId }, { field: "tenure" as const, label: t("headerTermsNote", { tenure: groupTenure, schedule: scheme?.repayScheduleDesc || "—", mode: groupDisbursement.paymentModeCd }), message: [quoteFieldErrors.tenure, quoteFieldErrors.repayDuration].filter(Boolean).join(" ") }]).filter((item) => item.message && (!memberTermsMode || item.field === "scheme" || item.field === "date")).map((item) => (
+              <Alert key={item.field} tone="error"><strong>{item.label}: </strong>{item.message} <button type="button" className="underline font-semibold" onClick={() => onNavigateHeader(item.field)}>{t("goToHeader")}</button></Alert>
+            ))}
 
             {/* Previous Loan Info */}
             {selectedRosterMember ? (
@@ -614,22 +743,37 @@ export function LoanGroupMemberDrawer({
                 error={historyError}
               />
             ) : null}
+            {memberTermsMode && selectedRosterMember ? <div className="space-y-3 rounded-xl border border-border bg-surface p-3">
+              <SelectField label={t("previousAccount")} value={previousAccountId} disabled={mode === "view" || previousAccounts.loading} options={[{ value:"", label:t("previousNone") }, ...previousAccounts.items.map((account) => ({ value:String(account.loanAccountId), label:`${account.refAccountNo || account.loanAccountNo} · ${money(account.reportedPrincipalOutstanding!)}` }))]} onChange={(value) => { const account = previousAccounts.items.find((item) => String(item.loanAccountId) === value); setPreviousAccountId(value); setPreviousOutstanding(account?.reportedPrincipalOutstanding ?? null); }} />
+              <p className="text-xs text-muted">{tRelease("previousOutstanding")}</p>
+              {previousAccounts.error ? <Alert tone="warning">{t("previousUnavailable")}</Alert> : null}
+              {previousAccountId ? <p className="text-xs text-muted">{t("previousOutstanding")}: {previousOutstanding == null ? "—" : money(previousOutstanding)}</p> : null}
+              <TextAreaField label={t("memberRemarks")} value={memberRemarks} maxLength={500} disabled={mode === "view"} onChange={setMemberRemarks} />
+            </div> : null}
           </div>
 
           {/* RIGHT COLUMN: Household Assessment & Quotation */}
           <div className="space-y-4 lg:col-span-6">
-            <LoanHouseholdAssessment
+            {memberTermsMode && selectedRosterMember && mode !== "view" ? <><Alert tone="info">{tRelease("destination")}</Alert><LoanDisbursementSection isGroupMode={false} memberId={selectedId} registeredBank={registeredBank} draft={destination} paymentModes={payment.paymentModes} sbAccounts={payment.sbAccounts} sbLoading={payment.sbLoading} sbError={payment.sbError} sbUnverified={payment.sbUnverified} errors={paymentErrors} onSelectMode={payment.handleModeChange} onChangeDraft={setDestination} onResetBankDetails={payment.applyRegisteredBankDetails} /></> : null}
+            {memberTermsMode && mode === "view" ? <div className="rounded-xl border border-border bg-surface p-3 text-sm">
+              <p className="font-semibold">{payment.paymentModes.find((item) => String(item.code) === destination.paymentModeCd)?.label ?? "—"}</p>
+              {Number(destination.paymentModeCd) === 3 ? <p className="text-muted">{destination.beneficiaryName} · {destination.bankName} · {maskAccountNumber(destination.bankAccountNo)} · {destination.ifscCode}</p> : Number(destination.paymentModeCd) === 4 ? <p className="text-muted">#{destination.sbAccountId}</p> : null}
+            </div> : null}
+            {memberTermsMode ? <LoanHouseholdFields fields={householdFields} enabled={householdEnabled} disabled={mode === "view" || !selectedRosterMember} error={householdError} onEnabledChange={(value) => { setHouseholdEnabled(value); setHouseholdError(null); }} onChange={(value) => { setHouseholdFields(value); setHouseholdError(null); }} /> : <LoanHouseholdAssessment
               draft={household}
               onChange={setHousehold}
               proposedMonthlyInstallment={
-                memberQuotation?.monthlyEquivalentInstallment ?? 0
+                memberQuotation?.monthlyEquivalentInstallment ?? null
               }
               internalMonthlyObligation={0}
               persistMode="group_member"
-            />
+            />}
 
             <LoanRepaymentSummary
               quotation={memberQuotation}
+              loading={previewLoading}
+              error={[previewError, ...quoteGeneralErrors].filter(Boolean).join(" ") || null}
+              onRetry={retry}
               titleOverride={t("memberQuotationTitle")}
             />
           </div>

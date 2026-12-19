@@ -31,6 +31,12 @@ function resolveTsCandidate(basePath) {
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith("next/") && !specifier.endsWith(".js")) {
+      const target = resolveTsCandidate(path.join(ROOT_DIR, "node_modules", specifier));
+      if (target) {
+        return { url: pathToFileURL(target).href, shortCircuit: true };
+      }
+    }
     if (specifier.startsWith("@/")) {
       const target = resolveTsCandidate(path.join(SRC_DIR, specifier.slice(2)));
       if (target) {

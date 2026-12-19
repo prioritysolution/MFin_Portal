@@ -23,7 +23,6 @@ import {
 } from "../schemas/savings-transaction.schema";
 import type {
   SavingsAccountBalance,
-  SavingsCustomer,
   SavingsCustomerListResult,
   SavingsCustomerQuery,
   SavingsTransaction,
@@ -32,6 +31,7 @@ import type {
   SavingsTransactionResult,
 } from "../types/savings-transaction.types";
 import type { LaravelResponse } from "@/types/api";
+import { STATUS_PENDING, STATUS_POSTED, STATUS_REJECTED } from "../savings-transaction.constants";
 
 const DEFAULT_PER_PAGE = 50;
 const MAX_PER_PAGE = 200;
@@ -191,8 +191,10 @@ export async function addSavingsTransaction(
         code: "VALIDATION",
       });
     }
+    const item = parseItem(payload.data, "Transaction response was unexpected");
+    if (item.accountId !== validated.data.accountId || item.transTypeCd !== validated.data.transTypeCd || item.transAmount !== validated.data.transAmount || ![STATUS_PENDING, STATUS_POSTED].includes(item.statusCd) || (item.statusCd === STATUS_POSTED && (!item.voucherId || !item.voucherNo)) || (item.statusCd === STATUS_PENDING && (item.voucherId || item.voucherNo || item.balanceAfter != null))) throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Transaction result could not be confirmed. Review the account history before retrying." });
     return {
-      item: parseItem(payload.data, "Transaction response was unexpected"),
+      item,
       message: payload.message,
     };
   });
@@ -223,8 +225,11 @@ export async function approveSavingsTransaction(
         code: "VALIDATION",
       });
     }
+    const item = parseItem(payload.data, "Transaction response was unexpected");
+    const expectedStatus = validated.data.approve ? STATUS_POSTED : STATUS_REJECTED;
+    if (item.transId !== validated.data.transId || item.statusCd !== expectedStatus || (expectedStatus === STATUS_POSTED && (!item.voucherId || !item.voucherNo)) || (expectedStatus === STATUS_REJECTED && item.balanceAfter != null)) throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Approval result could not be confirmed. Review the transaction before retrying." });
     return {
-      item: parseItem(payload.data, "Transaction response was unexpected"),
+      item,
       message: payload.message,
     };
   });

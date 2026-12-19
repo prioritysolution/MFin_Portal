@@ -54,12 +54,22 @@ export function getStoredAuthUser(): AuthUser | null {
   }
 }
 
-export function clearStoredAuthUser(): void {
-  clearDedupe();
-  if (!canUseStorage()) return;
+export function clearLoanSessionDrafts(): void {
+  if (typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+    for (let index = window.sessionStorage.length - 1; index >= 0; index -= 1) {
+      const key = window.sessionStorage.key(index);
+      if (key?.startsWith("mfin.loan.draft.v1:")) window.sessionStorage.removeItem(key);
+    }
   } catch {
     // Ignore storage cleanup failures during logout.
   }
+}
+
+export function clearStoredAuthUser(): void {
+  clearDedupe();
+  clearLoanSessionDrafts();
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") window.dispatchEvent(new Event("mfin:logout"));
+  if (!canUseStorage()) return;
+  try { window.localStorage.removeItem(AUTH_USER_STORAGE_KEY); } catch { /* Storage may be unavailable. */ }
 }

@@ -10,6 +10,7 @@ import { FormField } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { apiDateToIso, formatDateDMY } from "@/lib/date-format";
+import { STATUS_PENDING, STATUS_POSTED, STATUS_REJECTED } from "../savings-transaction.constants";
 import {
   fetchGroupCollectionBatch,
   fetchGroupCollectionBatches,
@@ -230,14 +231,14 @@ export function SavingsGroupBatchTable({ id, batch, members, voucherNoByTransId,
       ),
     },
     { id: "amount", header: t("form.amount"), align: "end", cell: (item) => money(item.amount) },
-    { id: "balance", header: t("form.balanceAfter"), align: "end", cell: (item) => item.balanceAfter == null ? "—" : money(item.balanceAfter) },
+    { id: "balance", header: t("form.balanceAfter"), align: "end", cell: (item) => item.status !== STATUS_POSTED || item.balanceAfter == null ? "—" : money(item.balanceAfter) },
     {
       id: "voucher",
       header: t("table.voucher"),
-      cell: (item) => item.voucherNo || voucherNoByTransId?.get(item.transactionId) || "—",
+      cell: (item) => item.status === STATUS_POSTED ? item.voucherNo || voucherNoByTransId?.get(item.transactionId) || "—" : "—",
     },
     { id: "status", header: t("table.status"), cell: (item) => (
-      <Badge caps={false} tone={item.status === 1 ? "success" : item.status === 2 ? "warning" : "danger"}>{t("statuses." + item.status)}</Badge>
+      <Badge caps={false} tone={item.status === STATUS_POSTED ? "success" : item.status === STATUS_PENDING ? "warning" : "danger"}>{t("statuses." + item.status)}</Badge>
     ) },
   ];
 
@@ -248,9 +249,9 @@ export function SavingsGroupBatchTable({ id, batch, members, voucherNoByTransId,
         batch
           ? [
               t("bulk.batchSummary", {
-                posted: items.filter((item) => item.status === 1).length,
-                pending: items.filter((item) => item.status === 2).length,
-                rejected: items.filter((item) => item.status === 3).length,
+                posted: items.filter((item) => item.status === STATUS_POSTED).length,
+                pending: items.filter((item) => item.status === STATUS_PENDING).length,
+                rejected: items.filter((item) => item.status === STATUS_REJECTED).length,
               }),
               batch.utrNo ? `UTR: ${batch.utrNo}` : "",
             ]

@@ -75,7 +75,13 @@ export function SavingsAccountPickerModal({
       setDraft(trimmedInitial);
       setHolder(null);
       setPage(1);
-      setExplicitKeyword(null);
+      setExplicitKeyword(
+        trimmedInitial === ""
+          ? ""
+          : meetsSearchThreshold(trimmedInitial, MIN_CHARS, isExactAccountToken)
+            ? trimmedInitial
+            : null,
+      );
     }
   }
 
@@ -272,7 +278,7 @@ export function SavingsAccountPickerModal({
                         aria-label={tUi("selectClear")}
                         onClick={() => {
                           setDraft("");
-                          setExplicitKeyword(null);
+                          setExplicitKeyword("");
                           setPage(1);
                         }}
                         className="rounded-md p-1 text-muted hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"

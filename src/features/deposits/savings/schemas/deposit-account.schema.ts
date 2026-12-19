@@ -79,6 +79,8 @@ export const depositAccountDtoSchema = z.object({
   branch_name: z.string().nullish(),
   status_cd: requiredInt,
   status_desc: z.string().nullish(),
+  appl_status_cd: optionalInt.nullish(),
+  operational_status_cd: optionalInt.nullish(),
   is_active: optionalBoolean.nullish(),
   created_by: optionalInt.nullish(),
   created_by_name: z.string().nullish(),

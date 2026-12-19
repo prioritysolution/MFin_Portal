@@ -356,16 +356,18 @@ export type QuotationScheduleRow = {
 };
 
 export type LoanQuotationResult = {
+  scheduleState?: "complete" | "partial" | "unavailable";
+  serverDetails?: import("../../types/los.types").LoanApplicationQuote;
   source: "indicative" | "authoritative";
   principal: number;
   roiPercent: number;
-  calculationMethod: "zero_interest" | "amt_per_1000" | "flat" | "reducing_balance";
+  calculationMethod: "zero_interest" | "amt_per_1000" | "flat" | "reducing_balance" | "unavailable";
   calculationMethodLabel: string;
   tenure: number;
   installmentCount: number;
   frequency: RepaymentFrequencyMeta;
   installmentAmount: number;
-  monthlyEquivalentInstallment: number;
+  monthlyEquivalentInstallment: number | null;
   totalInterestPayable: number;
   totalRepaymentAmount: number;
   applicableChargesTotal: number;
@@ -630,14 +632,14 @@ export type HouseholdComputedSummary = {
   netDisposableBeforeLoans: number | null;
   externalObligation: number;
   totalExistingObligation: number;
-  proposedMonthlyInstallment: number;
+  proposedMonthlyInstallment: number | null;
   remainingDisposableIncome: number | null;
   foirPercent: number | null;
 };
 
 export function computeHouseholdSummary(
   draft: HouseholdDraft,
-  proposedMonthlyInstallment: number,
+  proposedMonthlyInstallment: number | null,
   internalMonthlyObligation = 0,
 ): HouseholdComputedSummary {
   const incomeParts = [
@@ -690,14 +692,14 @@ export function computeHouseholdSummary(
     ? monthlyIncomePaise - (hasAnyExpenseInput ? monthlyExpensePaise : B0)
     : null;
   const remainingPaise =
-    netDisposablePaise != null
+    netDisposablePaise != null && proposedMonthlyInstallment != null
       ? netDisposablePaise - totalExistingOblPaise - proposedPaise
       : null;
 
   const monthlyIncomeNum = hasAnyIncomeInput ? paiseToRupees(monthlyIncomePaise) : null;
   const totalDebtBurden = totalExistingOblPaise + proposedPaise;
   const foirPercent =
-    hasAnyIncomeInput && monthlyIncomePaise > B0
+    proposedMonthlyInstallment != null && hasAnyIncomeInput && monthlyIncomePaise > B0
       ? Number(
           roundDivHalfUp(totalDebtBurden * B10000, monthlyIncomePaise),
         ) / 100
@@ -716,7 +718,7 @@ export function computeHouseholdSummary(
       netDisposablePaise != null ? paiseToRupees(netDisposablePaise) : null,
     externalObligation: paiseToRupees(externalOblPaise),
     totalExistingObligation: paiseToRupees(totalExistingOblPaise),
-    proposedMonthlyInstallment: paiseToRupees(proposedPaise),
+    proposedMonthlyInstallment: proposedMonthlyInstallment == null ? null : paiseToRupees(proposedPaise),
     remainingDisposableIncome:
       remainingPaise != null ? paiseToRupees(remainingPaise) : null,
     foirPercent,
@@ -745,7 +747,7 @@ export function computeMemberLoanHistorySummary(
   const apps = member360?.applications ?? [];
 
   // Count actual historical disbursed/closed/written-off loans (do not double-count active application)
-  const qualifyingLoans = loans.filter((loan) => loan.loanAccountId > 0);
+  const qualifyingLoans = Array.from(new Map(loans.filter((loan) => loan.loanAccountId > 0).map((loan) => [loan.loanAccountId, loan])).values());
   const activeLoans = qualifyingLoans.filter((loan) => !loan.isClosed);
 
   const totalOutPaise = activeLoans.reduce(

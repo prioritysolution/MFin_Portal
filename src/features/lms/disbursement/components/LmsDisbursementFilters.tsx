@@ -7,9 +7,11 @@ import { DateRangeField, SelectField, TextField } from "@/components/ui/Form";
 import { fetchApplOptions } from "@/features/master/appl-options";
 import { fetchBranchList } from "@/features/master/branch/services/branch-client";
 import { OPT_PAYMENT_MODE } from "@/features/los/los-disbursement.constants";
+import { filterSupportedDisbursementModes } from "../utils/disbursement-reconciliation";
 
 export type LmsDisbursementFilterValues = {
   search: string;
+  loanAccountId: string;
   approval: "" | "pending" | "approved";
   branchId: string;
   paymentModeCd: string;
@@ -20,6 +22,7 @@ export type LmsDisbursementFilterValues = {
 
 export const emptyLmsDisbursementFilters: LmsDisbursementFilterValues = {
   search: "",
+  loanAccountId: "",
   approval: "",
   branchId: "",
   paymentModeCd: "",
@@ -44,25 +47,21 @@ export function LmsDisbursementFilters({
   onReset,
 }: LmsDisbursementFiltersProps) {
   const t = useTranslations("loanModule.screens.disbursement");
-  const [branches, setBranches] = useState<{ value: string; label: string }[]>(
+  const [branches, setBranches] = useState<{ value: string; label: string }[]>([]);
+  const [paymentModes, setPaymentModes] = useState<{ value: string; label: string }[]>(
     [],
   );
-  const [paymentModes, setPaymentModes] = useState<
-    { value: string; label: string }[]
-  >([]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     async function loadOptions() {
       const [branchResult, modeOptions] = await Promise.all([
         isHead
-          ? fetchBranchList({ page: 1, perPage: 200, isActive: 1 }).catch(
-              () => null,
-            )
+          ? fetchBranchList({ page: 1, perPage: 200, isActive: 1 }).catch(() => null)
           : Promise.resolve(null),
-        fetchApplOptions(OPT_PAYMENT_MODE).catch(() => []),
+        fetchApplOptions(OPT_PAYMENT_MODE, false, controller.signal).catch(() => []),
       ]);
-      if (cancelled) return;
+      if (controller.signal.aborted) return;
       setBranches(
         (branchResult?.items ?? []).map((branch) => ({
           value: String(branch.branchId),
@@ -72,16 +71,16 @@ export function LmsDisbursementFilters({
         })),
       );
       setPaymentModes(
-        modeOptions.map((option) => ({
-          value: String(option.optCode),
-          label: option.optDescription,
-        })),
+        filterSupportedDisbursementModes(
+          modeOptions.map((option) => ({
+            value: String(option.optCode),
+            label: option.optDescription,
+          })),
+        ),
       );
     }
     void loadOptions();
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [isHead]);
 
   return (
@@ -153,10 +152,8 @@ export function LmsDisbursementFilters({
         </div>
       ) : (
         <div className="min-w-[10rem] sm:max-w-[14rem]">
-          <p className="text-xs font-medium text-slate-600">
-            {t("filters.branch")}
-          </p>
-          <p className="mt-1 truncate text-sm text-slate-800">
+          <p className="text-xs font-medium text-muted">{t("filters.branch")}</p>
+          <p className="mt-1 truncate text-sm text-foreground">
             {branchName || t("filters.branchFixed")}
           </p>
         </div>

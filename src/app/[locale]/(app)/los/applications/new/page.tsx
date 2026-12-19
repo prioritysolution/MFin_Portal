@@ -21,6 +21,7 @@ export default async function Page() {
       isHead={user ? isHeadOfficeUser(user) : false}
       defaultBranchId={user?.branchId ?? null}
       defaultBranchName={user?.branchName ?? ""}
+      recoveryScope={user ? `${user.orgId}:${user.userId}` : null}
     />
   );
 }

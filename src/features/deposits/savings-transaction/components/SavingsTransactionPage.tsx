@@ -32,6 +32,7 @@ export async function SavingsTransactionPage({
       key={`${transactionType}:${id ?? "all"}`}
       transactionType={transactionType}
       writesEnabled={capabilities?.savings_transaction_writes === true}
+      recoveryScope={user ? `${user.orgId}:${user.userId}` : null}
       initialAccountId={id}
       reportContext={{
         orgName: user?.legalName || user?.orgDisplayName || "",

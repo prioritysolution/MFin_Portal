@@ -1,4 +1,3 @@
-import { ApiError } from "@/lib/api/errors";
 import type { ChargeKind } from "../types/charges-setup.types";
 
 export function readChargeId(body: Record<string, unknown>): number | undefined {
@@ -11,22 +10,6 @@ export function readChargeId(body: Record<string, unknown>): number | undefined 
   return undefined;
 }
 
-function hasNonEmptyReadOnlyField(
-  body: Record<string, unknown>,
-  snake: string,
-  camel: string,
-): boolean {
-  for (const key of [snake, camel]) {
-    if (key in body) {
-      const value = body[key];
-      if (value !== undefined && value !== null && value !== "") {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 /**
  * Normalizes both canonical snake_case (`type_cd`, `charge_rate`, `charges_during_cd`, `tax_prcent`)
  * and camelCase form fields (`chargeType`, `chargeRate`, `duringCd`, `taxPercent`) + aliases
@@ -36,28 +19,6 @@ export function normalizeChargePostPayload(
   kind: ChargeKind,
   raw: Record<string, unknown>,
 ): Record<string, unknown> {
-  if (kind === "deposit") {
-    const fieldErrors: Record<string, string[]> = {};
-    if (hasNonEmptyReadOnlyField(raw, "min_balance", "minBalance")) {
-      fieldErrors.min_balance = [
-        "min_balance is read-only until backend write support is released.",
-      ];
-    }
-    if (hasNonEmptyReadOnlyField(raw, "period_based", "periodBased")) {
-      fieldErrors.period_based = [
-        "period_based is read-only until backend write support is released.",
-      ];
-    }
-    if (Object.keys(fieldErrors).length > 0) {
-      throw new ApiError({
-        message: "min_balance and period_based are read-only and cannot be set",
-        status: 422,
-        code: "VALIDATION",
-        details: { formErrors: [], fieldErrors },
-      });
-    }
-  }
-
   const out: Record<string, unknown> = {};
 
   const chargeId = readChargeId(raw);
@@ -70,6 +31,18 @@ export function normalizeChargePostPayload(
     if ("type_cd" in raw) out.chargeType = raw.type_cd;
     else if ("charge_type" in raw) out.chargeType = raw.charge_type;
     else if ("chargeType" in raw) out.chargeType = raw.chargeType;
+
+    const minBalanceRaw =
+      "min_balance" in raw ? raw.min_balance : "minBalance" in raw ? raw.minBalance : undefined;
+    if (minBalanceRaw !== undefined && minBalanceRaw !== "") {
+      out.minBalance = minBalanceRaw;
+    }
+
+    const periodBasedRaw =
+      "period_based" in raw ? raw.period_based : "periodBased" in raw ? raw.periodBased : undefined;
+    if (periodBasedRaw !== undefined && periodBasedRaw !== "") {
+      out.periodBased = periodBasedRaw;
+    }
   }
 
   if ("charge_rate" in raw) out.chargeRate = raw.charge_rate;
@@ -78,8 +51,10 @@ export function normalizeChargePostPayload(
   if ("figure_cd" in raw) out.figureCd = raw.figure_cd;
   else if ("figureCd" in raw) out.figureCd = raw.figureCd;
 
-  if ("max_amount" in raw) out.maxAmount = raw.max_amount;
-  else if ("maxAmount" in raw) out.maxAmount = raw.maxAmount;
+  if (kind === "loan") {
+    if ("max_amount" in raw) out.maxAmount = raw.max_amount;
+    else if ("maxAmount" in raw) out.maxAmount = raw.maxAmount;
+  }
 
   if ("tax_prcent" in raw) out.taxPercent = raw.tax_prcent;
   else if ("taxPercent" in raw) out.taxPercent = raw.taxPercent;

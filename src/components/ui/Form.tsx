@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
@@ -27,6 +27,7 @@ type FormFieldProps = {
   error?: string;
   hint?: string;
   meta?: ReactNode;
+  inputId?: string;
 };
 
 /** Label + control + live hint, error, and limit counter. */
@@ -39,21 +40,22 @@ export function FormField({
   error,
   hint,
   meta,
+  inputId,
 }: FormFieldProps) {
   return (
     <div className={`block ${className}`} data-field-error={error ? "true" : undefined}>
-      <span className={hideLabel ? "sr-only" : "mb-1.5 block text-xs font-semibold text-slate-600"}>
+      <label htmlFor={inputId} className={hideLabel ? "sr-only" : "mb-1.5 block text-xs font-semibold text-slate-600"}>
         {label}
         {required ? <span className="text-rose-500"> *</span> : null}
-      </span>
+      </label>
       {children}
       {error ? (
-        <span className="mt-1 block text-xs text-rose-600" role="alert">
+        <span id={inputId ? `${inputId}-error` : undefined} className="mt-1 block text-xs text-rose-600" role={inputId ? undefined : "alert"}>
           {error}
         </span>
       ) : null}
       {hint || meta ? (
-        <span className="mt-1 flex items-start justify-between gap-3 text-xs text-muted">
+        <span id={inputId ? `${inputId}-hint` : undefined} className="mt-1 flex items-start justify-between gap-3 text-xs text-muted">
           <span className="min-w-0">{hint}</span>
           {meta ? <span className="shrink-0 tabular-nums">{meta}</span> : null}
         </span>
@@ -119,6 +121,8 @@ export function TextField({
   ...rest
 }: TextFieldProps) {
   const t = useTranslations("ui");
+  const generatedId = useId();
+  const inputId = typeof rest.id === "string" ? rest.id : generatedId;
   const [touched, setTouched] = useState(false);
   const [liveError, setLiveError] = useState<string | undefined>();
   const maxLength =
@@ -151,6 +155,7 @@ export function TextField({
 
   const textValue = String(value ?? "");
   const shownError = error || (touched ? liveError : undefined);
+  const describedBy = [rest["aria-describedby"], shownError && `${inputId}-error`, hint && `${inputId}-hint`].filter(Boolean).join(" ") || undefined;
 
   function check(next: string, final: boolean) {
     if (type === "number" && next !== "") {
@@ -186,10 +191,11 @@ export function TextField({
         error={shownError}
         hint={hint}
         className={className}
+        inputId={inputId}
       >
         {type === "date" ? (
           <DatePicker
-            id={typeof rest.id === "string" ? rest.id : undefined}
+            id={inputId}
             value={textValue}
             disabled={Boolean(rest.disabled)}
             min={typeof rest.min === "string" ? rest.min : undefined}
@@ -197,15 +203,17 @@ export function TextField({
             onChange={(next) => commit(next, true)}
             aria-label={pickerLabel}
             aria-invalid={shownError ? true : undefined}
+            aria-describedby={describedBy}
           />
         ) : (
           <TimePicker
-            id={typeof rest.id === "string" ? rest.id : undefined}
+            id={inputId}
             value={textValue}
             disabled={Boolean(rest.disabled)}
             onChange={(next) => commit(next, true)}
             aria-label={pickerLabel}
             aria-invalid={shownError ? true : undefined}
+            aria-describedby={describedBy}
           />
         )}
       </FormField>
@@ -220,10 +228,13 @@ export function TextField({
       hint={hint}
       className={className}
       meta={rangeLabel}
+      inputId={inputId}
     >
       <div className={trailing ? "relative" : undefined}>
         <Input
           {...rest}
+          id={inputId}
+          aria-describedby={describedBy}
           value={value}
           readOnly={readOnly}
           aria-required={required || undefined}
@@ -345,6 +356,9 @@ type SelectFieldProps = {
   clearable?: boolean;
   searchPlaceholder?: string;
   emptyMessage?: string;
+  className?: string;
+  menuMinWidth?: number;
+  menuFitContent?: boolean;
 };
 
 export function SelectField({
@@ -362,10 +376,15 @@ export function SelectField({
   clearable,
   searchPlaceholder,
   emptyMessage,
+  className,
+  menuMinWidth,
+  menuFitContent,
 }: SelectFieldProps) {
+  const inputId = useId();
   return (
-    <FormField label={label} hideLabel={hideLabel} required={required} error={error} hint={hint}>
+    <FormField label={label} hideLabel={hideLabel} required={required} error={error} hint={hint} className={className} inputId={inputId}>
       <Select
+        id={inputId}
         value={value}
         onChange={onChange}
         options={options}
@@ -375,8 +394,11 @@ export function SelectField({
         clearable={clearable}
         searchPlaceholder={searchPlaceholder}
         emptyMessage={emptyMessage}
+        menuMinWidth={menuMinWidth}
+        menuFitContent={menuFitContent}
         aria-label={label}
         aria-invalid={error ? true : undefined}
+        aria-describedby={[error && `${inputId}-error`, hint && `${inputId}-hint`].filter(Boolean).join(" ") || undefined}
       />
     </FormField>
   );

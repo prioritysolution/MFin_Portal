@@ -1,0 +1,65 @@
+{
+  "description": "Synthetic request examples; values are illustrative and not results from a live server.",
+  "credit_assessment_requests": [
+    {
+      "application_id": 20,
+      "recommendation_cd": "approve",
+      "assessment_notes": "Illustrative assessment",
+      "recommended_amount": 9000,
+      "recommended_tenure": 24,
+      "conditions": []
+    },
+    {
+      "application_id": 20,
+      "recommendation_cd": "conditional",
+      "assessment_notes": "Illustrative assessment",
+      "recommended_amount": 9000,
+      "recommended_tenure": 24,
+      "conditions": []
+    },
+    {
+      "application_id": 20,
+      "recommendation_cd": "revision",
+      "assessment_notes": "Illustrative assessment",
+      "recommended_amount": 9000,
+      "recommended_tenure": 24,
+      "conditions": []
+    },
+    {
+      "application_id": 20,
+      "recommendation_cd": "reject",
+      "assessment_notes": "Illustrative assessment",
+      "recommended_amount": 9000,
+      "recommended_tenure": 24,
+      "conditions": []
+    }
+  ],
+  "batch_queries": {
+    "request_id": "550e8400-e29b-41d4-a716-446655440000",
+    "batch_id": 77
+  },
+  "disbursement_requests": {
+    "cash": {
+      "loan_account_id": 88,
+      "gross_amount": 10000,
+      "payment_mode_cd": 1,
+      "is_final": false
+    },
+    "bank": {
+      "loan_account_id": 88,
+      "gross_amount": 10000,
+      "payment_mode_cd": 3,
+      "reference_no": "SAMPLE-001"
+    },
+    "savings": {
+      "loan_account_id": 88,
+      "gross_amount": 10000,
+      "payment_mode_cd": 4,
+      "sb_account_id": 42
+    },
+    "approval": {
+      "disbursement_id": 100,
+      "approve": true
+    }
+  }
+}

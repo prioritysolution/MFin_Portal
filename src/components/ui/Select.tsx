@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useCallback,
   useId,
   useMemo,
   useRef,
@@ -40,12 +41,17 @@ type SelectProps = {
   portalContainerRef?: RefObject<HTMLElement | null>;
   /** Minimum dropdown width in pixels when the trigger is compact. */
   menuMinWidth?: number;
+  /** Expand the dropdown menu to fit long option labels up to the viewport width. */
+  menuFitContent?: boolean;
   /** Delegate search and pagination to a remote data source. */
   onSearchChange?: (query: string) => void;
   onReachEnd?: () => void;
+  /** Called when the menu is opened, including by keyboard. */
+  onOpen?: () => void;
   /** Accessible name when used without a wrapping label. */
   "aria-label"?: string;
   "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
   id?: string;
 };
 
@@ -70,8 +76,10 @@ export function Select({
   id,
   portalContainerRef,
   menuMinWidth,
+  menuFitContent = false,
   onSearchChange,
   onReachEnd,
+  onOpen,
   ...aria
 }: SelectProps) {
   const t = useTranslations("ui");
@@ -92,6 +100,7 @@ export function Select({
   const [activeIndex, setActiveIndex] = useState(0);
   const [placement, setPlacement] = useState<"bottom" | "top">("bottom");
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
 
   const enableSearch = searchable;
   const canClear = clearable && !disabled && value !== "";
@@ -106,6 +115,41 @@ export function Select({
   }, [options, query, onSearchChange]);
 
   useEffect(() => { onSearchChange?.(query); }, [query, onSearchChange]);
+
+  const placeMenu = useCallback((): { style: CSSProperties; placement: "bottom" | "top" } | null => {
+    const trigger = triggerRef.current?.getBoundingClientRect();
+    if (!trigger) return null;
+    const gap = 6;
+    const spaceBelow = window.innerHeight - trigger.bottom - gap - 8;
+    const spaceAbove = trigger.top - gap - 8;
+    const measuredHeight = listRef.current ? (searchBoxRef.current?.offsetHeight ?? 0) + listRef.current.scrollHeight + 2 : MAX_MENU_HEIGHT;
+    const desiredHeight = Math.min(MAX_MENU_HEIGHT, measuredHeight);
+    const openBelow = spaceBelow >= desiredHeight || spaceBelow >= spaceAbove;
+    const maxHeight = Math.max(0, Math.min(MAX_MENU_HEIGHT, openBelow ? spaceBelow : spaceAbove));
+    const menuHeight = Math.min(desiredHeight, maxHeight);
+    const top = openBelow ? trigger.bottom + gap : Math.max(8, trigger.top - gap - menuHeight);
+    const maxMenuWidth = Math.max(0, window.innerWidth - 16);
+    const minMenuWidth = Math.min(Math.max(trigger.width, menuMinWidth ?? 0), maxMenuWidth);
+    const renderedWidth =
+      menuFitContent && menuRef.current
+        ? Math.min(maxMenuWidth, Math.max(minMenuWidth, Math.ceil(menuRef.current.getBoundingClientRect().width)))
+        : minMenuWidth;
+    const left = Math.max(8, Math.min(trigger.left, window.innerWidth - renderedWidth - 8));
+    const widthStyle: CSSProperties = menuFitContent
+      ? { minWidth: minMenuWidth, maxWidth: maxMenuWidth, width: "max-content" }
+      : { width: minMenuWidth };
+    return {
+      placement: openBelow ? "bottom" : "top",
+      style: {
+        position: "fixed",
+        left,
+        ...widthStyle,
+        top,
+        maxHeight,
+        zIndex: 240,
+      },
+    };
+  }, [menuMinWidth, menuFitContent]);
 
   useEffect(() => {
     if (!open) return;
@@ -153,7 +197,7 @@ export function Select({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, filtered.length, query]);
+  }, [open, filtered.length, query, placeMenu]);
 
   useEffect(() => {
     if (!open || !shouldScrollActiveRef.current) return;
@@ -164,38 +208,9 @@ export function Select({
     return () => cancelAnimationFrame(frame);
   }, [open, activeIndex]);
 
-  function placeMenu(): { style: CSSProperties; placement: "bottom" | "top" } | null {
-    const trigger = triggerRef.current?.getBoundingClientRect();
-    if (!trigger) return null;
-    const gap = 6;
-    const spaceBelow = window.innerHeight - trigger.bottom - gap - 8;
-    const spaceAbove = trigger.top - gap - 8;
-    // Measure natural header + list content so a height-constrained menu can still flip sides cleanly.
-    const measuredHeight = listRef.current
-      ? (searchBoxRef.current?.offsetHeight ?? 0) + listRef.current.scrollHeight + 2
-      : MAX_MENU_HEIGHT;
-    const desiredHeight = Math.min(MAX_MENU_HEIGHT, measuredHeight);
-    const openBelow = spaceBelow >= desiredHeight || spaceBelow >= spaceAbove;
-    const maxHeight = Math.max(0, Math.min(MAX_MENU_HEIGHT, openBelow ? spaceBelow : spaceAbove));
-    const menuHeight = Math.min(desiredHeight, maxHeight);
-    const top = openBelow
-      ? trigger.bottom + gap
-      : Math.max(8, trigger.top - gap - menuHeight);
-    return {
-      placement: openBelow ? "bottom" : "top",
-      style: {
-        position: "fixed",
-        left: Math.max(8, Math.min(trigger.left, window.innerWidth - Math.min(Math.max(trigger.width, menuMinWidth ?? 0), window.innerWidth - 16) - 8)),
-        width: Math.min(Math.max(trigger.width, menuMinWidth ?? 0), window.innerWidth - 16),
-        top,
-        maxHeight,
-        zIndex: 240,
-      },
-    };
-  }
-
   function openMenu() {
     if (disabled) return;
+    setPortalHost(portalContainerRef?.current ?? document.body);
     const next = placeMenu();
     if (next) {
       setMenuStyle(next.style);
@@ -205,6 +220,7 @@ export function Select({
     shouldScrollActiveRef.current = selectedIdx > 0;
     setActiveIndex(selectedIdx >= 0 ? selectedIdx : 0);
     setQuery("");
+    onOpen?.();
     setOpen(true);
   }
 
@@ -274,6 +290,7 @@ export function Select({
       <button
         ref={triggerRef}
         type="button"
+        role="combobox"
         id={id}
         disabled={disabled}
         aria-haspopup="listbox"
@@ -281,6 +298,7 @@ export function Select({
         aria-controls={open ? listId : undefined}
         aria-label={aria["aria-label"]}
         aria-invalid={aria["aria-invalid"]}
+        aria-describedby={aria["aria-describedby"]}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={onTriggerKeyDown}
         className={`relative flex w-full items-center justify-between gap-2 border border-border bg-surface text-left text-sm font-medium text-slate-900 outline-none transition hover:border-border-strong focus:border-brand focus:bg-surface focus:shadow-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -371,7 +389,9 @@ export function Select({
               const element = event.currentTarget;
               if (element.scrollHeight - element.scrollTop - element.clientHeight < 40) onReachEnd?.();
             }}
-            className="scrollbar-thin min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-1.5"
+            className={`scrollbar-thin min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-1.5 ${
+              menuFitContent ? "[scrollbar-gutter:stable]" : ""
+            }`.trim()}
           >
             {filtered.length === 0 ? (
               <li className="px-2.5 py-2 text-xs text-muted">{resolvedEmptyMessage}</li>
@@ -401,7 +421,13 @@ export function Select({
                             : "text-slate-700 hover:bg-surface-muted"
                       }`}
                     >
-                      <span className="min-w-0 truncate">{option.label}</span>
+                      <span
+                        className={`min-w-0 ${
+                          menuFitContent ? "whitespace-normal break-words leading-snug" : "truncate"
+                        }`}
+                      >
+                        {option.label}
+                      </span>
                       {isSelected ? (
                         <Check className="h-3.5 w-3.5 shrink-0 text-brand-ink" />
                       ) : null}
@@ -412,7 +438,7 @@ export function Select({
             )}
           </ul>
         </div>,
-        portalContainerRef?.current ?? document.body,
+        portalHost ?? document.body,
       )
         : null}
     </div>

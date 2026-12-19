@@ -97,9 +97,10 @@ export function LoginForm() {
         }),
       });
 
-      const payload = (await response.json()) as {
+      const payload = (await response.json().catch(() => ({}))) as {
         success?: boolean;
         message?: string;
+        code?: string;
         data?: { user?: import("@/features/auth/types/auth").AuthUser };
         errors?: { remaining_minutes?: number; remaining_attempts?: number } | null;
       };
@@ -107,6 +108,22 @@ export function LoginForm() {
       if (!mountedRef.current) return;
 
       if (!response.ok || payload.success === false) {
+        if (payload.code === "NETWORK") {
+          setError(tErrors("network"));
+          return;
+        }
+        if (payload.code === "TIMEOUT" || response.status === 408 || response.status === 504) {
+          setError(tErrors("timeout"));
+          return;
+        }
+        if (payload.code === "CONFIG") {
+          setError(tErrors("configUnavailable"));
+          return;
+        }
+        if (response.status >= 500) {
+          setError(tErrors("server"));
+          return;
+        }
         const message = payload.message || t("invalidCredentials");
         const minutes = payload.errors?.remaining_minutes;
         const attempts = payload.errors?.remaining_attempts;

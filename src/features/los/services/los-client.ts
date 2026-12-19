@@ -8,6 +8,10 @@ import { endpoints } from "@/lib/api/endpoints";
 import { financeApprovalBffPath } from "@/lib/api/finance-approval-endpoints";
 import { convertApiDates } from "@/lib/api/api-dates";
 import { isoDateToApi } from "@/lib/date-format";
+import type { GeneralSetting } from "@/features/master/general-settings/types/general-settings.types";
+import { loanQuoteResponseSchema } from "../schemas/loan-quote.schema";
+import { loanBatchLookupSchema, loanBatchRecoverySchema, type LoanBatchLookup } from "../schemas/loan-batch-recovery.schema";
+import { creditAssessmentHistoryRowSchema, creditAssessmentPageSchema, creditAssessmentRequestSchema, type CreditAssessmentRequest } from "../schemas/credit-assessment.schema";
 import {
   bffGet,
   bffMutate,
@@ -21,6 +25,10 @@ import {
 } from "@/features/finance-approval/services/finance-approval-client";
 import type {
   LoanApplicationAddInput,
+  LoanApplicationQuoteInput,
+  LoanApplicationQuote,
+  LoanMemberBatchInput,
+  LoanMemberBatchResult,
   LoanApplicationBulkAddInput,
   LoanApplicationCharge,
   LoanApplicationDepositFreeze,
@@ -46,6 +54,11 @@ import type {
   LoanSanctionPreviewQuery,
   LoanSanctionPreviewResult,
 } from "../types/los.types";
+
+export async function fetchLoanApplicationQuote(input: LoanApplicationQuoteInput, signal?: AbortSignal): Promise<LoanApplicationQuote> {
+  const data = await bffMutate<unknown>("/api/los/applications/quote", input, { signal });
+  return loanQuoteResponseSchema.parse(data);
+}
 
 export type LosClientError = {
   status: number;
@@ -201,6 +214,7 @@ export async function fetchLoanApplications(
     stage: query.stage,
     application_id: query.application_id,
     scheme_id: query.scheme_id,
+    purpose_id: query.purpose_id,
     branch_id: query.branch_id,
     fo_id: query.fo_id,
     cust_type_cd: query.cust_type_cd,
@@ -269,6 +283,10 @@ export async function submitLoanApplicationBulk(
   return losPost<LoanApplicationDetail>({ action: "bulk_create", ...input });
 }
 
+export async function submitLoanMemberBatch(input: LoanMemberBatchInput): Promise<{ status: number; batch: LoanMemberBatchResult }> {
+  return losPost<{ status: number; batch: LoanMemberBatchResult }>({ action: "bulk_create", ...input });
+}
+
 export async function updateLoanApplication(
   input: LoanApplicationEditInput,
 ): Promise<LoanApplicationDetail> {
@@ -292,6 +310,25 @@ export async function fetchLoanApplicationTimeline(
     signal,
   );
   return extractArray<LoanApplicationTimelineEvent>(data);
+}
+
+export async function fetchLoanApplicationBatch(query: LoanBatchLookup, signal?: AbortSignal) {
+  const valid = loanBatchLookupSchema.parse(query);
+  const data = await losGet<unknown>(`los:batch:${JSON.stringify(valid)}`, endpoints.bff.loanApplicationBatch, valid, signal);
+  return loanBatchRecoverySchema.parse(data);
+}
+
+export async function fetchCreditAssessmentHistory(applicationId: number, page = 1, perPage = 50, signal?: AbortSignal) {
+  const data = await losGet<unknown>(`los:credit-assessment:${applicationId}:${page}:${perPage}`, endpoints.bff.loanCreditAssessments, { application_id: applicationId, page, per_page: perPage }, signal);
+  return creditAssessmentPageSchema.parse(data);
+}
+
+export async function submitCreditAssessment(input: CreditAssessmentRequest) {
+  const payload = creditAssessmentRequestSchema.parse(input);
+  try {
+    const data = await bffMutate<unknown>(endpoints.bff.loanCreditAssessments, payload, { invalidateKeys: [`los:credit-assessment:${input.application_id}:*`, `los:application:${input.application_id}*`, "los:applications:*"] });
+    return creditAssessmentHistoryRowSchema.parse(data);
+  } catch (error) { throw toLosClientError(error); }
 }
 
 export async function fetchLoanEligibility(
@@ -350,6 +387,17 @@ export async function saveGuarantor(
   body: Record<string, unknown>,
   action: "add" | "edit" | "status" = "add",
 ): Promise<LoanApplicationGuarantor> {
+  if (typeof File !== "undefined" && body.consent_document instanceof File) {
+    const form = new FormData();
+    form.set("action", action);
+    for (const [key, value] of Object.entries(body)) {
+      if (value == null || value === "") continue;
+      if (value instanceof File) form.set(key, value);
+      else if (key === "consent_date" && typeof value === "string") form.set(key, isoDateToApi(value) ?? value);
+      else form.set(key, String(value));
+    }
+    return losPost<LoanApplicationGuarantor>(form, endpoints.bff.loanGuarantors);
+  }
   return losPost<LoanApplicationGuarantor>(
     { action, ...body },
     endpoints.bff.loanGuarantors,
@@ -408,30 +456,67 @@ export async function saveProject(
 
 /* ─── Deposit Freezes ─────────────────────────────────────────────────── */
 
-export async function fetchDepositFreezes(
-  applicationId: number,
+export async function fetchDepositFreezeList(
+  query: import("../schemas/loan-deposit-freeze.schema").DepositFreezeQuery,
   signal?: AbortSignal,
 ): Promise<LoanApplicationDepositFreeze[]> {
+  if ((!query.application_id && !query.freeze_id) || Object.values(query).some((value) => value != null && (!Number.isInteger(value) || value <= 0))) throw new Error("Invalid deposit freeze query");
   const data = await losGet<unknown>(
-    `los:children:freezes:${applicationId}`,
+    `los:children:freezes:${query.application_id ?? ""}:${query.deposit_account_id ?? ""}:${query.freeze_id ?? ""}`,
     endpoints.bff.loanDepositFreezes,
-    { application_id: applicationId },
+    query,
     signal,
   );
-  return extractArray<LoanApplicationDepositFreeze>(data);
+  if (!Array.isArray(data) || data.some((row) => !row || typeof row !== "object" || !Number.isInteger(row.freeze_id) || row.freeze_id <= 0 || !Number.isInteger(row.loan_application_id) || row.loan_application_id <= 0 || !Number.isInteger(row.deposit_account_id) || row.deposit_account_id <= 0 || (query.application_id != null && row.loan_application_id !== query.application_id) || (query.deposit_account_id != null && row.deposit_account_id !== query.deposit_account_id) || (query.freeze_id != null && row.freeze_id !== query.freeze_id))) throw new Error("Invalid deposit freeze list");
+  return data as LoanApplicationDepositFreeze[];
+}
+
+export async function fetchDepositFreezes(applicationId: number, signal?: AbortSignal, filters: { deposit_account_id?: number; freeze_id?: number } = {}): Promise<LoanApplicationDepositFreeze[]> {
+  return fetchDepositFreezeList({ application_id: applicationId, ...filters }, signal);
 }
 
 export async function saveDepositFreeze(
   data: Record<string, unknown>,
   action: "add" | "edit" | "status" = "add",
-): Promise<LoanApplicationDepositFreeze> {
-  return losPost<LoanApplicationDepositFreeze>(
+): Promise<LoanApplicationDepositFreeze | { freeze_id: number }> {
+  return losPost<LoanApplicationDepositFreeze | { freeze_id: number }>(
     { action, ...data },
     endpoints.bff.loanDepositFreezes,
   );
 }
 
+/* ─── General Settings Lookup ─────────────────────────────────────────── */
+
+export async function fetchLosGeneralSettingFlag(
+  code: string,
+  signal?: AbortSignal,
+): Promise<"enabled" | "disabled" | "unknown"> {
+  try {
+    const settings = await bffGet<GeneralSetting[]>("/api/master/general-settings", {
+      signal,
+      dedupeKey: "los:general-settings",
+      scope: "auth",
+      ttlMs: 0,
+    });
+    const normalized = code.trim().toLowerCase();
+    const matches = Array.isArray(settings)
+      ? settings.filter((item) => item.code.trim().toLowerCase() === normalized)
+      : [];
+    if (matches.length !== 1) return "unknown";
+    return matches[0]!.isActive ? "enabled" : "disabled";
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    return "unknown";
+  }
+}
+
 /* ─── Field Verification & Inspections ────────────────────────────────── */
+
+export function getLoanInspectionPhotoUrl(inspectionId: number): string {
+  return `${endpoints.bff.loanInspectionPhoto}?inspection_id=${inspectionId}`;
+}
 
 export async function fetchLoanInspections(
   query: LoanInspectionListQuery = {},
@@ -444,8 +529,8 @@ export async function fetchLoanInspections(
     fo_id: query.fo_id,
     branch_id: query.branch_id,
     inspection_result_cd: query.inspection_result_cd,
-    from_date: query.from_date,
-    to_date: query.to_date,
+    from_date: query.from_date ? (isoDateToApi(query.from_date) ?? query.from_date) : undefined,
+    to_date: query.to_date ? (isoDateToApi(query.to_date) ?? query.to_date) : undefined,
     keyword: query.keyword,
     page: query.page,
     per_page: query.per_page,
@@ -460,11 +545,34 @@ export async function fetchLoanInspections(
 }
 
 export async function saveLoanInspection(
-  data: Record<string, unknown>,
+  data: FormData | Record<string, unknown>,
   action: "add" | "edit" = "add",
 ): Promise<LoanInspectionRow> {
+  if (typeof FormData !== "undefined" && data instanceof FormData) {
+    const outbound = new FormData();
+    for (const [key, value] of data.entries()) {
+      if (key === "photo_path") continue;
+      if ((key === "inspection_date" || key === "schedule_visit_date") && typeof value === "string" && value.trim()) {
+        outbound.append(key, isoDateToApi(value.trim()) ?? value.trim());
+      } else {
+        outbound.append(key, value);
+      }
+    }
+    outbound.set("action", action);
+    return losPost<LoanInspectionRow>(outbound, endpoints.bff.loanInspections);
+  }
+
+  const record = { ...(data as Record<string, unknown>) };
+  delete record.photo_path;
+  if (typeof record.inspection_date === "string" && record.inspection_date.trim()) {
+    record.inspection_date = isoDateToApi(record.inspection_date.trim()) ?? record.inspection_date.trim();
+  }
+  if (typeof record.schedule_visit_date === "string" && record.schedule_visit_date.trim()) {
+    record.schedule_visit_date = isoDateToApi(record.schedule_visit_date.trim()) ?? record.schedule_visit_date.trim();
+  }
+
   return losPost<LoanInspectionRow>(
-    { action, ...data },
+    { action, ...record },
     endpoints.bff.loanInspections,
   );
 }
@@ -484,9 +592,7 @@ export async function fetchSanctionPreview(
     repay_schedule_cd: query.repay_schedule_cd,
     moratorium_days: query.moratorium_days,
     first_due_date: query.first_due_date
-      ? approval
-        ? (isoDateToApi(query.first_due_date) ?? query.first_due_date)
-        : query.first_due_date
+      ? (isoDateToApi(query.first_due_date) ?? query.first_due_date)
       : undefined,
   };
   const key = `los:sanction-preview:${approval ? "approval" : "los"}:${JSON.stringify(params)}`;
@@ -536,14 +642,10 @@ export async function fetchLoanApprovals(
     loan_approval_id: query.loan_approval_id,
     branch_id: query.branch_id,
     from_date: query.from_date
-      ? approval
-        ? (isoDateToApi(query.from_date) ?? query.from_date)
-        : query.from_date
+      ? (isoDateToApi(query.from_date) ?? query.from_date)
       : undefined,
     to_date: query.to_date
-      ? approval
-        ? (isoDateToApi(query.to_date) ?? query.to_date)
-        : query.to_date
+      ? (isoDateToApi(query.to_date) ?? query.to_date)
       : undefined,
     keyword: query.keyword,
     page: query.page,
@@ -588,12 +690,18 @@ export async function submitLoanApproval(
   input: LoanApprovalAddInput,
   approval = false,
 ): Promise<LoanApprovalAddResult> {
+  const converted = {
+    ...input,
+    ...(input.first_due_date
+      ? { first_due_date: isoDateToApi(input.first_due_date) ?? input.first_due_date }
+      : {}),
+  };
   if (!approval) {
-    return losPost<LoanApprovalAddResult>(input, endpoints.bff.loanApprovals);
+    return losPost<LoanApprovalAddResult>(converted, endpoints.bff.loanApprovals);
   }
   return bffMutate<LoanApprovalAddResult>(
     `${financeApprovalBffPath}/loan/action`,
-    convertApiDates(input, "out"),
+    convertApiDates(converted, "out"),
     { invalidateKeys: LOS_INVALIDATION_KEYS },
   );
 }

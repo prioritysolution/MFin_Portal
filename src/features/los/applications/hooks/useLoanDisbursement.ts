@@ -4,9 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchApplOptions } from "@/features/master/appl-options";
 import { fetchDepositAccounts } from "@/features/deposits/savings/services/deposit-account-client";
 import {
+  CUST_TYPE_INDIVIDUAL,
   SAVINGS_DEPOSIT_TYPE,
   STATUS_ACTIVE,
 } from "@/features/deposits/savings/deposit-account.constants";
+import { isEligibleBorrowerSavingsAccount } from "@/features/lms/disbursement/utils/disbursement-reconciliation";
 import type { DepositAccount } from "@/features/deposits/savings/types/deposit-account.types";
 import {
   OPT_PAYMENT_MODE,
@@ -61,6 +63,7 @@ export function useLoanDisbursement(params: {
     key: string;
     accounts: DepositAccount[];
     error: string | null;
+    unverified: boolean;
   } | null>(null);
 
   // Fetch Group 41 payment modes once
@@ -70,6 +73,7 @@ export function useLoanDisbursement(params: {
       .then((opts) => {
         if (controller.signal.aborted) return;
         const mapped = opts
+          .filter((o) => [PAY_MODE_CASH, PAY_MODE_BANK_TRANSFER, PAY_MODE_SB_ACCOUNT].includes(o.optCode))
           .map((o) => ({ code: o.optCode, label: o.optDescription }))
           .sort(
             (a, b) =>
@@ -99,26 +103,29 @@ export function useLoanDisbursement(params: {
 
     const controller = new AbortController();
 
-    fetchDepositAccounts(
-      {
-        memberId,
-        depositTypeCd: SAVINGS_DEPOSIT_TYPE,
-        statusCd: STATUS_ACTIVE,
-        isClosed: false,
-        perPage: 50,
-      },
-      controller.signal,
-    )
-      .then((res) => {
+    const loadAccounts = async () => {
+      const items: DepositAccount[] = [];
+      let page = 1;
+      while (true) {
+        const result = await fetchDepositAccounts({ memberId, depositTypeCd: SAVINGS_DEPOSIT_TYPE, statusCd: STATUS_ACTIVE, isClosed: false, perPage: 50, page }, controller.signal);
+        items.push(...result.items);
+        if (!result.meta) {
+          if (result.items.length >= 50) throw new Error("Savings account pagination is unavailable");
+          break;
+        }
+        if (page >= result.meta.lastPage) break;
+        page++;
+      }
+      return items;
+    };
+    loadAccounts()
+      .then((items) => {
         if (controller.signal.aborted) return;
-        const eligible = res.items.filter(
-          (acct) =>
-            acct.depositTypeCd === SAVINGS_DEPOSIT_TYPE &&
-            acct.isActive &&
-            !acct.isClosed &&
-            acct.statusCd === STATUS_ACTIVE,
+        const eligible = items.filter((acct) =>
+          isEligibleBorrowerSavingsAccount(acct, memberId, CUST_TYPE_INDIVIDUAL),
         );
-        setSbFetchState({ key: sbKey, accounts: eligible, error: null });
+        const unverified = items.some((acct) => acct.custIdPrimary === memberId && (acct.applStatusCd == null || acct.operationalStatusCd == null || acct.closingDateVerified !== true || acct.hasSavingsDetail !== true));
+        setSbFetchState({ key: sbKey, accounts: eligible, error: null, unverified });
 
         // Auto-select ONLY when exactly one eligible account exists
         onChangeDraft((prev) => {
@@ -146,6 +153,7 @@ export function useLoanDisbursement(params: {
         setSbFetchState({
           key: sbKey,
           accounts: [],
+          unverified: false,
           error:
             err instanceof Error
               ? err.message
@@ -159,6 +167,7 @@ export function useLoanDisbursement(params: {
   const sbLoading = Boolean(sbKey && sbFetchState?.key !== sbKey);
   const sbAccounts = sbKey && sbFetchState?.key === sbKey ? sbFetchState.accounts : [];
   const sbError = sbKey && sbFetchState?.key === sbKey ? sbFetchState.error : null;
+  const sbUnverified = Boolean(sbKey && sbFetchState?.key === sbKey && sbFetchState.unverified);
 
   const applyRegisteredBankDetails = useCallback(() => {
     if (!registeredBank) return;
@@ -220,6 +229,7 @@ export function useLoanDisbursement(params: {
     sbAccounts,
     sbLoading,
     sbError,
+    sbUnverified,
     applyRegisteredBankDetails,
     handleModeChange,
   };

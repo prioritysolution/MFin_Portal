@@ -27,6 +27,8 @@ export function LoanBorrowerSection({
   memberDetailLoading,
   member360,
   borrowerEligibilityInfo,
+  eligibilityUnavailable,
+  onRetryEligibility,
   historySummary,
   excludeIds,
   error,
@@ -39,6 +41,8 @@ export function LoanBorrowerSection({
   memberDetailLoading: boolean;
   member360: Member360 | null;
   borrowerEligibilityInfo: LoanBorrowerLookupItem | null;
+  eligibilityUnavailable?: boolean;
+  onRetryEligibility?: () => void;
   historySummary: MemberLoanHistorySummary | null;
   excludeIds: number[];
   error?: string;
@@ -59,9 +63,10 @@ export function LoanBorrowerSection({
           maximumFractionDigits: 2,
         });
 
-  const kycVerified =
-    (selectedMember?.kycVerifiedCount ?? 0) > 0 ||
-    (member360?.kyc.some((k) => k.verifyStatus === 1) ?? false);
+  const kycVerified = borrowerEligibilityInfo
+    ? borrowerEligibilityInfo.kyc_verified === true
+    : (selectedMember?.kycVerifiedCount ?? 0) > 0 ||
+      (member360?.kyc.some((k) => k.verifyStatus === 1) ?? false);
   const kycCount = selectedMember?.kycCount ?? member360?.kyc.length ?? 0;
 
   return (
@@ -84,6 +89,9 @@ export function LoanBorrowerSection({
         <div className="rounded-xl border border-border bg-surface-muted/40 p-3 text-xs text-muted">
           {t("loadingProfile")}
         </div>
+      ) : null}
+      {selectedMember && eligibilityUnavailable ? (
+        <Alert tone="warning">{t("eligibilityUnavailable")} {onRetryEligibility ? <Button type="button" size="sm" variant="secondary" onClick={onRetryEligibility}>{t("retryEligibility")}</Button> : null}</Alert>
       ) : null}
 
       {selectedMember ? (
@@ -178,6 +186,7 @@ export function LoanBorrowerSection({
 
           {/* Metrics Row: Outstanding, Overdue, Loan Cycle */}
           <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-2.5 text-xs sm:grid-cols-4">
+            <div><dt className="text-[11px] text-muted">{t("registeredIncome")}</dt><dd className="font-semibold tabular-nums text-foreground">{money(selectedMember.monthlyIncome ?? member360?.profile.monthlyIncome)}</dd></div>
             <div>
               <dt className="text-[11px] text-muted">{t("loanCycle")}</dt>
               <dd className="font-semibold text-foreground">
@@ -193,7 +202,7 @@ export function LoanBorrowerSection({
               <dd className="font-semibold tabular-nums text-foreground">
                 {borrowerEligibilityInfo?.active_loan_count ??
                   historySummary?.activeLoanCount ??
-                  0}
+                  tRoot("dash")}
               </dd>
             </div>
             <div>
@@ -233,6 +242,9 @@ export function LoanBorrowerSection({
                 })}
               </Alert>
             </div>
+          ) : null}
+          {borrowerEligibilityInfo && borrowerEligibilityInfo.overdue_amount > 0 ? (
+            <div className="mt-2.5"><Alert tone="warning">{t("eligibilityOverdue", { amount: money(borrowerEligibilityInfo.overdue_amount) })}</Alert></div>
           ) : null}
 
           {/* Expandable Registration Details */}

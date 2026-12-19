@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { LmsRepaymentScheduleView } from "@/features/lms/repayment-schedule";
 
@@ -10,5 +11,9 @@ export async function generateMetadata() {
 }
 
 export default function Page() {
-  return <LmsRepaymentScheduleView />;
+  return (
+    <Suspense fallback={null}>
+      <LmsRepaymentScheduleView />
+    </Suspense>
+  );
 }

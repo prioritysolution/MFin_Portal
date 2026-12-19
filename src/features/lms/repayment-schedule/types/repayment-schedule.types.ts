@@ -5,6 +5,8 @@ export type LoanScheduleStatus =
   | "Partly Paid"
   | "Upcoming"
   | "Closed"
+  | "Approval Pending"
+  | "Unknown"
   | string;
 
 export type LoanScheduleRow = {
@@ -26,6 +28,8 @@ export type LoanScheduleRow = {
   collectionId: number | null;
   collectionTransNo: string | null;
   status: LoanScheduleStatus;
+  hasMissingStatus?: boolean;
+  malformedFields?: string[];
 };
 
 export type LoanScheduleListQuery = {
@@ -36,6 +40,7 @@ export type LoanScheduleListQuery = {
 export type LoanScheduleListResult = {
   items: LoanScheduleRow[];
   asOn: string | null;
+  loanAccountId?: number;
 };
 
 /** Laravel / SP snake_case row from USP_LOAN_SCHEDULE_LIST. */

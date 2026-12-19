@@ -62,6 +62,8 @@ export type DepositAccountDto = {
   branch_name?: string | null;
   status_cd: number;
   status_desc?: string | null;
+  appl_status_cd?: number | null;
+  operational_status_cd?: number | null;
   is_active?: boolean | null;
   created_by?: number | null;
   created_by_name?: string | null;
@@ -170,6 +172,10 @@ export type DepositAccount = {
   branchName: string;
   statusCd: number;
   statusDesc: string;
+  applStatusCd?: number | null;
+  operationalStatusCd?: number | null;
+  hasSavingsDetail?: boolean;
+  closingDateVerified?: boolean;
   isActive: boolean;
   createdBy: number | null;
   createdByName: string;

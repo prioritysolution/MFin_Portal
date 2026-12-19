@@ -16,7 +16,8 @@ export type LoanApplicationSectionKey =
   | "charges"
   | "guarantor"
   | "mortgage"
-  | "projects";
+  | "projects"
+  | "liens";
 
 export type HouseholdDraft = {
   totalFamilyMembers: string;
@@ -96,6 +97,16 @@ export const emptyDisbursementDraft = (): DisbursementDraft => ({
 });
 
 export type GroupMemberDraft = {
+  householdEnabled?: boolean;
+  householdFields?: import("../utils/loan-household").HouseholdFields;
+  quoteKey?: string;
+  quotation?: import("../utils/loan-calculations").LoanQuotationResult | null;
+  purposeId?: number;
+  tenure?: number;
+  disbursement?: DisbursementDraft;
+  previousAccountId?: number | null;
+  previousOutstanding?: number | null;
+  remarks?: string;
   customerId: number;
   memberCode: string;
   memberName: string;
@@ -158,9 +169,15 @@ export function canMemberActAsGuarantor(
   return true;
 }
 
+const MASKED_ACCOUNT_PATTERN = /^\*{4,}[0-9]{2,6}$/;
+
 export function validateDisbursementDraft(
   draft: DisbursementDraft,
-  options: { isGroupHeader?: boolean; requireSbAccountSelection?: boolean } = {},
+  options: {
+    isGroupHeader?: boolean;
+    requireSbAccountSelection?: boolean;
+    allowMaskedAccount?: boolean;
+  } = {},
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   const mode = Number(draft.paymentModeCd);
@@ -173,10 +190,8 @@ export function validateDisbursementDraft(
     return errors;
   }
 
-  if (mode === PAY_MODE_CHEQUE) {
-    if (!draft.payeeName.trim() && !options.isGroupHeader) {
-      errors.payeeName = "payeeRequired";
-    }
+  if (mode === PAY_MODE_CHEQUE || mode === PAY_MODE_ADJUSTMENT) {
+    errors.paymentModeCd = "modeRequired";
     return errors;
   }
 
@@ -185,7 +200,9 @@ export function validateDisbursementDraft(
       errors.beneficiaryName = "beneficiaryRequired";
     }
     const acct = draft.bankAccountNo.trim();
-    if (!ACCOUNT_NO_PATTERN.test(acct)) {
+    const isPreservedMasked =
+      options.allowMaskedAccount === true && MASKED_ACCOUNT_PATTERN.test(acct);
+    if (!isPreservedMasked && !ACCOUNT_NO_PATTERN.test(acct)) {
       errors.bankAccountNo = "accountInvalid";
     }
     if (draft.confirmAccountNo.trim() !== acct) {
@@ -205,13 +222,7 @@ export function validateDisbursementDraft(
     return errors;
   }
 
-  if (mode === PAY_MODE_ADJUSTMENT) {
-    if (!draft.adjustmentRef.trim()) {
-      errors.adjustmentRef = "adjustmentRequired";
-    }
-    return errors;
-  }
-
+  errors.paymentModeCd = "modeRequired";
   return errors;
 }
 

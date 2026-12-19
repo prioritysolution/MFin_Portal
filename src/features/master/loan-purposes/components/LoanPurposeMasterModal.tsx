@@ -44,7 +44,7 @@ type PurposeFormState = {
   purposeId?: number;
   purposeName: string;
   purpCate: string;
-  projectRequired: boolean;
+  projectRequired: boolean | null;
   verificationRequired: boolean;
   isActive: boolean;
 };
@@ -67,6 +67,8 @@ export function LoanPurposeMasterModal({
   const t = useTranslations("master.loanSchemes.purposes");
   const tCommon = useTranslations("common");
   const tErrors = useTranslations("errors");
+  const tSections = useTranslations("los.applications.workspace.sections");
+  const tRequirement = useTranslations("los.applications.workspace.guarantor");
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -225,6 +227,10 @@ export function LoanPurposeMasterModal({
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    if (form.projectRequired == null) {
+      setFieldErrors({ projectRequired: tRequirement("requirementUnknown") });
+      return;
+    }
     const nextErrors: Record<string, string> = {};
 
     const trimmedCate = form.purpCate.trim();
@@ -461,14 +467,7 @@ export function LoanPurposeMasterModal({
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <CheckboxField
-                  label={t("fields.projectRequired")}
-                  checked={form.projectRequired}
-                  disabled={saving}
-                  onChange={(projectRequired) =>
-                    setForm((prev) => ({ ...prev, projectRequired }))
-                  }
-                />
+                <SelectField label={t("fields.projectRequired")} value={form.projectRequired == null ? "" : form.projectRequired ? "1" : "0"} placeholder={tRequirement("requirementUnknown")} error={fieldErrors.projectRequired} disabled={saving} searchable={false} clearable={false} options={[{value:"1",label:tSections("required")},{value:"0",label:tSections("optional")}]} onChange={(value) => { setForm((prev) => ({ ...prev, projectRequired: value === "1" })); setFieldErrors((current) => ({ ...current, projectRequired: "" })); }} />
                 <CheckboxField
                   label={t("fields.verificationRequired")}
                   checked={form.verificationRequired}
@@ -550,7 +549,7 @@ export function LoanPurposeMasterModal({
                       </td>
                       <td className="p-2.5 text-center">
                         <Badge tone={row.projectRequired ? "info" : "neutral"}>
-                          {row.projectRequired ? t("yes") : t("no")}
+                          {row.projectRequired == null ? tRequirement("requirementUnknown") : row.projectRequired ? t("yes") : t("no")}
                         </Badge>
                       </td>
                       <td className="p-2.5 text-center">
@@ -583,7 +582,7 @@ export function LoanPurposeMasterModal({
                               row.isActive ? t("deactivate") : t("activate")
                             }
                             loading={busyId === row.id}
-                            disabled={busyId != null || saving}
+                            disabled={busyId != null || saving || row.projectRequired == null}
                             onClick={() => setConfirmTarget(row)}
                           />
                         </div>

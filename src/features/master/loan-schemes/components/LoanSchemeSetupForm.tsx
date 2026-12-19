@@ -53,8 +53,8 @@ type FormState = {
   overdurRate: string;
   isNpa: boolean;
   npaAfterDays: string;
-  isMortgageReqd: boolean;
-  isGuarantorReqd: boolean;
+  isMortgageReqd: boolean | null;
+  isGuarantorReqd: boolean | null;
   loanLedger: string;
   inttLedger: string;
   odinttLedger: string;
@@ -197,6 +197,8 @@ function LoanSchemeSetupFormBody({
   const t = useTranslations("master.loanSchemes.setup");
   const tUi = useTranslations("ui");
   const tErrors = useTranslations("errors");
+  const tSections = useTranslations("los.applications.workspace.sections");
+  const tRequirement = useTranslations("los.applications.workspace.guarantor");
 
   const [form, setForm] = useState<FormState>(() => toFormState(setup));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -272,6 +274,10 @@ function LoanSchemeSetupFormBody({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFieldErrors({});
+    if (form.isMortgageReqd == null || form.isGuarantorReqd == null) {
+      setFieldErrors({ isMortgageReqd: form.isMortgageReqd == null ? tRequirement("requirementUnknown") : "", isGuarantorReqd: form.isGuarantorReqd == null ? tRequirement("requirementUnknown") : "" });
+      return;
+    }
 
     const parsed = loanSchemeSetupSaveInputSchema.safeParse({
       ...(mode === "edit" && setup ? { schemeId: setup.id } : {}),
@@ -607,16 +613,8 @@ function LoanSchemeSetupFormBody({
       </FlagSection>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <CheckboxField
-          label={t("fields.isMortgageReqd")}
-          checked={form.isMortgageReqd}
-          onChange={(checked) => updateField("isMortgageReqd", checked)}
-        />
-        <CheckboxField
-          label={t("fields.isGuarantorReqd")}
-          checked={form.isGuarantorReqd}
-          onChange={(checked) => updateField("isGuarantorReqd", checked)}
-        />
+        <SelectField label={t("fields.isMortgageReqd")} value={form.isMortgageReqd == null ? "" : form.isMortgageReqd ? "1" : "0"} placeholder={tRequirement("requirementUnknown")} clearable={false} searchable={false} error={fieldErrors.isMortgageReqd} options={[{value:"1",label:tSections("required")},{value:"0",label:tSections("optional")}]} onChange={(value) => updateField("isMortgageReqd", value === "1")} />
+        <SelectField label={t("fields.isGuarantorReqd")} value={form.isGuarantorReqd == null ? "" : form.isGuarantorReqd ? "1" : "0"} placeholder={tRequirement("requirementUnknown")} clearable={false} searchable={false} error={fieldErrors.isGuarantorReqd} options={[{value:"1",label:tSections("required")},{value:"0",label:tSections("optional")}]} onChange={(value) => updateField("isGuarantorReqd", value === "1")} />
         <CheckboxField
           label={t("fields.fieldCollAllow")}
           checked={form.fieldCollAllow}

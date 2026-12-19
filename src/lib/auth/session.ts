@@ -128,7 +128,14 @@ async function readAuthSession(): Promise<AuthSession | null> {
   const raw = store.get(AUTH_SESSION_COOKIE)?.value;
   if (!raw) return null;
 
-  const session = await unsealSessionPayload(raw, getAuthSessionSecret());
+  let secret: string;
+  try {
+    secret = getAuthSessionSecret();
+  } catch {
+    return null;
+  }
+
+  const session = await unsealSessionPayload(raw, secret);
   if (!session) {
     await clearAuthSession();
     return null;

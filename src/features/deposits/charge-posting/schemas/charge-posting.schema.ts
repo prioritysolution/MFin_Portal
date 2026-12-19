@@ -41,7 +41,6 @@ export const chargeRowDtoSchema = z
     charge_name: text,
     figure_cd: num,
     charge_rate: num,
-    max_amount: num,
     tax_percent: num,
     charges_during_desc: text,
     last_charged_date: text,

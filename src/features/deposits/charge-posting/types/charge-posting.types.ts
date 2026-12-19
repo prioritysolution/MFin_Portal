@@ -18,7 +18,6 @@ export type ChargeRow = {
   /** 1 fixed amount, 2 percentage of balance (option group 16). */
   figureCd: number | null;
   chargeRate: number | null;
-  maxAmount: number | null;
   taxPercent: number;
   duringDesc: string;
   lastChargedDate: string;

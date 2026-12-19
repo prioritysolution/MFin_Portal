@@ -36,11 +36,9 @@ export function useChargeFormat() {
     (row: ChargeRow) => {
       if (row.figureCd === FIGURE_PERCENT_OPT_CODE) {
         if (row.chargeRate == null) return t("basis.manual");
-        return row.maxAmount != null && row.maxAmount > 0
-          ? t("basis.percentMax", { rate: percent(row.chargeRate), max: money(row.maxAmount) })
-          : t("basis.percent", { rate: percent(row.chargeRate) });
+        return t("basis.percent", { rate: percent(row.chargeRate) });
       }
-      const fixed = row.chargeRate ?? row.maxAmount;
+      const fixed = row.chargeRate;
       return fixed != null && fixed > 0 ? t("basis.fixed", { amount: money(fixed) }) : t("basis.manual");
     },
     [money, percent, t],

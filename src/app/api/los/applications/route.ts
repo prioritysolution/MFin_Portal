@@ -4,11 +4,16 @@ import {
   changeLoanApplicationStatus,
   createLoanApplication,
   createLoanApplicationBulk,
+  createLoanMemberBatch,
   editLoanApplication,
   listLoanApplications,
 } from "@/features/los/services/los.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
+import { ApiError } from "@/lib/api/errors";
+import { loanLegacyBatchSchema, loanMemberBatchSchema } from "@/features/los/schemas/loan-member-batch.schema";
+import { loanHouseholdSchema } from "@/features/los/schemas/loan-household.schema";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
+import type { LoanMemberBatchInput, LoanApplicationAddInput, LoanApplicationBulkAddInput, LoanApplicationEditInput, LoanApplicationStatusInput } from "@/features/los/types/los.types";
 
 function readOptionalNumber(raw: string | null): number | undefined {
   if (raw == null || raw === "") return undefined;
@@ -20,6 +25,17 @@ function readOptionalText(raw: string | null): string | undefined {
   if (raw == null) return undefined;
   const trimmed = raw.trim();
   return trimmed === "" ? undefined : trimmed;
+}
+
+function batchValidationDetails(issues: readonly { path: readonly PropertyKey[]; message: string }[]) {
+  const fieldErrors: Record<string, string[]> = {};
+  const formErrors: string[] = [];
+  for (const issue of issues) {
+    const path = issue.path.map(String).join(".");
+    if (path) (fieldErrors[path] ??= []).push(issue.message);
+    else formErrors.push(issue.message);
+  }
+  return { fieldErrors, formErrors };
 }
 
 export async function GET(request: Request) {
@@ -38,6 +54,7 @@ export async function GET(request: Request) {
       stage: readOptionalText(searchParams.get("stage")),
       application_id: readOptionalNumber(searchParams.get("application_id")),
       scheme_id: readOptionalNumber(searchParams.get("scheme_id")),
+      purpose_id: readOptionalNumber(searchParams.get("purpose_id")),
       branch_id: resolveBranchFilter(
         user,
         readOptionalNumber(searchParams.get("branch_id")),
@@ -64,6 +81,15 @@ export async function GET(request: Request) {
   });
 }
 
+function assertNoProhibitedPaymentFields(body: Record<string, unknown>, application = false) {
+  if (["pay_mode_cd", "adjustment_ref", ...(application ? ["payment_mode_cd", "bank_name", "prev_account_id"] : [])].some((key) => key in body)) {
+    throw new ApiError({ status: 422, code: "VALIDATION", message: "Unsupported payment field" });
+  }
+  if (typeof body.bank_account_no === "string" && body.bank_account_no.includes("*")) {
+    throw new ApiError({ status: 422, code: "VALIDATION", message: "Do not submit a masked bank account number" });
+  }
+}
+
 export async function POST(request: Request) {
   return withRequestSessionCache(async () => {
   try {
@@ -73,7 +99,17 @@ export async function POST(request: Request) {
     delete body.action;
 
     if (action === "bulk_create") {
-      const item = await createLoanApplicationBulk(body as any);
+      if ("household" in body) throw new ApiError({ status: 422, code: "VALIDATION", message: "Household is not supported on a group header" });
+      assertNoProhibitedPaymentFields(body);
+      if (body.member_terms_mode === "member") {
+        const parsed = loanMemberBatchSchema.safeParse(body);
+        if (!parsed.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid member batch", details: batchValidationDetails(parsed.error.issues) });
+        const result = await createLoanMemberBatch(parsed.data as LoanMemberBatchInput, request.signal);
+        return NextResponse.json({ success: true, data: { status: result.status, batch: result.data } }, { status: result.status });
+      }
+      const parsed = loanLegacyBatchSchema.safeParse(body);
+      if (!parsed.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid legacy group application", details: batchValidationDetails(parsed.error.issues) });
+      const item = await createLoanApplicationBulk(parsed.data as LoanApplicationBulkAddInput);
       return NextResponse.json(
         {
           success: true,
@@ -85,7 +121,19 @@ export async function POST(request: Request) {
     }
 
     if (action === "edit") {
-      const item = await editLoanApplication(body as any);
+      assertNoProhibitedPaymentFields(body, true);
+      if (body.cust_id_primary != null && body.cust_type_cd == null) {
+        throw new ApiError({ status: 422, code: "VALIDATION", message: "Customer type is required when primary borrower is specified" });
+      }
+      if (body.household != null) {
+        if (body.cust_type_cd === 1) {
+          throw new ApiError({ status: 422, code: "VALIDATION", message: "Household is not supported on a group application" });
+        }
+        const household = loanHouseholdSchema.safeParse(body.household);
+        if (!household.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid household assessment", details: household.error.flatten() });
+        body.household = household.data;
+      }
+      const item = await editLoanApplication(body as LoanApplicationEditInput);
       return NextResponse.json({
         success: true,
         message: "Loan application updated successfully",
@@ -94,7 +142,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "status") {
-      const item = await changeLoanApplicationStatus(body as any);
+      const item = await changeLoanApplicationStatus(body as LoanApplicationStatusInput);
       return NextResponse.json({
         success: true,
         message: "Application status changed successfully",
@@ -102,7 +150,13 @@ export async function POST(request: Request) {
       });
     }
 
-    const item = await createLoanApplication(body as any);
+    assertNoProhibitedPaymentFields(body, true);
+    if ("household" in body) {
+      const household = loanHouseholdSchema.safeParse(body.household);
+      if (body.cust_type_cd !== 2 || !household.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid household assessment" });
+      body.household = household.data;
+    }
+    const item = await createLoanApplication(body as LoanApplicationAddInput);
     return NextResponse.json(
       {
         success: true,

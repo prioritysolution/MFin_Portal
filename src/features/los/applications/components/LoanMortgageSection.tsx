@@ -17,8 +17,9 @@ export type PendingMortgageDraft = {
   collateralLabel: string;
   description: string;
   ownershipTypeCd: number;
-  marketValue: number;
+  marketValue: number | null;
   executionDate: string;
+  expiryDate?: string;
 };
 
 const COLLATERAL_OPTIONS = [
@@ -49,7 +50,7 @@ export function LoanMortgageSection({
   savingChild,
 }: {
   applicationId: number | null;
-  isMortgageRequired: boolean;
+  isMortgageRequired: boolean | null;
   principalAmount: number;
   persistedMortgages: LoanApplicationMortgage[];
   pendingMortgages: PendingMortgageDraft[];
@@ -61,6 +62,7 @@ export function LoanMortgageSection({
     ownership_type_cd?: number;
     market_value?: number;
     mortgage_execution_date?: string;
+    expiry_date?: string;
   }) => Promise<void>;
   onReleasePersistedMortgage: (mortgageId: number) => Promise<void>;
   savingChild: boolean;
@@ -73,6 +75,7 @@ export function LoanMortgageSection({
   const [description, setDescription] = useState("");
   const [marketValue, setMarketValue] = useState("");
   const [executionDate, setExecutionDate] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const money = (v: number) =>
@@ -87,9 +90,10 @@ export function LoanMortgageSection({
     activePersisted.reduce((sum, m) => sum + parseRupeesToPaise(m.market_value), BigInt(0)) +
     pendingMortgages.reduce((sum, m) => sum + parseRupeesToPaise(m.marketValue), BigInt(0));
   const totalValue = paiseToRupees(totalValuePaise);
+  const hasUnknownValue = activePersisted.some((m) => m.market_value == null) || pendingMortgages.some((m) => m.marketValue == null);
   const principalPaise = parseRupeesToPaise(principalAmount);
   const coverageRatio =
-    principalPaise > BigInt(0)
+    !hasUnknownValue && principalPaise > BigInt(0)
       ? Number(roundDivHalfUp(totalValuePaise * BigInt(100), principalPaise))
       : null;
 
@@ -99,11 +103,14 @@ export function LoanMortgageSection({
       setError(t("errors.descriptionRequired"));
       return;
     }
-    const mv = marketValue.trim() ? Number(marketValue) : 0;
-    if (mv < 0 || !Number.isFinite(mv)) {
+    const mv = marketValue.trim() ? Number(marketValue) : null;
+    if (mv != null && (!/^\d+(?:\.\d{1,2})?$/.test(marketValue.trim()) || !Number.isFinite(mv) || mv < 0)) {
       setError(t("errors.invalidValue"));
       return;
     }
+    const today = new Date();
+    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    if ((executionDate && executionDate > todayIso) || (executionDate && expiryDate && expiryDate < executionDate)) { setError(t("invalidDates")); return; }
 
     if (applicationId) {
       try {
@@ -111,12 +118,14 @@ export function LoanMortgageSection({
           collateral_type_cd: Number(collateralTypeCd),
           mortgage_description: description.trim(),
           ownership_type_cd: Number(ownershipTypeCd),
-          market_value: mv > 0 ? mv : undefined,
+          market_value: mv ?? undefined,
           mortgage_execution_date: executionDate || undefined,
+          expiry_date: expiryDate || undefined,
         });
         setDescription("");
         setMarketValue("");
         setExecutionDate("");
+        setExpiryDate("");
       } catch (err) {
         setError(err instanceof Error ? err.message : t("errors.saveFailed"));
       }
@@ -130,10 +139,12 @@ export function LoanMortgageSection({
         ownershipTypeCd: Number(ownershipTypeCd),
         marketValue: mv,
         executionDate,
+        expiryDate,
       });
       setDescription("");
       setMarketValue("");
       setExecutionDate("");
+      setExpiryDate("");
     }
   };
 
@@ -146,17 +157,17 @@ export function LoanMortgageSection({
             <div>
               <h3 className="text-sm font-semibold text-foreground">{t("title")}</h3>
               <p className="text-xs text-muted">
-                {isMortgageRequired ? t("requiredSubtitle") : t("optionalSubtitle")}
+                {isMortgageRequired == null ? t("requirementUnknown") : isMortgageRequired ? t("requiredSubtitle") : t("optionalSubtitle")}
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone={isMortgageRequired ? "warning" : "neutral"}>
-              {isMortgageRequired ? t("schemeRequired") : t("schemeNotRequired")}
+              {isMortgageRequired == null ? t("requirementUnknown") : isMortgageRequired ? t("schemeRequired") : t("schemeNotRequired")}
             </Badge>
             <Badge tone="info">
               {t("totalValueBadge", {
-                amount: money(totalValue),
+                amount: hasUnknownValue ? "—" : money(totalValue),
                 coverage: coverageRatio != null ? `${coverageRatio}%` : "—",
               })}
             </Badge>
@@ -190,7 +201,7 @@ export function LoanMortgageSection({
                 <p>
                   {t("marketValue")}:{" "}
                   <span className="font-semibold tabular-nums">
-                    {money(m.market_value ?? 0)}
+                    {m.market_value == null ? "—" : money(m.market_value)}
                   </span>
                 </p>
                 {m.ownership_type ? (
@@ -231,7 +242,7 @@ export function LoanMortgageSection({
                 <p>
                   {t("marketValue")}:{" "}
                   <span className="font-semibold tabular-nums">
-                    {money(m.marketValue)}
+                    {m.marketValue == null ? "—" : money(m.marketValue)}
                   </span>
                 </p>
                 <div className="pt-1">
@@ -281,6 +292,7 @@ export function LoanMortgageSection({
             <FormField label={t("executionDate")}>
               <DatePicker value={executionDate} onChange={setExecutionDate} />
             </FormField>
+            <FormField label={t("expiryDate")}><DatePicker value={expiryDate} onChange={setExpiryDate} /></FormField>
           </div>
           <TextField
             label={t("description")}

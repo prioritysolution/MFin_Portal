@@ -27,11 +27,13 @@ export default async function Page({
 
   return (
     <LoanApplicationWorkspace
+      key={applicationId}
       mode="edit"
       applicationId={applicationId}
       isHead={user ? isHeadOfficeUser(user) : false}
       defaultBranchId={user?.branchId ?? null}
       defaultBranchName={user?.branchName ?? ""}
+      recoveryScope={user ? `${user.orgId}:${user.userId}` : null}
     />
   );
 }

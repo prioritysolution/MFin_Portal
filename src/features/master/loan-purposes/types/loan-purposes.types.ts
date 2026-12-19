@@ -2,7 +2,7 @@ export type LoanPurposeDto = {
   purpose_id: number;
   purpose_name: string;
   purp_cate: number | null;
-  project_required: boolean;
+  project_required: boolean | null;
   verification_required: boolean;
   is_active: boolean;
   created_by?: number | null;
@@ -13,7 +13,8 @@ export type LoanPurpose = {
   id: number;
   purposeName: string;
   purpCate: number | null;
-  projectRequired: boolean;
+  projectRequired: boolean | null;
+  projectRequirementKnown?: boolean;
   verificationRequired: boolean;
   isActive: boolean;
   createdBy: number | null;

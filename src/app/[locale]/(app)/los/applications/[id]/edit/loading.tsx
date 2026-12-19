@@ -1,11 +1,7 @@
 import { useTranslations } from "next-intl";
-import { PageFormSkeleton } from "@/components/shared/skeletons/PageFormSkeleton";
+import { LoanApplicationSkeleton } from "@/features/los/applications/components/LoanApplicationSkeleton";
 
 export default function Loading() {
   const t = useTranslations("ui");
-  return (
-    <div aria-label={t("loading")}>
-      <PageFormSkeleton fields={10} />
-    </div>
-  );
+  return <LoanApplicationSkeleton label={t("loading")} />;
 }

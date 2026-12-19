@@ -14,6 +14,7 @@ import type {
   GroupCollectionMember,
 } from "@/features/deposits/savings-transaction/types/savings-group-collection.types";
 import { formatDateDMY } from "@/lib/date-format";
+import { STATUS_PENDING, STATUS_POSTED } from "@/features/deposits/savings-transaction/savings-transaction.constants";
 import {
   fetchDepositBatchDetails,
   isFinanceApprovalClientError,
@@ -30,8 +31,8 @@ type Props = {
 };
 
 function statusTone(status: number): BadgeTone {
-  if (status === 1) return "success";
-  if (status === 2) return "warning";
+  if (status === STATUS_POSTED) return "success";
+  if (status === STATUS_PENDING) return "warning";
   return "danger";
 }
 
@@ -160,9 +161,9 @@ export function DepositBatchApprovalModal({
       header: t("status"),
       cell: (item) => (
         <Badge tone={statusTone(item.status)} caps={false}>
-          {item.status === 1
+          {item.status === STATUS_POSTED
             ? tb("postedStatus")
-            : item.status === 2
+            : item.status === STATUS_PENDING
               ? tb("pendingStatus")
               : tb("rejectedStatus")}
         </Badge>

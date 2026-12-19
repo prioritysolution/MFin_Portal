@@ -21,7 +21,7 @@ export function LoanHouseholdAssessment({
 }: {
   draft: HouseholdDraft;
   onChange: (updater: (prev: HouseholdDraft) => HouseholdDraft) => void;
-  proposedMonthlyInstallment: number;
+  proposedMonthlyInstallment: number | null;
   internalMonthlyObligation?: number;
   /** Individual backend DTO lacks household inputs; Group bulk persists totals. */
   persistMode: "individual" | "group_member";

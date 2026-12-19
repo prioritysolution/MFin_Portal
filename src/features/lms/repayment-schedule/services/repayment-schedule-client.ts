@@ -1,8 +1,16 @@
 /**
  * Browser-safe repayment schedule helpers — BFF only.
+ * Uses `bffGet`, `AbortSignal`, ISO->DD/MM/YYYY date conversion (`as_on_date`),
+ * and zero caching for live loan schedules.
  */
 
 import { endpoints } from "@/lib/api/endpoints";
+import { isoDateToApi } from "@/lib/date-format";
+import {
+  bffGet,
+  buildBffSearchParams,
+  isBffClientError,
+} from "@/lib/client";
 import type {
   LoanScheduleListQuery,
   LoanScheduleListResult,
@@ -15,42 +23,6 @@ export type RepaymentScheduleClientError = {
   code?: string;
   details?: unknown;
 };
-
-type Envelope<T> = {
-  success?: boolean;
-  message?: string;
-  data?: T;
-  meta?: unknown;
-  errors?: unknown;
-};
-
-async function parseEnvelope<T>(response: Response): Promise<T> {
-  let payload: Envelope<T> = {};
-  try {
-    payload = (await response.json()) as Envelope<T>;
-  } catch {
-    payload = {};
-  }
-
-  if (!response.ok || payload.success === false) {
-    const error: RepaymentScheduleClientError = {
-      status: response.status || 500,
-      message: payload.message || `Request failed (${response.status})`,
-      details: payload.errors ?? null,
-      code:
-        response.status === 401
-          ? "UNAUTHORIZED"
-          : response.status === 422
-            ? "VALIDATION"
-            : response.status === 404
-              ? "NOT_FOUND"
-              : "UNEXPECTED",
-    };
-    throw error;
-  }
-
-  return payload.data as T;
-}
 
 export function isRepaymentScheduleClientError(
   value: unknown,
@@ -66,28 +38,47 @@ export function isRepaymentScheduleClientError(
 
 export async function fetchRepaymentSchedule(
   query: LoanScheduleListQuery,
+  signal?: AbortSignal,
 ): Promise<LoanScheduleListResult> {
-  const params = new URLSearchParams();
-  params.set("loan_account_id", String(query.loanAccountId));
-  if (query.asOn) params.set("as_on", query.asOn);
+  const params = buildBffSearchParams({
+    loan_account_id: query.loanAccountId,
+    as_on_date: query.asOn ? (isoDateToApi(query.asOn) ?? query.asOn) : undefined,
+  });
+  const qs = params.toString();
+  const url = `${endpoints.bff.loanRepaymentSchedule}?${qs}`;
 
-  const response = await fetch(
-    `${endpoints.bff.loanRepaymentSchedule}?${params.toString()}`,
-    {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      credentials: "same-origin",
-      cache: "no-store",
-    },
-  );
+  try {
+    const data = await bffGet<{
+      items?: LoanScheduleRow[];
+      asOn?: string | null;
+      loanAccountId?: number;
+    }>(url, {
+      signal,
+      dedupeKey: `lms:repayment-schedule:${qs}`,
+      ttlMs: 0,
+      scope: "auth",
+    });
 
-  const data = await parseEnvelope<{
-    items?: LoanScheduleRow[];
-    asOn?: string | null;
-  }>(response);
-
-  return {
-    items: Array.isArray(data?.items) ? data.items : [],
-    asOn: data?.asOn ?? query.asOn ?? null,
-  };
+    return {
+      items: Array.isArray(data?.items) ? data.items : [],
+      asOn: data?.asOn ?? query.asOn ?? null,
+      loanAccountId: data?.loanAccountId ?? query.loanAccountId,
+    };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    if (isBffClientError(error)) {
+      throw {
+        status: error.status,
+        message: error.message,
+        code: error.code,
+        details: error.details,
+      } satisfies RepaymentScheduleClientError;
+    }
+    if (isRepaymentScheduleClientError(error)) throw error;
+    throw {
+      status: 500,
+      message: error instanceof Error ? error.message : "Request failed",
+      code: "UNEXPECTED",
+    } satisfies RepaymentScheduleClientError;
+  }
 }

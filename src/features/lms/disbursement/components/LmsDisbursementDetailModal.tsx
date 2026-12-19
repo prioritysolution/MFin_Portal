@@ -2,6 +2,7 @@
 
 import { ShieldAlert } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { Alert } from "@/components/ui/Alert";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -35,7 +36,7 @@ export function LmsDisbursementDetailModal({
   if (!disbursement) return null;
 
   const money = (val: number | null | undefined) => {
-    if (val == null) return "—";
+    if (val == null || !Number.isFinite(val)) return t("detail.dash");
     return format.number(val, { style: "currency", currency: "INR" });
   };
 
@@ -83,42 +84,46 @@ export function LmsDisbursementDetailModal({
           <Badge tone="info">{disbursement.payment_mode}</Badge>
         </div>
 
+        {disbursement.voucher_note ? (
+          <Alert tone="warning">{disbursement.voucher_note}</Alert>
+        ) : null}
+
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
               {t("detail.gross")}
             </span>
-            <p className="mt-1 text-base font-bold text-slate-900">
+            <p className="mt-1 text-base font-bold text-foreground">
               {money(disbursement.gross_amount)}
             </p>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
               {t("detail.deductions")}
             </span>
-            <p className="mt-1 text-base font-bold text-rose-700">
+            <p className="mt-1 text-base font-bold text-rose-700 dark:text-rose-400">
               {money(deductions)}
             </p>
           </div>
-          <div className="rounded-xl border border-teal-200 bg-teal-50 p-3">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-teal-800">
+          <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 dark:border-teal-800/60 dark:bg-teal-950/30">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-teal-800 dark:text-teal-300">
               {t("detail.net")}
             </span>
-            <p className="mt-1 text-lg font-black text-teal-800">
+            <p className="mt-1 text-lg font-black text-teal-800 dark:text-teal-300">
               {money(disbursement.net_amount)}
             </p>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
               {t("detail.date")}
             </span>
-            <p className="mt-1 text-base font-semibold text-slate-900">
+            <p className="mt-1 text-base font-semibold text-foreground">
               {disbursement.disbursement_date}
             </p>
           </div>
         </div>
 
-        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
+        <div className="space-y-2 rounded-xl border border-border bg-surface p-3.5 text-xs">
           <DetailRow
             label={t("detail.borrower")}
             value={
@@ -143,32 +148,32 @@ export function LmsDisbursementDetailModal({
             value={disbursement.voucher_no || t("detail.dash")}
             mono
           />
-          <DetailRow
-            label={t("detail.cheque")}
-            value={disbursement.cheque_no || t("detail.dash")}
-            mono
-          />
-          <DetailRow
-            label={t("detail.reference")}
-            value={disbursement.reference_no || t("detail.dash")}
-            mono
-          />
-          <DetailRow
-            label={t("detail.sbAccount")}
-            value={disbursement.sb_account_no || t("detail.dash")}
-            mono
-          />
+          {disbursement.reference_no ? (
+            <DetailRow
+              label={t("detail.reference")}
+              value={disbursement.reference_no}
+              mono
+            />
+          ) : null}
+          {disbursement.sb_account_no ? (
+            <DetailRow
+              label={t("detail.sbAccount")}
+              value={disbursement.sb_account_no}
+              mono
+            />
+          ) : null}
+          {disbursement.payment_mode_cd === 3 && disbursement.voucher_no ? (
+            <p className="rounded-md bg-surface-muted/60 px-2.5 py-1.5 text-[11px] text-muted">
+              {t("detail.bankVoucherDisclaimer")}
+            </p>
+          ) : null}
           <DetailRow
             label={t("detail.createdBy")}
             value={`${disbursement.created_by_name} · ${disbursement.created_on}`}
           />
           <DetailRow
             label={t("detail.approvedBy")}
-            value={
-              disbursement.approved_by_name
-                ? disbursement.approved_by_name
-                : t("detail.dash")
-            }
+            value={disbursement.approved_by_name || t("detail.dash")}
           />
           {disbursement.remarks ? (
             <DetailRow label={t("detail.remarks")} value={disbursement.remarks} />
@@ -190,9 +195,9 @@ function DetailRow({
 }) {
   return (
     <div className="flex items-start justify-between gap-3">
-      <span className="text-slate-500">{label}</span>
+      <span className="text-muted">{label}</span>
       <span
-        className={`max-w-[65%] text-end font-medium text-slate-800 ${
+        className={`max-w-[65%] text-end font-medium text-foreground ${
           mono ? "font-mono" : ""
         }`}
       >

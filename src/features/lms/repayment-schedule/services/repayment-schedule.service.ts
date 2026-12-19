@@ -59,8 +59,10 @@ function extractRows(data: unknown): LoanScheduleRowDto[] {
   return [];
 }
 
+/** Laravel: GET /api/LoanScheduleList */
 export async function fetchLoanScheduleList(
   query: LoanScheduleListQuery,
+  signal?: AbortSignal,
 ): Promise<LoanScheduleListResult> {
   return withUnauthorizedClear(async () => {
     if (!query.loanAccountId || query.loanAccountId < 1) {
@@ -77,9 +79,10 @@ export async function fetchLoanScheduleList(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           loan_account_id: query.loanAccountId,
-          as_on: query.asOn,
+          as_on_date: query.asOn,
         },
       },
     );
@@ -89,10 +92,12 @@ export async function fetchLoanScheduleList(
     const items = extractRows(payload.data).map(mapLoanScheduleRow);
     const meta = payload.meta as Record<string, unknown> | undefined;
     const asOn =
-      typeof meta?.as_on === "string"
-        ? meta.as_on
-        : query.asOn ?? null;
+      typeof meta?.as_on_date === "string"
+        ? meta.as_on_date
+        : typeof meta?.as_on === "string"
+          ? meta.as_on
+          : query.asOn ?? null;
 
-    return { items, asOn };
+    return { items, asOn, loanAccountId: query.loanAccountId };
   });
 }

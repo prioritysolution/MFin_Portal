@@ -12,6 +12,10 @@ export type LoanAccount = {
   loanAccountNo: number;
   refAccountNo: string;
   applicationId: number;
+  batchId?: number | null;
+  batchRequestId?: string | null;
+  groupId?: number | null;
+  groupName?: string | null;
   applicationNo: string;
   applicationDate: string;
   applAmount: number;
@@ -37,10 +41,14 @@ export type LoanAccount = {
   sanction: LoanAccountSanction | null;
   loanDate: string;
   loanAmount: number;
+  reportedLoanAmount?: number | null;
+  interestAmount?: number | null;
+  amountReceivable?: number | null;
   interestRate: number;
   disbursedAmount: number;
   undisbursedAmount: number;
   principalOutstanding: number;
+  reportedPrincipalOutstanding?: number | null;
   disbursementCount: number;
   finalDueDate: string | null;
   isDefaulter: boolean;

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { LoanSchemeSetup } from "@/features/master/loan-schemes/types/loan-schemes.types";
 import type { LoanSchemeSlab } from "@/features/master/loan-roi-slabs/types/loan-roi-slabs.types";
 import type { Member360 } from "@/features/onboarding/member-360/types/member-360.types";
 import {
@@ -18,13 +17,10 @@ import {
   validateJointHolderSet,
 } from "@/features/los/applications/schemas/loan-application.schema";
 import {
-  addIsoDateStep,
-  calculateLoanQuotation,
   computeHouseholdSummary,
   computeMemberLoanHistorySummary,
   getRepaymentFrequencyMeta,
   maskAccountNumber,
-  parseRupeesToPaise,
   resolveApplicableSlab,
 } from "@/features/los/applications/utils/loan-calculations";
 import {
@@ -33,54 +29,6 @@ import {
   buildPaymentFieldsPayload,
   computeGroupAggregateTotals,
 } from "@/features/los/applications/utils/loan-application-payload";
-
-function makeScheme(overrides: Partial<LoanSchemeSetup> = {}): LoanSchemeSetup {
-  return {
-    id: 10,
-    schemeCode: "JLG-M",
-    schemeName: "Micro Enterprise Monthly",
-    productTypeCd: 1,
-    productTypeDesc: "Term Loan",
-    repayTypeCd: 2,
-    repayTypeDesc: "EMI",
-    roiPercent: 18,
-    inttTypeCd: 2,
-    inttTypeDesc: "Reducing Balance",
-    repayScheduleCd: 4,
-    repayScheduleDesc: "Monthly",
-    isInttCapitalisation: false,
-    capitalisationOnCd: null,
-    capitalisationOnDesc: "",
-    isIncentive: false,
-    incentiveDay: null,
-    incentiveRate: null,
-    isOverdue: true,
-    repayGraceDays: 3,
-    overdueOnCd: 1,
-    overdueOnDesc: "Principal",
-    overdurRate: 2,
-    isNpa: true,
-    npaAfterDays: 90,
-    isMortgageReqd: false,
-    isGuarantorReqd: false,
-    loanLedger: 1,
-    loanLedgerCode: "101",
-    loanLedgerName: "Loan",
-    inttLedger: 2,
-    inttLedgerCode: "201",
-    inttLedgerName: "Interest",
-    odinttLedger: 3,
-    odinttLedgerCode: "301",
-    odinttLedgerName: "Overdue",
-    fieldCollAllow: true,
-    isActive: true,
-    createdBy: 1,
-    createdAt: "2026-01-01",
-    updatedBy: null,
-    updatedAt: null,
-    ...overrides,
-  };
-}
 
 function makeSlab(overrides: Partial<LoanSchemeSlab> = {}): LoanSchemeSlab {
   return {
@@ -132,87 +80,9 @@ describe("LOS Loan Application ROI Slab Resolution & Precedence", () => {
     const missing = resolveApplicableSlab([s1], 10, 40000, "2026-06-01");
     assert.equal(missing.status, "missing");
     assert.equal(missing.slab, null);
-  });
-});
-
-describe("LOS Financial Quotation Engine", () => {
-  it("computes reducing balance EMI with exact final-installment reconciliation", () => {
-    const scheme = makeScheme();
-    const slab = makeSlab({ roi: 18 });
-    const quote = calculateLoanQuotation({
-      principal: 30000,
-      roiPercent: 18,
-      tenure: 12,
-      scheme,
-      slab,
-      applicationDate: "2026-01-31",
-      upfrontDeductionsTotal: 500,
-      applicableChargesTotal: 500,
-    });
-    assert.ok(quote);
-    assert.equal(quote.calculationMethod, "reducing_balance");
-    assert.equal(quote.schedulePreview.length, 12);
-    assert.equal(quote.firstInstallmentDate, "2026-02-28"); // clamps Jan 31 cleanly
-    assert.equal(quote.estimatedNetDisbursement, 29500);
-
-    const sumPrincipal = quote.schedulePreview.reduce(
-      (sum, row) => sum + parseRupeesToPaise(row.principalDue),
-      BigInt(0),
-    );
-    assert.equal(sumPrincipal, parseRupeesToPaise(30000));
-  });
-
-  it("computes flat-rate and zero-interest schemes cleanly without rounding drift", () => {
-    const flatScheme = makeScheme({ inttTypeCd: 1, inttTypeDesc: "Flat Rate", repayTypeCd: 1 });
-    const flatQuote = calculateLoanQuotation({
-      principal: 24000,
-      roiPercent: 10,
-      tenure: 12,
-      scheme: flatScheme,
-      slab: makeSlab({ roi: 10 }),
-      applicationDate: "2026-04-01",
-    });
-    assert.ok(flatQuote);
-    assert.equal(flatQuote.calculationMethod, "flat");
-    assert.equal(flatQuote.totalInterestPayable, 2400);
-    assert.equal(flatQuote.totalRepaymentAmount, 26400);
-
-    const zeroQuote = calculateLoanQuotation({
-      principal: 10000,
-      roiPercent: 0,
-      tenure: 3,
-      scheme: flatScheme,
-      slab: makeSlab({ roi: 0 }),
-      applicationDate: "2026-04-01",
-    });
-    assert.ok(zeroQuote);
-    assert.equal(zeroQuote.calculationMethod, "zero_interest");
-    assert.equal(zeroQuote.totalInterestPayable, 0);
-    assert.equal(zeroQuote.totalRepaymentAmount, 10000);
-    const totalSched = zeroQuote.schedulePreview.reduce(
-      (s, r) => s + parseRupeesToPaise(r.installmentAmount),
-      BigInt(0),
-    );
-    assert.equal(totalSched, parseRupeesToPaise(10000));
-  });
-
-  it("uses verified slab amtPer1000 chart when provided and handles ISO step dates", () => {
-    const weeklyMeta = getRepaymentFrequencyMeta(2, "Weekly");
-    assert.equal(weeklyMeta.periodsPerYear, 52);
-    assert.equal(addIsoDateStep("2026-01-01", weeklyMeta, 2), "2026-01-15");
-
-    const quote = calculateLoanQuotation({
-      principal: 15000,
-      roiPercent: 18,
-      tenure: 10,
-      scheme: makeScheme({ repayScheduleCd: 2, repayScheduleDesc: "Weekly" }),
-      slab: makeSlab({ amtPer1000: 108 }),
-      applicationDate: "2026-01-01",
-    });
-    assert.ok(quote);
-    assert.equal(quote.calculationMethod, "amt_per_1000");
-    assert.equal(quote.installmentAmount, 1620); // 15 * 108
-    assert.equal(quote.totalRepaymentAmount, 16200);
+    const lower = makeSlab({ id: 11, minAmount: 1000, maxAmount: 10000 });
+    const upper = makeSlab({ id: 12, minAmount: 10001, maxAmount: 25000 });
+    assert.equal(resolveApplicableSlab([lower, upper], 10, 10000.5, "2026-06-01").status, "missing");
   });
 });
 
@@ -364,14 +234,13 @@ describe("LOS Disbursement Validation, Payloads & Group Totals", () => {
       receiverName: "Rina",
     });
     assert.equal(cashPayload.bank_account_no, undefined);
-    assert.equal(cashPayload.beneficiary_name, "Rina");
+    assert.equal(cashPayload.beneficiary_name, undefined);
 
-    const adjPayload = buildPaymentFieldsPayload({
+    assert.throws(() => buildPaymentFieldsPayload({
       ...emptyDisbursementDraft(),
       paymentModeCd: String(PAY_MODE_ADJUSTMENT),
       adjustmentRef: "OLD-LN-55",
-    });
-    assert.equal(adjPayload.adjustment_ref, "OLD-LN-55");
+    }));
 
     const ind = buildIndividualAddPayload({
       applicationDate: "2026-04-10",
@@ -429,22 +298,17 @@ describe("LOS Disbursement Validation, Payloads & Group Totals", () => {
     assert.equal(bulk.members[0]!.loan_purpose, "Tailoring");
     assert.equal(bulk.members[0]!.monthly_income, 14000);
 
-    const mQuote = calculateLoanQuotation({
-      principal: 12000,
-      roiPercent: 12,
-      tenure: 12,
-      scheme: makeScheme({ repayScheduleCd: 4, repayScheduleDesc: "Monthly" }),
-      slab: makeSlab({ roi: 12 }),
-      applicationDate: "2026-04-01",
+    const serverQuote = (schedule: number, label: string) => ({
+      source: "authoritative" as const, principal: 10000, roiPercent: 12,
+      calculationMethod: "unavailable" as const, calculationMethodLabel: "Server",
+      tenure: 12, installmentCount: 12, frequency: getRepaymentFrequencyMeta(schedule, label),
+      installmentAmount: 100, monthlyEquivalentInstallment: null, totalInterestPayable: 200,
+      totalRepaymentAmount: 10200, applicableChargesTotal: 0, upfrontDeductionsTotal: 0,
+      estimatedNetDisbursement: 10000, proposedDisbursementDate: "?", firstInstallmentDate: "?",
+      estimatedMaturityDate: "?", aprPercent: null, schedulePreview: [],
     });
-    const wQuote = calculateLoanQuotation({
-      principal: 10000,
-      roiPercent: 12,
-      tenure: 52,
-      scheme: makeScheme({ repayScheduleCd: 2, repayScheduleDesc: "Weekly" }),
-      slab: makeSlab({ roi: 12, repayScheduleCd: 2, repayScheduleDesc: "Weekly" }),
-      applicationDate: "2026-04-01",
-    });
+    const mQuote = serverQuote(3, "Monthly");
+    const wQuote = serverQuote(2, "Weekly");
     const totals = computeGroupAggregateTotals([
       { requestedAmount: 12000, quotation: mQuote },
       { requestedAmount: 10000, quotation: wQuote },

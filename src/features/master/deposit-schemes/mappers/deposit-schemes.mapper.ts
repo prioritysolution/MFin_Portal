@@ -102,7 +102,6 @@ export function parseDepositSchemeChargeRow(
     chargeRate: asNumber(dto.charge_rate),
     figureCd: asNumber(dto.figure_cd),
     figureDesc: asText(dto.figure_desc),
-    ...("max_amount" in dto ? { maxAmount: asNumber(dto.max_amount) } : {}),
     ...("tax_prcent" in dto ? { taxPercent: asNumber(dto.tax_prcent) } : {}),
     ...("charges_during_cd" in dto ? { chargesDuringCd: asNumber(dto.charges_during_cd) } : {}),
     ...("charges_during_desc" in dto ? { chargesDuringDesc: asText(dto.charges_during_desc) } : {}),

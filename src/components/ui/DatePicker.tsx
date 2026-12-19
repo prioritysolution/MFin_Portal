@@ -28,6 +28,7 @@ type DatePickerProps = {
   id?: string;
   "aria-label"?: string;
   "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
 };
 
 function formatTypedDate(value: string): string {
@@ -123,7 +124,8 @@ export function DatePicker({
     let initialDate = selected ?? new Date();
     if (minDate && isBeforeDay(initialDate, minDate)) initialDate = minDate;
     if (maxDate && isAfterDay(initialDate, maxDate)) initialDate = maxDate;
-    setViewMonth(startOfMonth(initialDate));
+    const frame = requestAnimationFrame(() => setViewMonth(startOfMonth(initialDate)));
+    return () => cancelAnimationFrame(frame);
   }, [open, selected, minDate, maxDate]);
 
   useEffect(() => {
@@ -274,6 +276,7 @@ export function DatePicker({
         disabled={disabled}
         aria-label={aria["aria-label"]}
         aria-invalid={Boolean(aria["aria-invalid"] || draftError)}
+        aria-describedby={aria["aria-describedby"]}
         placeholder={placeholder ?? "DD/MM/YYYY"}
         value={draft}
         onChange={(event) => {

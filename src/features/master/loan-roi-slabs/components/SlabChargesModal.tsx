@@ -58,7 +58,10 @@ export function SlabChargesModal({ slab, onClose, onSaved, chargesEnabled, terms
         if (assignments.some((item) => !active.has(item.chargeId))) throw new Error(t("slabChargesLoadError"));
         const byCharge = new Map(assignments.map((item) => [item.chargeId, item]));
         const initial: Record<number, Pricing> = {};
-        for (const item of catalog) initial[item.chargeId] = toPricing(byCharge.get(item.chargeId) ?? item);
+        for (const item of catalog) {
+          const source = byCharge.get(item.chargeId) ?? item;
+          initial[item.chargeId] = toPricing({ ...source, maxAmount: source.maxAmount ?? null });
+        }
         if (!cancelled) { const ids = assignments.map((item) => item.chargeId); setSelected(ids); setAssigned(ids); setPricing(initial); setFigureOptions(activeFigures); setCharges(catalog); setLoaded(true); }
       } catch (e) { if (!cancelled) setError(e instanceof Error ? e.message : t("slabChargesLoadError")); }
       finally { if (!cancelled) setBusy(false); }

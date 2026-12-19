@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
-import { CheckCircle2, ShieldAlert, XCircle } from "lucide-react";
+import { useRef, useState } from "react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { PageToast, useToastText } from "@/components/ui/PageToast";
+import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { TextField } from "@/components/ui/Form";
+import { PageToast, useToastText } from "@/components/ui/PageToast";
 import {
   isDisbursementClientError,
   submitDisbursementApprove,
@@ -30,36 +31,46 @@ export function LmsDisbursementApproveModal({
   onClose,
   onSuccess,
 }: Props) {
+  const t = useTranslations("loanModule.screens.disbursement");
   const tCommon = useTranslations("common");
   const format = useFormatter();
 
   const [remarks, setRemarks] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useToastText();
+  const inFlightRef = useRef(false);
 
   if (!disbursement) return null;
 
   const money = (val: number | null | undefined) => {
-    if (val == null) return "—";
+    if (val == null || !Number.isFinite(val)) return t("detail.dash");
     return format.number(val, { style: "currency", currency: "INR" });
   };
 
   const handleDecision = async (approve: boolean) => {
+    if (inFlightRef.current) return;
     setError(null);
 
-    if (!approve && !remarks.trim()) {
-      setError("Remarks are mandatory when rejecting a pending disbursement.");
+    const trimmedRemarks = remarks.trim();
+    if (!approve && !trimmedRemarks) {
+      setError(t("approve.remarksRequired"));
+      return;
+    }
+    if (trimmedRemarks.length > 200) {
+      setError(t("modal.errors.remarksTooLong"));
       return;
     }
 
+    inFlightRef.current = true;
     setSubmitting(true);
     try {
       const res = await submitDisbursementApprove({
         disbursement_id: disbursement.disbursement_id,
         approve,
-        remarks: remarks.trim() || undefined,
+        remarks: trimmedRemarks || undefined,
       });
 
+      setRemarks("");
       onSuccess(res);
       onClose();
     } catch (err: unknown) {
@@ -68,9 +79,10 @@ export function LmsDisbursementApproveModal({
           ? err.message
           : err instanceof Error
             ? err.message
-            : "Failed to process disbursement approval decision",
+            : t("approve.decisionFailed"),
       );
     } finally {
+      inFlightRef.current = false;
       setSubmitting(false);
     }
   };
@@ -78,34 +90,36 @@ export function LmsDisbursementApproveModal({
   return (
     <Modal
       open={open}
-      title={`Checker Review: ${disbursement.disbursement_no}`}
-      subtitle={`Verify loan payout authorization for Account ${disbursement.loan_account_no}`}
+      title={t("approve.title", { number: disbursement.disbursement_no })}
+      subtitle={t("approve.subtitle", { account: disbursement.loan_account_no })}
       size="lg"
-      onClose={onClose}
+      onClose={() => {
+        if (!inFlightRef.current) onClose();
+      }}
       footer={
-        <div className="flex justify-between items-center w-full">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <Button variant="secondary" onClick={onClose} disabled={submitting}>
             {tCommon("cancel")}
           </Button>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="danger"
               icon={XCircle}
-              onClick={() => handleDecision(false)}
+              onClick={() => void handleDecision(false)}
               disabled={submitting}
               loading={submitting}
             >
-              Reject Payout
+              {t("approve.reject")}
             </Button>
             <Button
               variant="primary"
               icon={CheckCircle2}
-              onClick={() => handleDecision(true)}
+              onClick={() => void handleDecision(true)}
               disabled={submitting}
               loading={submitting}
             >
-              Approve & Post Voucher
+              {t("approve.confirm")}
             </Button>
           </div>
         </div>
@@ -114,92 +128,137 @@ export function LmsDisbursementApproveModal({
       <div className="space-y-4">
         <PageToast message={error} tone="error" />
 
-        {/* PENDING SUMMARY CARD */}
-        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-3">
-          <div className="flex items-center justify-between">
+        <Alert tone="warning">{t("approve.pendingNotice")}</Alert>
+
+        <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4 dark:border-amber-800/60 dark:bg-amber-950/20">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="text-[11px] font-semibold text-amber-800 uppercase tracking-wider block">
-                Borrower / Member
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                {t("detail.borrower")}
               </span>
-              <p className="text-base font-bold text-slate-900">{disbursement.member_name}</p>
-              {disbursement.group_name && (
-                <span className="text-xs text-slate-500">Group: {disbursement.group_name}</span>
-              )}
+              <p className="text-base font-bold text-foreground">
+                {disbursement.member_name}
+              </p>
+              {disbursement.group_name ? (
+                <span className="text-xs text-muted">
+                  {disbursement.group_name}
+                </span>
+              ) : null}
             </div>
 
-            <Badge tone="warning" caps>
-              {disbursement.approval_status}
-            </Badge>
+            <div className="flex items-center gap-1.5">
+              <Badge tone="warning" caps>
+                {disbursement.approval_status}
+              </Badge>
+              <Badge tone={disbursement.is_final ? "success" : "neutral"} caps>
+                {disbursement.is_final ? t("tranche.final") : t("tranche.draft")}
+              </Badge>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 pt-2 border-t border-amber-200/60">
+          <div className="grid grid-cols-2 gap-3 border-t border-amber-200/60 pt-2 sm:grid-cols-4 dark:border-amber-800/40">
             <div>
-              <span className="text-[10px] text-slate-500 uppercase font-semibold">Gross Amount</span>
-              <p className="text-sm font-bold text-slate-900">{money(disbursement.gross_amount)}</p>
-            </div>
-            <div>
-              <span className="text-[10px] text-slate-500 uppercase font-semibold">Deductions</span>
-              <p className="text-sm font-bold text-rose-700">
-                {money(disbursement.charge_deduction + disbursement.other_deduction)}
+              <span className="text-[10px] font-semibold uppercase text-muted">
+                {t("detail.gross")}
+              </span>
+              <p className="text-sm font-bold text-foreground">
+                {money(disbursement.gross_amount)}
               </p>
             </div>
             <div>
-              <span className="text-[10px] text-slate-500 uppercase font-semibold">Net Payout</span>
-              <p className="text-base font-black text-teal-800">{money(disbursement.net_amount)}</p>
+              <span className="text-[10px] font-semibold uppercase text-muted">
+                {t("detail.deductions")}
+              </span>
+              <p className="text-sm font-bold text-rose-700 dark:text-rose-400">
+                {money(
+                  (disbursement.charge_deduction || 0) +
+                    (disbursement.other_deduction || 0),
+                )}
+              </p>
             </div>
             <div>
-              <span className="text-[10px] text-slate-500 uppercase font-semibold">Payment Mode</span>
-              <p className="text-sm font-bold text-slate-800">{disbursement.payment_mode}</p>
+              <span className="text-[10px] font-semibold uppercase text-muted">
+                {t("detail.net")}
+              </span>
+              <p className="text-base font-black text-teal-800 dark:text-teal-300">
+                {money(disbursement.net_amount)}
+              </p>
+            </div>
+            <div>
+              <span className="text-[10px] font-semibold uppercase text-muted">
+                {t("columns.mode")}
+              </span>
+              <p className="text-sm font-bold text-foreground">
+                {disbursement.payment_mode}
+              </p>
             </div>
           </div>
         </div>
 
-        {/* RECORD DETAILS */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-2 text-xs">
-          <div className="flex justify-between">
-            <span className="text-slate-500">Loan Account:</span>
-            <span className="font-mono font-bold text-slate-800">{disbursement.loan_account_no}</span>
+        <div className="space-y-2 rounded-xl border border-border bg-surface-muted/40 p-3.5 text-xs">
+          <div className="flex justify-between gap-2">
+            <span className="text-muted">{t("detail.loanAccount")}:</span>
+            <span className="font-mono font-bold text-foreground">
+              {disbursement.loan_account_no}
+            </span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-slate-500">Application Reference:</span>
-            <span className="font-mono text-slate-800">{disbursement.application_no}</span>
+          <div className="flex justify-between gap-2">
+            <span className="text-muted">{t("detail.application")}:</span>
+            <span className="font-mono text-foreground">
+              {disbursement.application_no}
+            </span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-slate-500">Disbursement Date:</span>
-            <span className="font-medium text-slate-800">{disbursement.disbursement_date}</span>
+          <div className="flex justify-between gap-2">
+            <span className="text-muted">{t("detail.date")}:</span>
+            <span className="font-medium text-foreground">
+              {disbursement.disbursement_date}
+            </span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-slate-500">Branch:</span>
-            <span className="font-medium text-slate-800">{disbursement.branch_name}</span>
+          <div className="flex justify-between gap-2">
+            <span className="text-muted">{t("detail.branch")}:</span>
+            <span className="font-medium text-foreground">
+              {disbursement.branch_name}
+            </span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-slate-500">Created By Maker:</span>
-            <span className="font-medium text-slate-800">
+          <div className="flex justify-between gap-2">
+            <span className="text-muted">{t("detail.createdBy")}:</span>
+            <span className="font-medium text-foreground">
               {disbursement.created_by_name} ({disbursement.created_on})
             </span>
           </div>
-          {disbursement.reference_no && (
-            <div className="flex justify-between">
-              <span className="text-slate-500">UTR / Ref:</span>
-              <span className="font-mono font-semibold text-slate-800">{disbursement.reference_no}</span>
+          {disbursement.reference_no ? (
+            <div className="flex justify-between gap-2">
+              <span className="text-muted">{t("detail.reference")}:</span>
+              <span className="font-mono font-semibold text-foreground">
+                {disbursement.reference_no}
+              </span>
             </div>
-          )}
-          {disbursement.cheque_no && (
-            <div className="flex justify-between">
-              <span className="text-slate-500">Cheque No:</span>
-              <span className="font-mono font-semibold text-slate-800">{disbursement.cheque_no}</span>
+          ) : null}
+          {disbursement.sb_account_no ? (
+            <div className="flex justify-between gap-2">
+              <span className="text-muted">{t("detail.sbAccount")}:</span>
+              <span className="font-mono font-semibold text-foreground">
+                {disbursement.sb_account_no}
+              </span>
             </div>
-          )}
+          ) : null}
+          {disbursement.remarks ? (
+            <div className="flex justify-between gap-2">
+              <span className="text-muted">{t("detail.remarks")}:</span>
+              <span className="text-foreground">{disbursement.remarks}</span>
+            </div>
+          ) : null}
         </div>
 
-        {/* REMARKS INPUT */}
         <div className="space-y-1">
           <TextField
-            label="Checker Decision Remarks"
+            label={t("approve.remarksLabel")}
             value={remarks}
-            placeholder="Add notes (Mandatory if rejecting)..."
+            maxLength={200}
+            placeholder={t("approve.remarksPlaceholder")}
             onChange={setRemarks}
           />
+          <p className="text-[11px] text-muted">{t("approve.rejectDeleteHint")}</p>
         </div>
       </div>
     </Modal>

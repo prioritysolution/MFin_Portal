@@ -49,6 +49,7 @@ export type LoanApplicationSummary = {
 
 export type LoanApplicationRow = {
   application_id: number;
+  batch_id?: number | null;
   application_no: string;
   application_date: string;
   cust_type_cd: number; // 1 Group / 2 Individual
@@ -82,6 +83,9 @@ export type LoanApplicationRow = {
   ifsc_code: string | null;
   sb_account_id?: number | null;
   sb_account_no?: string | null;
+  prev_account_id?: number | null;
+  prev_outsamt?: number | null;
+  prev_outs_amt?: number | null;
   adjustment_ref?: string | null;
   guarantor_name: string | null;
   guarantor_count: number;
@@ -127,6 +131,7 @@ export type LoanApplicationListQuery = {
   stage?: string;
   application_id?: number;
   scheme_id?: number;
+  purpose_id?: number;
   branch_id?: number;
   fo_id?: number;
   cust_type_cd?: number;
@@ -199,7 +204,7 @@ export type LoanApplicationGuarantor = {
   guarantor_name: string;
   mobile_no: string;
   relationship_with_borrower: string | null;
-  guarantee_amount: number;
+  guarantee_amount: number | null;
   consent_date: string | null;
   consent_document_path: string | null;
   consent_document_url: string | null;
@@ -259,15 +264,15 @@ export type LoanApplicationProject = {
 export type LoanApplicationDepositFreeze = {
   freeze_id: number;
   loan_application_id: number;
-  application_no: string;
+  application_no: string | null;
   deposit_account_id: number;
   deposit_appl_no: string | null;
   holder_name: string | null;
   deposit_type_cd: number;
-  deposit_type: string;
-  deposit_account_no: string;
-  current_balance: number;
-  available_balance: number;
+  deposit_type: string | null;
+  deposit_account_no: string | null;
+  current_balance: number | null;
+  available_balance: number | null;
   freeze_reference_no: string;
   freeze_type_cd: number;
   freeze_type: string;
@@ -280,12 +285,13 @@ export type LoanApplicationDepositFreeze = {
   release_by_name: string | null;
   release_reason: string | null;
   created_by: number;
-  created_by_name: string;
+  created_by_name: string | null;
   created_at: string;
   updated_at: string | null;
 };
 
 export type LoanApplicationDetail = LoanApplicationRow & {
+  household?: import("../schemas/loan-household.schema").LoanHouseholdRecord | null;
   charges: LoanApplicationCharge[];
   guarantors: LoanApplicationGuarantor[];
   mortgages: LoanApplicationMortgage[];
@@ -296,7 +302,72 @@ export type LoanApplicationDetail = LoanApplicationRow & {
   approvals: LoanApprovalRow[];
 };
 
+export type LoanApplicationQuoteInput = {
+  scheme_id: number;
+  application_date?: string;
+  appl_amount: number;
+  appl_tenure: number;
+  repay_duration_cd: number;
+  purpose_id?: number;
+  member_id?: number;
+};
+
+export type LoanApplicationQuote = {
+  scheme_id: number;
+  scheme_code?: string | null;
+  scheme_name?: string | null;
+  slab_id: number;
+  slab_min_amount?: number | null;
+  slab_max_amount?: number | null;
+  slab_max_duration: number;
+  repay_schedule_cd: number;
+  repay_schedule: string;
+  repay_duration_cd: number;
+  repay_duration?: string | null;
+  intt_type_cd?: number | null;
+  intt_type: string;
+  intt_on_cd?: number | null;
+  intt_on?: string | null;
+  repay_type_cd?: number | null;
+  repay_type?: string | null;
+  interest_rate: number;
+  principal_amount: number;
+  tenure: number;
+  installment_amount: number;
+  final_installment_amount: number;
+  total_interest: number;
+  total_repayable: number;
+  application_charges_total: number;
+  sanction_charges_total: number;
+  disbursement_charges_total: number;
+  total_charges: number;
+  net_disbursal_amount: number;
+  apr_percent: number | null;
+  purpose_id?: number | null;
+  purpose_name?: string | null;
+  project_required?: boolean;
+  verification_required?: boolean;
+  is_guarantor_reqd?: boolean;
+  is_mortgage_reqd?: boolean;
+  is_savings_linked_cr?: boolean;
+  chk_cibil_enabled?: boolean;
+  savings_balance: number | null;
+  required_savings: number | null;
+  schedule_installment_count?: number;
+  schedule_expected_count?: number;
+  schedule_complete?: boolean;
+  schedule_kind?: "bullet_maturity" | "interest_only_balloon" | "periodic_amortized";
+  schedule_frequency_basis?: "daily_365" | "weekly_52" | "actual_365" | "monthly_12";
+  holiday_shift_policy?: "shift_next_working_day" | "allow_on_holiday";
+  fee_reconciliation_basis?: string | null;
+  first_due_date?: string | null;
+  final_due_date?: string | null;
+  fees: { charge_id: number; charge_name: string; deduct_during_cd: number; deduct_during?: string | null; charge_source?: string | null; charge_amount: number; tax_amount: number; total_charge: number }[];
+  schedule_preview: { installment_no: number; due_date: string; opening_principal: number; principal_due: number; interest_due: number; total_due: number; closing_principal: number }[];
+};
+
 export type LoanApplicationAddInput = {
+  household?: import("../schemas/loan-household.schema").LoanHouseholdInput | null;
   application_date?: string;
   cust_type_cd: number; // 2
   cust_id_primary: number;
@@ -307,13 +378,14 @@ export type LoanApplicationAddInput = {
   appl_amount: number;
   appl_tenure: number;
   repay_duration_cd: number;
-  payment_mode_cd: number;
+  payment_mode_cd?: number | null;
   beneficiary_name?: string | null;
   bank_name?: string | null;
   bank_account_no?: string | null;
   ifsc_code?: string | null;
   sb_account_id?: number | null;
-  adjustment_ref?: string | null;
+  prev_account_id?: number | null;
+  prev_outs_amt?: number | null;
   fo_id?: number | null;
   branch_id?: number | null;
   remarks?: string | null;
@@ -328,6 +400,45 @@ export type LoanApplicationBulkAddMember = {
   existing_loan_obligation?: number | null;
 };
 
+/** Member-batch response can omit borrower identity; resolve it via LoanApplicationGet. */
+export type LoanMemberBatchResult = {
+  batch_id: number;
+  request_id: string;
+  replayed: boolean;
+  applications: { application_id: number; cust_id_primary?: number; batch_id?: number }[];
+};
+
+export type LoanMemberBatchMember = {
+  household?: import("../schemas/loan-household.schema").LoanHouseholdInput;
+  customer_id: number;
+  requested_amount: number;
+  purpose_id?: number;
+  appl_tenure?: number;
+  repay_duration_cd?: number;
+  beneficiary_name?: string;
+  bank_account_no?: string;
+  ifsc_code?: string;
+  sb_account_id?: number;
+  prev_outs_amt?: number;
+  remarks?: string;
+};
+
+export type LoanMemberBatchInput = {
+  member_terms_mode: "member";
+  request_id: string;
+  group_id: number;
+  center_id?: number;
+  application_date: string;
+  scheme_id: number;
+  branch_id: number;
+  fo_id: number;
+  purpose_id?: number;
+  remarks?: string;
+  appl_tenure: number;
+  repay_duration_cd: number;
+  members: LoanMemberBatchMember[];
+};
+
 export type LoanApplicationBulkAddInput = {
   application_date?: string;
   group_id: number;
@@ -339,12 +450,11 @@ export type LoanApplicationBulkAddInput = {
   fo_id?: number | null;
   branch_id?: number | null;
   remarks?: string | null;
-  payment_mode_cd: number;
+  payment_mode_cd?: number | null;
   beneficiary_name?: string | null;
   bank_name?: string | null;
   bank_account_no?: string | null;
   ifsc_code?: string | null;
-  adjustment_ref?: string | null;
   members: LoanApplicationBulkAddMember[];
 };
 
@@ -387,18 +497,39 @@ export type LoanEligibilityResult = {
   cust_type_cd: number;
   all_mandatory_passed: boolean;
   not_evaluated_count: number;
+  income_basis?: string | null;
   monthly_income: number | null;
+  internal_monthly_debt?: number | null;
+  external_monthly_debt?: number | null;
   existing_obligation: number | null;
   proposed_monthly_installment: number | null;
   interest_rate: number | null;
   foir_percent: number | null;
   max_eligible_amount: number | null;
+  outstanding_principal?: number | null;
+  overdue_amount?: number | null;
+  max_dpd?: number | null;
+  active_loan_count?: number | null;
+  closed_loan_count?: number | null;
+  loan_cycle?: number | null;
+  savings_linked_required?: boolean;
+  savings_balance?: number | null;
+  required_savings?: number | null;
+  savings_link_passed?: boolean;
+  chk_cibil_enabled?: boolean;
+  sanction_blocked_by_cibil?: boolean;
+  cibil_blocker_reason?: string | null;
+  bureau_verification_status?: string | null;
+  internal_score?: number | null;
+  score_status?: string | null;
+  failure_reasons?: string[] | null;
   checks: LoanEligibilityCheckItem[];
 };
 
 export type LoanInspectionRow = {
   inspection_id: number | null;
   loan_application_id: number;
+  batch_id?: number | null;
   application_no: string;
   application_date: string;
   appl_amount: number;
@@ -409,10 +540,16 @@ export type LoanInspectionRow = {
   group_name: string | null;
   scheme_name: string;
   inspection_date: string;
-  fo_id: number;
+  schedule_visit_date?: string | null;
+  fo_id: number | null;
   fo_code: string | null;
   fo_name: string;
   all_verified: boolean;
+  applicant_verified?: boolean;
+  residence_verified?: boolean;
+  income_verified?: boolean;
+  business_verified?: boolean;
+  doc_photo_verified?: boolean;
   recommended_amount: number | null;
   inspection_notes: string | null;
   inspection_result_cd: number; // 1 Positive, 2 Negative, 3 Re-Inspection
@@ -449,14 +586,18 @@ export type LoanInspectionAddInput = {
   loan_application_id: number;
   customer_id?: number | null;
   inspection_date: string;
+  schedule_visit_date?: string | null;
   fo_id: number;
-  all_verified?: boolean;
+  applicant_verified?: boolean;
+  residence_verified?: boolean;
+  income_verified?: boolean;
+  business_verified?: boolean;
+  doc_photo_verified?: boolean;
   recommended_amount?: number | null;
   inspection_notes?: string | null;
   inspection_result_cd: number;
   latitude?: number | null;
   longitude?: number | null;
-  photo_path?: string | null;
 };
 
 export type LoanInspectionEditInput = Partial<LoanInspectionAddInput> & {
@@ -488,6 +629,10 @@ export type LoanSanctionPreviewScheduleItem = {
 };
 
 export type LoanSanctionPreviewResult = {
+  sanction_ready?: boolean;
+  sanction_blockers?: string[];
+  app_interest_rate?: number | null;
+  repricing_changed?: boolean;
   application_id: number;
   sanctioned_amount: number;
   interest_rate: number;
@@ -506,8 +651,19 @@ export type LoanSanctionPreviewResult = {
   first_due_date: string;
   last_due_date: string;
   total_deductions: number;
+  application_charges_total?: number;
+  sanction_charges_total?: number;
+  disbursement_charges_total?: number;
+  waived_charges_total?: number;
+  already_settled_charges_total?: number;
+  schedule_installment_count?: number;
+  schedule_expected_count?: number;
+  schedule_complete?: boolean;
+  schedule_kind?: "bullet_maturity" | "interest_only_balloon" | "periodic_amortized";
+  schedule_frequency_basis?: "daily_365" | "weekly_52" | "actual_365" | "monthly_12";
+  holiday_shift_policy?: "shift_next_working_day" | "allow_on_holiday";
   net_disbursal_amount: number;
-  apr_percent: number;
+  apr_percent: number | null;
   upfront_deductions: LoanSanctionPreviewUpfrontDeduction[];
   schedule_preview: LoanSanctionPreviewScheduleItem[];
 };

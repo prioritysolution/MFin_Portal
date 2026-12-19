@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_SEARCH_DEBOUNCE_MS, isAbortError } from "@/hooks";
-import { meetsSearchThreshold } from "@/components/shared/search";
+import { isAbortError } from "@/hooks";
 import { findExactSavingsAccountResult } from "@/features/lookups";
 import { fetchDepositAccounts } from "@/features/deposits/savings/services/deposit-account-client";
 import type { DepositAccount } from "@/features/deposits/savings/types/deposit-account.types";
@@ -192,37 +191,6 @@ export function useSavingsAccountSelection(options: {
       controller.abort();
     };
   }, [selected?.accountId, selected?.branchId]);
-
-  useEffect(() => {
-    const trimmed = accountQuery.trim();
-    if (accountId || pickerOpen || !trimmed || !meetsSearchThreshold(trimmed, 2)) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setAccountLookup("loading");
-      try {
-        const { matches, incomplete } = await findExactSavingsAccountResult(
-          trimmed,
-          controller.signal,
-        );
-        if (controller.signal.aborted) return;
-        if (matches.length === 1 && !incomplete) {
-          pickAccount(matches[0]!);
-        } else if (incomplete || matches.length > 1) {
-          openPicker(trimmed);
-        } else {
-          setAccountLookup("notFound");
-        }
-      } catch (error) {
-        if (!controller.signal.aborted && !isAbortError(error)) {
-          setAccountLookup("error");
-        }
-      }
-    }, DEFAULT_SEARCH_DEBOUNCE_MS);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [accountId, accountQuery, pickerOpen, pickAccount, openPicker]);
 
   const submitDirectAccountLookup = useCallback(async () => {
     if (selected) return;

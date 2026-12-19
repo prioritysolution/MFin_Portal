@@ -1,4 +1,4 @@
-import { env } from "@/lib/config/env";
+import { env, isProductionEnv } from "@/lib/config/env";
 import { joinApiUrl, toApiPath } from "@/lib/api/endpoints";
 import {
   ApiError,
@@ -37,6 +37,8 @@ export type ApiRequestOptions = {
   responseType?: "binary";
   /** Include upstream Retry-After when consuming a successful JSON envelope. */
   includeRetryAfter?: boolean;
+  /** Return the upstream HTTP status with a successful JSON result. */
+  includeStatus?: boolean;
 };
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -151,7 +153,7 @@ function logLaravelFailure(info: {
   status?: number;
   message?: string;
 }): void {
-  if (env.NEXT_PUBLIC_APP_ENV === "production") return;
+  if (isProductionEnv()) return;
   console.error(
     `[laravel] ${info.method} ${info.path}` +
       (info.status != null ? ` → ${info.status}` : "") +
@@ -183,6 +185,7 @@ export async function apiClient<TResponse>(
     expectEnvelope = true,
     responseType,
     includeRetryAfter,
+    includeStatus,
   } = options;
 
   const laravelPath = toApiPath(path);
@@ -274,7 +277,7 @@ export async function apiClient<TResponse>(
       if (responseType === "binary") {
         throw new ApiError({ message: "Unexpected export response", status: 502, code: "UNEXPECTED" });
       }
-      return (includeRetryAfter ? { data: payload.data, retryAfter: response.headers.get("retry-after") } : payload.data) as TResponse;
+      return (includeStatus ? { data: payload.data, status: response.status } : includeRetryAfter ? { data: payload.data, retryAfter: response.headers.get("retry-after") } : payload.data) as TResponse;
     }
 
     if (responseType === "binary") {

@@ -56,6 +56,7 @@ export function LoanDisbursementSection({
   sbAccounts,
   sbLoading,
   sbError,
+  sbUnverified = false,
   errors,
   onSelectMode,
   onChangeDraft,
@@ -69,6 +70,7 @@ export function LoanDisbursementSection({
   sbAccounts: DepositAccount[];
   sbLoading: boolean;
   sbError: string | null;
+  sbUnverified?: boolean;
   errors: Record<string, string>;
   onSelectMode: (mode: string) => void;
   onChangeDraft: (updater: (prev: DisbursementDraft) => DisbursementDraft) => void;
@@ -334,6 +336,7 @@ export function LoanDisbursementSection({
           </div>
         ) : null}
 
+        {modeNum === PAY_MODE_SB_ACCOUNT && sbUnverified ? <Alert tone="warning">{t("savingsUnverified")}</Alert> : null}
         {modeNum === PAY_MODE_SB_ACCOUNT ? (
           isGroupMode ? (
             <Alert tone="info">{tLegacyDisb("notes.sbGroup")}</Alert>

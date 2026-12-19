@@ -434,7 +434,6 @@ export function LosApplicationFormModal({
       bank_account_no: payMode === PAY_MODE_BANK_TRANSFER ? text(bankAccountNo) : null,
       ifsc_code: payMode === PAY_MODE_BANK_TRANSFER ? text(ifscCode.toUpperCase()) : null,
       sb_account_id: payMode === PAY_MODE_SB_ACCOUNT && sbAccountId ? Number(sbAccountId) : null,
-      adjustment_ref: payMode === PAY_MODE_ADJUSTMENT ? text(adjustmentRef) : null,
     };
   }
 
@@ -459,6 +458,12 @@ export function LosApplicationFormModal({
       return;
     }
     const disbursement = disbursementPayload();
+    const applicationDestination = {
+      beneficiary_name: disbursement.beneficiary_name,
+      bank_account_no: disbursement.bank_account_no?.includes("*") ? undefined : disbursement.bank_account_no,
+      ifsc_code: disbursement.ifsc_code,
+      sb_account_id: disbursement.sb_account_id,
+    };
 
     setSubmitting(true);
     try {
@@ -470,7 +475,7 @@ export function LosApplicationFormModal({
           appl_tenure: tenure,
           repay_duration_cd: Number(repayDurationCd),
           remarks: remarks || undefined,
-          ...disbursement,
+          ...applicationDestination,
           fo_id: foId ? Number(foId) : undefined,
         });
       } else if (custTypeCd === 2) {
@@ -505,7 +510,7 @@ export function LosApplicationFormModal({
           branch_id: selectedBorrower.branch_id || (branchId ? Number(branchId) : undefined),
           fo_id: foId ? Number(foId) : undefined,
           remarks: remarks || undefined,
-          ...disbursement,
+          ...applicationDestination,
         });
       } else {
         // Group JLG BulkAdd
@@ -538,12 +543,7 @@ export function LosApplicationFormModal({
           branch_id: branchId ? Number(branchId) : undefined,
           fo_id: foId ? Number(foId) : undefined,
           remarks: remarks || undefined,
-          payment_mode_cd: disbursement.payment_mode_cd,
-          beneficiary_name: disbursement.beneficiary_name,
-          bank_name: disbursement.bank_name,
-          bank_account_no: disbursement.bank_account_no,
-          ifsc_code: disbursement.ifsc_code,
-          adjustment_ref: disbursement.adjustment_ref,
+          ...applicationDestination,
           members: mappedMembers,
         });
       }

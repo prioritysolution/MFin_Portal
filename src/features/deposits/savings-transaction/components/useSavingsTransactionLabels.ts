@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { parseDepositDate } from "@/features/deposits/savings/deposit-account.rules";
 import {
   STATUS_PENDING,
+  STATUS_POSTED,
   STATUS_REJECTED,
   TRANS_MODES,
   TRANS_WITHDRAWAL,
@@ -34,14 +35,14 @@ export function useSavingsTransactionLabels() {
           ? t(`modes.${row.transMode as TransMode}`)
           : row.transMode || (row.transModeCd != null ? `#${row.transModeCd}` : "—")),
       balance: (row: SavingsTransaction) =>
-        row.statusCd === STATUS_PENDING ? t("form.sentForApproval") : money(row.balanceAfter),
+        row.statusCd === STATUS_PENDING ? t("form.sentForApproval") : row.statusCd === STATUS_POSTED ? money(row.balanceAfter) : "—",
       status: (row: SavingsTransaction) =>
         row.statusDesc ||
         (row.statusCd === STATUS_PENDING
-          ? t("statuses.2")
+          ? t("statuses.1")
           : row.statusCd === STATUS_REJECTED
             ? t("statuses.3")
-            : t("statuses.1")),
+            : row.statusCd === STATUS_POSTED ? t("statuses.2") : "—"),
       date: (row: SavingsTransaction) => {
         const parsed = parseDepositDate(row.transDate);
         return parsed

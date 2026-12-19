@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 type ErrorStateProps = {
   title?: string;
   message?: string;
+  variant?: "network" | "server";
   action?: ReactNode;
   onRetry?: () => void;
   className?: string;
@@ -34,6 +35,7 @@ function isConnectivityError(message: string | undefined): boolean {
 export function ErrorState({
   title,
   message,
+  variant,
   action,
   onRetry,
   className = "",
@@ -42,7 +44,8 @@ export function ErrorState({
   const tCommon = useTranslations("common");
   const resolvedTitle = title ?? t("errorTitle");
   const resolvedMessage = message ?? t("errorMessage");
-  const connectivity = isConnectivityError(resolvedMessage);
+  const connectivity =
+    variant === "network" ? true : variant === "server" ? false : isConnectivityError(resolvedMessage);
   const Icon = connectivity ? CloudOff : ServerCrash;
 
   return (

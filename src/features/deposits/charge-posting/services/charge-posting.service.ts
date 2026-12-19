@@ -86,7 +86,19 @@ export async function calculateSavingsCharges(input: unknown): Promise<ChargeCal
     const result = ensureSuccess(payload, "Charges could not be calculated");
     const items: ChargeRow[] = readRows(result.data).map((entry) => {
       const row = chargeRowDtoSchema.safeParse(entry);
-      if (!row.success || ((row.data.band_id != null || row.data.band_revision != null || row.data.quote_token != null) && !(row.data.band_id && row.data.band_revision && row.data.quote_token && row.data.calculated_amount != null && row.data.calculated_amount >= 0 && Math.abs(row.data.calculated_amount * 100 - Math.round(row.data.calculated_amount * 100)) < 0.000001))) {
+      if (!row.success) {
+        throw new ApiError({ message: "Charge calculation response was incomplete. Recalculate before posting.", status: 502, code: "SERVER" });
+      }
+      const hasBand = row.data.band_id != null || row.data.band_revision != null;
+      const hasQuoteToken = row.data.quote_token != null;
+      const validCalcAmount =
+        row.data.calculated_amount != null &&
+        row.data.calculated_amount >= 0 &&
+        Math.abs(row.data.calculated_amount * 100 - Math.round(row.data.calculated_amount * 100)) < 0.000001;
+      if (
+        (hasBand && !(row.data.band_id && row.data.band_revision && row.data.quote_token && validCalcAmount)) ||
+        (hasQuoteToken && !validCalcAmount)
+      ) {
         throw new ApiError({ message: "Charge calculation response was incomplete. Recalculate before posting.", status: 502, code: "SERVER" });
       }
       return mapChargeRow(row.data);
