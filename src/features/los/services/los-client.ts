@@ -295,7 +295,11 @@ export async function submitLoanApplicationBulk(
 }
 
 export async function submitLoanMemberBatch(input: LoanMemberBatchInput): Promise<{ status: number; batch: LoanMemberBatchResult }> {
-  return losPost<{ status: number; batch: LoanMemberBatchResult }>({ action: "bulk_create", ...input });
+  return losPost<{ status: number; batch: LoanMemberBatchResult }>(
+    { action: "bulk_create", ...input },
+    endpoints.bff.loanApplications,
+    input.members.some((member) => member.deposit_freezes?.length) ? DEPOSIT_LIEN_INVALIDATION_KEYS : LOS_INVALIDATION_KEYS,
+  );
 }
 
 export async function updateLoanApplication(

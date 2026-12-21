@@ -2806,7 +2806,7 @@
         },
         "placeholders": {
           "purposeName": "e.g. Dairy, Tailoring, Crop Cultivation",
-          "purpCate": "Select category (optional)",
+          "purpCate": "Optional code (0?127)",
           "none": "None"
         },
         "errors": {
@@ -6302,7 +6302,7 @@
 
           "unknown": "Verify organization settings before adding group members.",
           "enabled": "Member-specific group entry is enabled. Each member has independent loan terms and payment instructions.",
-          "disabled": "Member-specific entry is disabled. Legacy group entry is available.",
+          "disabled": "Group member batches are disabled. Ask an administrator to enable member applications.",
           "title": "Group application batch",
           "requestId": "Request ID",
           "batchId": "Batch ID",
@@ -6314,7 +6314,21 @@
           "retryReconcile": "Retry reconciliation",
           "selectMember": "Select member application",
           "keepOpen": "Keep this page open until the batch result is resolved. Do not start another batch.",
-          "childrenAfterSave": "Save the batch first, then enter charges, guarantors, mortgages and projects separately for each member. Remove any queued common child drafts before submitting.",
+          "childrenAfterSave": "Add each member’s guarantors, mortgages, project and deposit liens in the member editor. Manage charges after the batch is saved.",
+          "legacyDraftBlocked": "Previously saved shared-group drafts cannot be submitted under the new API. Remove their members and enter a member batch.",
+          "submitBatch": "Submit batch",
+          "resetLegacyDraft": "Remove old member entries",
+          "futureDate": "The application date cannot be in the future.",
+          "editMember": "Edit member",
+          "quotedCharges": "Quoted charges",
+          "openApplication": "Open application",
+          "submitted": "Submitted",
+          "retryOriginal": "Retry original submission",
+          "modeLabel": "Group application type",
+          "modeMember": "Individual application for each member",
+          "modeLegacy": "One group application",
+          "modeReset": "Changing the application type removes the current member entries. Continue?",
+          "disabledDraft": "Member-specific applications are disabled. Remove the member entries or ask an administrator to enable them before submitting this draft.",
           "memberApplication": "Member application #{id}",
           "loading": "Loading saved records…",
           "refreshChildren": "Refresh saved records",
@@ -6345,12 +6359,15 @@
         },
         "sidePanel": {"label": "Application details", "quotation": "Quotation", "household": "Household", "disbursement": "Disbursement"},
         "draft": {"save": "Save as draft", "restore": "Restore draft", "saved": "Draft saved for this browser session.", "restored": "Draft restored. Review the details before submission.", "saveError": "Could not save the session draft.", "restoreError": "Could not restore this session draft.", "replaceConfirm": "Replace the current unsaved form with the saved session draft?"},
-        "liens": {"title": "Deposit liens", "description": "Liens are linked to this saved application.", "saveFirst": "Save the application before adding a deposit lien.", "refresh": "Refresh liens and accounts", "reference": "Reference", "account": "Deposit account", "amount": "Amount", "status": "Status", "empty": "No deposit liens found.", "add": "Mark deposit lien", "warning": "Marking a lien can reduce the available savings balance. The server checks ownership and available balance.", "chooseAccount": "Select a deposit account", "type": "Freeze type", "full": "Full balance", "partial": "Partial balance", "loadError": "Could not load liens or deposit accounts.", "uncertain": "The result could not be confirmed. Refresh and review before trying again.", "confirm": "Mark this lien on the selected deposit account? The available savings balance may be reduced.", "loading": "Loading liens and deposit accounts?", "release": "Release lien", "reasonPrompt": "Enter the reason for releasing this lien:", "confirmRelease": "Release this lien? The server will enforce loan-status restrictions.", "fullExplanation": "Full freezes use the entire available balance. The API still requires a positive amount, but ignores the amount entered.", "recoveryStorageError": "Recovery storage is unavailable or invalid. Lien changes are disabled until it is available.", "recoveryReference": "Unresolved lien action: application #{applicationId}, deposit account ID #{accountId}. Refresh and review with an authorized officer.", "reviewRequired": "Read-back completed. A matching record does not prove which request committed. Reconcile the records with an authorized officer before continuing.", "reconciled": "Confirm reconciliation", "reconcileConfirm": "Have you reconciled the result with an authorized officer? This will allow another lien action.", "queueDescription":"Queued liens are created when you submit the application. A rejected lien rolls back the entire submission.","queue":"Queue lien","removeQueued":"Remove","selectHolder":"Select a borrower or joint borrower to find eligible deposit accounts.","holder":"Borrower or joint borrower","removedHolder":"Remove the queued lien because its account holder is outside the selected borrower group or branch.","previousPage":"Previous accounts","nextPage":"Next accounts","amountExceedsBalance":"Amount exceeds the available savings balance.","reviewCount":"Deposit liens ({count})","edit":"Edit lien","saveEdit":"Save lien","cancelEdit":"Cancel","destinationTitle":"Disbursement instructions","noDestination":"No destination specified","bankDestination":"Bank details","savingsDestination":"Savings account", "invalidLoanAmount": "Enter an amount greater than zero and up to ₹9,999,999,999.99, with at most two decimal places."},
+        "liens": {"title": "Deposit liens", "description": "Liens are linked to this saved application.", "saveFirst": "Save the application before adding a deposit lien.", "refresh": "Refresh liens and accounts", "reference": "Reference", "account": "Deposit account", "amount": "Amount", "status": "Status", "empty": "No deposit liens found.", "add": "Mark deposit lien", "warning": "Marking a lien can reduce the available savings balance. The server checks ownership and available balance.", "chooseAccount": "Select a deposit account", "type": "Freeze type", "full": "Full balance", "partial": "Partial balance", "loadError": "Could not load liens or deposit accounts.", "uncertain": "The result could not be confirmed. Refresh and review before trying again.", "confirm": "Mark this lien on the selected deposit account? The available savings balance may be reduced.", "loading": "Loading liens and deposit accounts?", "release": "Release lien", "reasonPrompt": "Enter the reason for releasing this lien:", "confirmRelease": "Release this lien? The server will enforce loan-status restrictions.", "fullExplanation": "Full freezes use the entire available balance. The API still requires a positive amount, but ignores the amount entered.", "recoveryStorageError": "Recovery storage is unavailable or invalid. Lien changes are disabled until it is available.", "recoveryReference": "Unresolved lien action: application #{applicationId}, deposit account ID #{accountId}. Refresh and review with an authorized officer.", "reviewRequired": "Read-back completed. A matching record does not prove which request committed. Reconcile the records with an authorized officer before continuing.", "reconciled": "Confirm reconciliation", "reconcileConfirm": "Have you reconciled the result with an authorized officer? This will allow another lien action.", "queueDescription":"Queued liens are created when you submit the application. A rejected lien rolls back the entire submission.",
+          "savingsType": "Savings",
+          "termType": "Term deposit","queue":"Queue lien","removeQueued":"Remove","selectHolder":"Select a borrower or joint borrower to find eligible deposit accounts.","holder":"Borrower or joint borrower","removedHolder":"Remove the queued lien because its account holder is outside the selected borrower group or branch.","previousPage":"Previous accounts","nextPage":"Next accounts","amountExceedsBalance":"Amount exceeds the available savings balance.","reviewCount":"Deposit liens ({count})","edit":"Edit lien","saveEdit":"Save lien","cancelEdit":"Cancel","destinationTitle":"Disbursement instructions","noDestination":"No destination specified","bankDestination":"Bank details","savingsDestination":"Savings account", "invalidLoanAmount": "Enter an amount greater than zero and up to ₹9,999,999,999.99, with at most two decimal places."},
         "sections": {
           "liens": "Deposit Liens",
           "required": "Required",
           "optional": "Optional",
           "navAria": "Loan application sections",
+          "viewed": "Viewed",
           "basic": "Loan Application Basic",
           "charges": "Loan Charges",
           "guarantor": "Loan Guarantor",
@@ -6473,7 +6490,7 @@
           "remarksPlaceholder": "Optional application remarks…",
           "loadingPurposes": "Loading loan purposes…",
           "purposeSelectPlaceholder": "Select loan purpose",
-          "purposeCatalogueHint": "Catalogue informational flags do not auto-enforce project or verification rules."
+          "purposeCatalogueHint": "A positive field inspection is required before sanction for every purpose."
         },
         "tenure": {
           "label": "Application Tenure",
@@ -6515,7 +6532,8 @@
           "scheduleComplete": "Complete and reconciled schedule",
           "schedulePartial": "Partial schedule",
           "scheduleUnverified": "Schedule completeness has not been confirmed by the server.",
-          "authoritativeBadge": "Backend Preview",
+          "authoritativeBadge": "Quotation",
+          "quotedFees": "Quoted fees",
           "indicativeBadge": "Indicative Estimate",
           "principal": "Principal Amount",
           "roi": "Applicable ROI",
@@ -6539,7 +6557,7 @@
             "total": "Total"
           }
         },
-        "releaseUpdate": {"destination": "Payment mode is chosen at disbursement and is not saved on this application. Bank name is not saved; the beneficiary, unmasked account number, IFSC or eligible savings account can be saved.", "previousOutstanding": "Enter the previous outstanding amount if known. A previous loan account reference is not stored with this application.", "uncertainCreate": "The submission result is uncertain. Check the application list with an authorized officer before submitting again. A missing result does not prove the request failed.", "checkApplications": "Check applications", "purposePolicy": "Purpose requirements are catalogue information. The current backend does not yet enforce project or verification requirements; confirm them before approval."},
+        "releaseUpdate": {"destination": "Payment mode is chosen at disbursement and is not saved on this application. Bank name is not saved; the beneficiary, unmasked account number, IFSC or eligible savings account can be saved.", "previousOutstanding": "Enter the previous outstanding amount if known. A previous loan account reference is not stored with this application.", "uncertainCreate": "The submission result is uncertain. Check the application list with an authorized officer before submitting again. A missing result does not prove the request failed.", "checkApplications": "Check applications", "purposePolicy": "Project details and administrator feasibility approval are required before sanction."},
         "householdContract": {"title": "Household assessment", "description": "Enter the supported household totals for this application.", "include": "Include household assessment", "optional": "Leave unknown values blank. Income categories must not overlap.", "family_member": "Family members", "earning_member": "Earning members", "monthly_income": "Monthly income", "agri_income": "Agricultural income", "business_income": "Business income", "other_income": "Other income", "total_monthly_income": "Total monthly income", "monthly_expenses": "Monthly expenses", "existing_loan_emi": "Existing loan EMI", "proposed_loan_emi": "Proposed monthly EMI", "proposedHint": "If left blank, the server may calculate the monthly equivalent.", "invalid": "Enter at least one valid value. Counts must be 0–127, earning members must not exceed family members, and money must be 0–999999.99 with at most two decimals.", "unavailable": "The application response did not include household information. Refresh before changing it.", "notIncluded": "No household assessment included.", "saved": "A household assessment was returned for this application.", "notSaved": "No household assessment was returned for this application.", "clearNote": "Submitting with this unchecked will remove the saved household assessment."},
         "household": {
           "title": "Household Assessment",
@@ -6617,7 +6635,7 @@
           "groupHint": "Branch and centre auto-populate from the selected group.",
           "groupMeta": "Branch: {branch} · Centre: {center}",
           "headerContractNote": "Verified LoanApplicationBulkAdd contract stores tenure, repayment unit, and disbursement mode at the group header level. Per-member tenure/payment overrides are BACKEND_REQUIRED.",
-          "memberContractNote": "Each member has their own purpose, tenure and payment destination. The selected scheme and officer apply to all members."
+          "memberContractNote": "Shared terms are optional. Each member can have their own scheme, purpose, tenure and payment instructions."
         },
         "groupMemberDrawer": {
           "borrowerNotVerified": "The selected group member could not be verified as an eligible borrower.",
@@ -6664,7 +6682,27 @@
             "tenureExceedsSlab": "Group tenure exceeds this member slab maximum of {max} installments."
           },
           "memberTermsInvalid": "Choose a valid purpose, tenure, server quotation and payment destination.",
+          "memberChildrenGuarantors": "Guarantors",
+          "memberChildrenMortgages": "Mortgages",
+          "memberChildrenProject": "Project details",
+          "memberChildrenLiens": "Deposit liens",
           "householdUnavailable": "Detailed household data cannot be saved for member-specific applications under the current database contract."
+        },
+        "groupRoster": {
+          "title": "Select members",
+          "selected": "{count} selected",
+          "search": "Search members",
+          "loading": "Loading members…",
+          "error": "Could not load members.",
+          "retry": "Retry",
+          "empty": "No eligible members found.",
+          "kycVerified": "KYC verified",
+          "kycPending": "KYC pending",
+          "pending": "Pending application: {number}",
+          "previous": "Previous",
+          "page": "Page {page}",
+          "next": "Next",
+          "removeConfirm": "Remove this member and their entered details?"
         },
         "groupTable": {
           "title": "Participating Group Members ({count})",
@@ -6712,7 +6750,7 @@
 
           "previewSafetyNotice": "Charge previews never create savings debits, financial transactions, or accounting vouchers until authorized collection.",
           "slabChargesTitle": "Applicable slab charges",
-          "slabChargesSubtitle": "Current server quotation for the selected loan terms. Saved charges below are the application record.",
+          "slabChargesSubtitle": "Charges for the selected loan terms. Application charges are added when you save; other charges apply at their respective stages.",
           "slabAutomaticNotice": "Application-stage charges are attached by the server when the application is saved. Other charges apply at their respective stages.",
           "slabQuoteUnavailable": "Complete the loan details and obtain a valid quotation to see slab charges.",
           "noSlabCharges": "No charges were returned for this slab.",
@@ -6810,6 +6848,8 @@
           "released": "Released",
           "queuedBadge": "Queued",
           "marketValue": "Market Value",
+          "optionsUnavailable": "Could not load collateral and ownership options.",
+          "retryOptions": "Retry",
           "ownershipLabel": "Ownership",
           "releaseButton": "Release Asset",
           "removeQueued": "Remove",
@@ -6871,7 +6911,8 @@
         "expectedRevenue": "Expected monthly revenue",
         "expectedExpenditure": "Expected monthly expenditure",
         "calculatedNet": "Estimated monthly net",
-        "revenuePairHint": "Enter revenue and expenditure together. The server calculates the net; a loss can be negative.",
+        "revenuePairHint": "Enter revenue and expenditure together to calculate net income. To enter net income directly, clear both amounts. A loss can be negative.",
+        "saveClearedRevenueHint": "Save the cleared revenue and expenditure before entering net income directly.",
         "invalidProjectValues": "Check revenue and expenditure together and verify the project coordinates.",
         "feasibilityNote": "Every saved project needs administrator feasibility approval before sanction. Saving changes clears approval.",
         "feasibilityTitle": "Feasibility approval",
@@ -6962,7 +7003,7 @@
           "fieldOfficerRequired": "Select an assigned field officer.",
           "groupMembersRequired": "Add at least one member from the group roster.",
           "invalidGroupMemberRow": "Member {name} has incomplete or invalid amount/purpose/slab values.",
-          "guarantorRequiredByScheme": "This scheme requires an active guarantor for the later approval stage.",
+          "guarantorRequiredByScheme": "Add an active guarantor before the loan is approved.",
           "mortgageRequiredByScheme": "This scheme requires at least one pledged collateral asset before submission.",
           "fixValidationBeforeSave": "Please resolve the highlighted validation errors before saving.",
           "saveFailed": "Could not save loan application."

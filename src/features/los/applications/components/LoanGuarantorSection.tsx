@@ -44,6 +44,7 @@ export function LoanGuarantorSection({
   onAddPersistedGuarantor,
   onReleasePersistedGuarantor,
   savingChild,
+  allowDocumentPath = true,
 }: {
   applicationId: number | null;
   branchId: number | null;
@@ -69,6 +70,7 @@ export function LoanGuarantorSection({
   }) => Promise<void>;
   onReleasePersistedGuarantor: (guarantorRowId: number) => Promise<void>;
   savingChild: boolean;
+  allowDocumentPath?: boolean;
 }) {
   const t = useTranslations("los.applications.workspace.guarantor");
   const tRequirement = useTranslations("los.applications.workspace.requirement");
@@ -335,12 +337,12 @@ export function LoanGuarantorSection({
             <FormField label={t("consentDate")}>
               <DatePicker value={consentDate} onChange={setConsentDate} />
             </FormField>
-            <TextField
+            {allowDocumentPath ? <TextField
               label={t("docPath")}
               value={docPath}
               maxLength={100}
               onChange={setDocPath}
-            />
+            /> : null}
           </div>
           <TextField label={tRequirement("remarks")} value={remarks} onChange={setRemarks} />
           {applicationId ? <FormField label={t("consentUpload")} hint={t("consentUploadHint")}><Input key={fileInputKey} type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => setConsentDocument(event.target.files?.[0] ?? null)} /></FormField> : <p className="text-xs text-muted">{t("consentUploadAfterSave")}</p>}

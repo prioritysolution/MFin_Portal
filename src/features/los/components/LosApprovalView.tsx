@@ -1234,7 +1234,7 @@ export function LosApprovalView({
             </Alert>
           ) : null}
 
-          {decisionCd === 1 && preview && preview.sanction_ready !== true ? (
+          {decisionCd === 1 && preview && (preview.sanction_ready !== true || (preview.sanction_blockers?.length ?? 0) > 0) ? (
             <Alert tone="warning">
               {t("modal.sanctionBlocked", {
                 reasons:

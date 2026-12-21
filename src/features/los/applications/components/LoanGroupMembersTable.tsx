@@ -61,7 +61,7 @@ export function LoanGroupMembersTable({
     return members.map((member) => {
       const { amount: amt, tenure, resolution: slabRes, quotation } = memberQuoteTerms(member, scheme, schemeSlabs, applicationDate, quoteScope, groupTenure, purposeId, memberTermsMode);
       const exceedsMax = slabRes.slab?.maxDuration != null && tenure > slabRes.slab.maxDuration;
-      const valid = Boolean(member.loanPurpose.trim()) && amt > 0 && slabRes.status === "resolved" && !exceedsMax && Boolean(quotation);
+      const valid = amt > 0 && slabRes.status === "resolved" && !exceedsMax && Boolean(quotation);
       return {
         member,
         amt,
@@ -141,6 +141,7 @@ export function LoanGroupMembersTable({
                       <p className="font-mono text-[11px] text-muted">
                         {r.member.memberCode}
                       </p>
+                      {memberTermsMode ? <p className="text-[11px] text-muted">{r.member.memberScheme?.schemeName ?? scheme?.schemeName ?? "—"}</p> : null}
                     </td>
                     <td className="p-2.5 text-foreground">
                       {r.member.loanPurpose || "—"}

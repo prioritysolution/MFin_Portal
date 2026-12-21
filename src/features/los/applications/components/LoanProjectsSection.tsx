@@ -54,11 +54,12 @@ export const emptyProjectDraft = (proposedLoan = ""): ProjectFormDraft => ({
   latitude: "", longitude: "", projectStartDate: "", existingProject: "",
 });
 
+const validProjectAmount = (value: string) => /^\d+(?:\.\d{1,2})?$/.test(value) && Number(value) <= 9999999999.99;
+
 export function projectDetailsValid(draft: ProjectFormDraft): boolean {
   const revenue = (draft.expectedMonthlyRevenue ?? "").trim();
   const expenditure = (draft.expectedMonthlyExpenditure ?? "").trim();
-  const validAmount = (value: string) => /^\d+(?:\.\d{1,2})?$/.test(value) && Number(value) <= 9999999999.99;
-  if ((Boolean(revenue) !== Boolean(expenditure)) || (revenue && (!validAmount(revenue) || !validAmount(expenditure)))) return false;
+  if ((Boolean(revenue) !== Boolean(expenditure)) || (revenue && (!validProjectAmount(revenue) || !validProjectAmount(expenditure)))) return false;
   return [[draft.latitude, -90, 90], [draft.longitude, -180, 180]].every(([raw, min, max]) => {
     if (typeof raw !== "string" || !raw.trim()) return true;
     const value = Number(raw);
@@ -177,8 +178,10 @@ export function LoanProjectsSection({
     ? parseRupeesToPaise(financingInputs[0]) - parseRupeesToPaise(financingInputs[1]) - parseRupeesToPaise(financingInputs[2]) : null;
   const requiredFinancing = requiredFinancingPaise == null ? null : Number(requiredFinancingPaise > BigInt(0) ? requiredFinancingPaise : BigInt(0)) / 100;
   const hasRevenuePair = Boolean((draft.expectedMonthlyRevenue ?? "").trim() || (draft.expectedMonthlyExpenditure ?? "").trim());
-  const pairValid = projectDetailsValid(draft);
-  const projectedNet = hasRevenuePair && pairValid ? Number(parseRupeesToPaise(draft.expectedMonthlyRevenue!) - parseRupeesToPaise(draft.expectedMonthlyExpenditure!)) / 100 : null;
+  const clearingSavedRevenuePair = !hasRevenuePair && (persistedProject?.expected_monthly_revenue != null || persistedProject?.expected_monthly_expenditure != null);
+  const revenue = (draft.expectedMonthlyRevenue ?? "").trim();
+  const expenditure = (draft.expectedMonthlyExpenditure ?? "").trim();
+  const projectedNet = validProjectAmount(revenue) && validProjectAmount(expenditure) ? Number(parseRupeesToPaise(revenue) - parseRupeesToPaise(expenditure)) / 100 : null;
 
   const refreshApproval = async () => {
     if (!applicationId || !persistedProject) throw new Error(t("approvalUncertain"));
@@ -303,14 +306,14 @@ export function LoanProjectsSection({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <TextField label={t("expectedRevenue")} value={draft.expectedMonthlyRevenue ?? ""} restrict="decimal" onChange={(value) => onChangeDraft((prev) => ({ ...prev, expectedMonthlyRevenue: value }))} />
         <TextField label={t("expectedExpenditure")} value={draft.expectedMonthlyExpenditure ?? ""} restrict="decimal" onChange={(value) => onChangeDraft((prev) => ({ ...prev, expectedMonthlyExpenditure: value }))} />
-        <div className="rounded-lg border border-border bg-surface-muted/40 p-2.5 text-xs"><span className="text-muted">{t("calculatedNet")}</span><p className="mt-1 font-bold tabular-nums">{projectedNet == null ? "—" : money(projectedNet)}</p></div>
       </div>
       <p className="text-xs text-muted">{t("revenuePairHint")}</p>
+      {clearingSavedRevenuePair ? <p className="text-xs text-muted">{t("saveClearedRevenueHint")}</p> : null}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <TextField
           label={t("expectedMonthlyNetIncome")}
-          value={draft.expectedMonthlyNetIncome}
-          disabled={hasRevenuePair}
+          value={hasRevenuePair ? (projectedNet == null ? "" : String(projectedNet)) : draft.expectedMonthlyNetIncome}
+          readOnly={hasRevenuePair || clearingSavedRevenuePair}
           restrict="decimal"
           onChange={(v) =>
             onChangeDraft((prev) => ({ ...prev, expectedMonthlyNetIncome: v }))

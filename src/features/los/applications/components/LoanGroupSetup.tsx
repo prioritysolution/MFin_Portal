@@ -15,6 +15,11 @@ import type { LoanSchemeSlab } from "@/features/master/loan-roi-slabs/types/loan
 import type { LoanPurpose } from "@/features/master/loan-purposes/types/loan-purposes.types";
 import { LoanTenureField } from "./LoanTenureField";
 
+function indiaToday(): string {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  return ["year", "month", "day"].map((part) => parts.find((item) => item.type === part)?.value).join("-");
+}
+
 export function LoanGroupSetup({
   mode,
   memberTermsMode,
@@ -120,6 +125,7 @@ export function LoanGroupSetup({
         >
           <DatePicker
             id={dateId}
+            max={indiaToday()}
             aria-invalid={Boolean(errors.applicationDate)}
             aria-describedby={errors.applicationDate ? `${dateId}-error` : undefined}
             value={applicationDate}
@@ -186,7 +192,7 @@ export function LoanGroupSetup({
       <div id="loan-group-scheme" tabIndex={-1} className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <SelectField
           label={tReq("scheme")}
-          required
+          required={!memberTermsMode}
           disabled={mode === "edit" || schemesLoading}
           value={schemeId}
           placeholder={schemesLoading ? tReq("loadingSchemes") : tReq("schemePlaceholder")}
@@ -200,7 +206,6 @@ export function LoanGroupSetup({
 
         <StaffSelector
           label={tReq("fieldOfficer")}
-          required
           value={foId}
           branchId={
             selectedGroup?.branchId ??
@@ -213,7 +218,7 @@ export function LoanGroupSetup({
         />
       </div>
 
-      {!memberTermsMode ? <div id="loan-group-purpose" tabIndex={-1}><SelectField
+      <div id="loan-group-purpose" tabIndex={-1}><SelectField
         label={tReq("purpose")}
         value={purposeId}
         disabled={purposesLoading}
@@ -222,7 +227,7 @@ export function LoanGroupSetup({
         error={errors.purposeId}
         options={purposes.map((purpose) => ({ value: String(purpose.id), label: purpose.purposeName }))}
         onChange={onChangePurposeId}
-      /></div> : null}
+      /></div>
 
       {/* Group Header Tenure & Remarks */}
       <div id="loan-group-tenure" tabIndex={-1} className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">

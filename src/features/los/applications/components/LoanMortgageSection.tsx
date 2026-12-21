@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Building, Plus, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
@@ -10,32 +10,18 @@ import { DatePicker } from "@/components/ui/DatePicker";
 import { FormField, SelectField, TextField } from "@/components/ui/Form";
 import type { LoanApplicationMortgage } from "../../types/los.types";
 import { paiseToRupees, parseRupeesToPaise, roundDivHalfUp } from "../utils/loan-calculations";
+import { fetchApplOptions, type ApplOption } from "@/features/master/appl-options";
 
 export type PendingMortgageDraft = {
   localId: string;
   collateralTypeCd: number;
   collateralLabel: string;
   description: string;
-  ownershipTypeCd: number;
+  ownershipTypeCd?: number;
   marketValue: number | null;
   executionDate: string;
   expiryDate?: string;
 };
-
-const COLLATERAL_OPTIONS = [
-  { value: "1", labelKey: "types.property" },
-  { value: "2", labelKey: "types.vehicle" },
-  { value: "3", labelKey: "types.fixedDeposit" },
-  { value: "4", labelKey: "types.jewellery" },
-  { value: "5", labelKey: "types.livestock" },
-  { value: "6", labelKey: "types.other" },
-] as const;
-
-const OWNERSHIP_OPTIONS = [
-  { value: "1", labelKey: "ownership.self" },
-  { value: "2", labelKey: "ownership.joint" },
-  { value: "3", labelKey: "ownership.thirdParty" },
-] as const;
 
 export function LoanMortgageSection({
   applicationId,
@@ -48,6 +34,7 @@ export function LoanMortgageSection({
   onAddPersistedMortgage,
   onReleasePersistedMortgage,
   savingChild,
+  requirePositiveMarketValue = false,
 }: {
   applicationId: number | null;
   isMortgageRequired: boolean | null;
@@ -66,12 +53,22 @@ export function LoanMortgageSection({
   }) => Promise<void>;
   onReleasePersistedMortgage: (mortgageId: number) => Promise<void>;
   savingChild: boolean;
+  requirePositiveMarketValue?: boolean;
 }) {
   const t = useTranslations("los.applications.workspace.mortgage");
   const format = useFormatter();
 
-  const [collateralTypeCd, setCollateralTypeCd] = useState("4");
-  const [ownershipTypeCd, setOwnershipTypeCd] = useState("1");
+  const [collateralTypeCd, setCollateralTypeCd] = useState("");
+  const [ownershipTypeCd, setOwnershipTypeCd] = useState("");
+  const [options, setOptions] = useState<{ collateral: ApplOption[]; ownership: ApplOption[]; error: boolean } | null>(null);
+  const [optionAttempt, setOptionAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([fetchApplOptions(44, false, controller.signal), fetchApplOptions(45, false, controller.signal)])
+      .then(([collateral, ownership]) => { if (!controller.signal.aborted) setOptions({ collateral, ownership, error: false }); })
+      .catch(() => { if (!controller.signal.aborted) setOptions({ collateral: [], ownership: [], error: true }); });
+    return () => controller.abort();
+  }, [optionAttempt]);
   const [description, setDescription] = useState("");
   const [marketValue, setMarketValue] = useState("");
   const [executionDate, setExecutionDate] = useState("");
@@ -99,25 +96,25 @@ export function LoanMortgageSection({
 
   const handleAdd = async () => {
     setError(null);
-    if (!description.trim()) {
+    if (!description.trim() || !options?.collateral.some((item) => String(item.optCode) === collateralTypeCd)) {
       setError(t("errors.descriptionRequired"));
       return;
     }
     const mv = marketValue.trim() ? Number(marketValue) : null;
-    if (mv != null && (!/^\d+(?:\.\d{1,2})?$/.test(marketValue.trim()) || !Number.isFinite(mv) || mv < 0)) {
+    if ((requirePositiveMarketValue && (mv == null || mv <= 0)) || (mv != null && (!/^\d+(?:\.\d{1,2})?$/.test(marketValue.trim()) || !Number.isFinite(mv) || mv < 0))) {
       setError(t("errors.invalidValue"));
       return;
     }
     const today = new Date();
     const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    if ((executionDate && executionDate > todayIso) || (executionDate && expiryDate && expiryDate < executionDate)) { setError(t("invalidDates")); return; }
+    if ((executionDate && executionDate > todayIso) || (executionDate && expiryDate && expiryDate <= executionDate)) { setError(t("invalidDates")); return; }
 
     if (applicationId) {
       try {
         await onAddPersistedMortgage({
           collateral_type_cd: Number(collateralTypeCd),
           mortgage_description: description.trim(),
-          ownership_type_cd: Number(ownershipTypeCd),
+          ownership_type_cd: ownershipTypeCd ? Number(ownershipTypeCd) : undefined,
           market_value: mv ?? undefined,
           mortgage_execution_date: executionDate || undefined,
           expiry_date: expiryDate || undefined,
@@ -130,13 +127,13 @@ export function LoanMortgageSection({
         setError(err instanceof Error ? err.message : t("errors.saveFailed"));
       }
     } else {
-      const opt = COLLATERAL_OPTIONS.find((o) => o.value === collateralTypeCd);
+      const opt = options.collateral.find((o) => String(o.optCode) === collateralTypeCd);
       onAddPendingMortgage({
         localId: `${collateralTypeCd}-${Date.now()}`,
         collateralTypeCd: Number(collateralTypeCd),
-        collateralLabel: opt ? t(opt.labelKey) : collateralTypeCd,
+        collateralLabel: opt?.optDescription ?? collateralTypeCd,
         description: description.trim(),
-        ownershipTypeCd: Number(ownershipTypeCd),
+        ownershipTypeCd: ownershipTypeCd ? Number(ownershipTypeCd) : undefined,
         marketValue: mv,
         executionDate,
         expiryDate,
@@ -264,27 +261,32 @@ export function LoanMortgageSection({
         {/* Inline Add Asset Form */}
         <div className="space-y-3 border-t border-border pt-3">
           {error ? <Alert tone="error">{error}</Alert> : null}
+          {options?.error ? <Alert tone="warning">{t("optionsUnavailable")} <Button type="button" size="sm" variant="secondary" onClick={() => { setOptions(null); setOptionAttempt((value) => value + 1); }}>{t("retryOptions")}</Button></Alert> : null}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <SelectField
               label={t("collateralType")}
+              required
               value={collateralTypeCd}
-              options={COLLATERAL_OPTIONS.map((o) => ({
-                value: o.value,
-                label: t(o.labelKey),
+              disabled={!options || options.error || savingChild}
+              options={(options?.collateral ?? []).map((o) => ({
+                value: String(o.optCode),
+                label: o.optDescription,
               }))}
               onChange={setCollateralTypeCd}
             />
             <SelectField
               label={t("ownershipLabel")}
               value={ownershipTypeCd}
-              options={OWNERSHIP_OPTIONS.map((o) => ({
-                value: o.value,
-                label: t(o.labelKey),
+              disabled={!options || options.error || savingChild}
+              options={(options?.ownership ?? []).map((o) => ({
+                value: String(o.optCode),
+                label: o.optDescription,
               }))}
               onChange={setOwnershipTypeCd}
             />
             <TextField
               label={t("marketValue")}
+              required={requirePositiveMarketValue}
               value={marketValue}
               restrict="decimal"
               onChange={setMarketValue}
@@ -306,7 +308,7 @@ export function LoanMortgageSection({
             size="sm"
             variant="secondary"
             icon={Plus}
-            disabled={!description.trim() || savingChild}
+            disabled={!description.trim() || !collateralTypeCd || !options || options.error || savingChild}
             loading={savingChild}
             onClick={handleAdd}
           >

@@ -3,18 +3,17 @@ import { NextResponse } from "next/server";
 import {
   changeLoanApplicationStatus,
   createLoanApplication,
-  createLoanApplicationBulk,
   createLoanMemberBatch,
   editLoanApplication,
   listLoanApplications,
 } from "@/features/los/services/los.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { ApiError } from "@/lib/api/errors";
-import { loanLegacyBatchSchema, loanMemberBatchSchema } from "@/features/los/schemas/loan-member-batch.schema";
+import { loanMemberBatchSchema } from "@/features/los/schemas/loan-member-batch.schema";
 import { loanHouseholdSchema } from "@/features/los/schemas/loan-household.schema";
 import { individualChildrenSchema } from "@/features/los/schemas/loan-individual-children.schema";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
-import type { LoanMemberBatchInput, LoanApplicationAddInput, LoanApplicationBulkAddInput, LoanApplicationEditInput, LoanApplicationStatusInput } from "@/features/los/types/los.types";
+import type { LoanMemberBatchInput, LoanApplicationAddInput, LoanApplicationEditInput, LoanApplicationStatusInput } from "@/features/los/types/los.types";
 
 const individualChildKeys = ["guarantors", "mortgages", "project", "deposit_freezes"] as const;
 
@@ -104,23 +103,10 @@ export async function POST(request: Request) {
     if (action === "bulk_create") {
       if ("household" in body) throw new ApiError({ status: 422, code: "VALIDATION", message: "Household is not supported on a group header" });
       assertNoProhibitedPaymentFields(body);
-      if (body.member_terms_mode === "member") {
-        const parsed = loanMemberBatchSchema.safeParse(body);
-        if (!parsed.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid member batch", details: batchValidationDetails(parsed.error.issues) });
-        const result = await createLoanMemberBatch(parsed.data as LoanMemberBatchInput, request.signal);
-        return NextResponse.json({ success: true, data: { status: result.status, batch: result.data } }, { status: result.status });
-      }
-      const parsed = loanLegacyBatchSchema.safeParse(body);
-      if (!parsed.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid legacy group application", details: batchValidationDetails(parsed.error.issues) });
-      const item = await createLoanApplicationBulk(parsed.data as LoanApplicationBulkAddInput);
-      return NextResponse.json(
-        {
-          success: true,
-          message: "Loan application submitted successfully",
-          data: item,
-        },
-        { status: 201 },
-      );
+      const parsed = loanMemberBatchSchema.safeParse(body);
+      if (!parsed.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid member batch", details: batchValidationDetails(parsed.error.issues) });
+      const result = await createLoanMemberBatch(parsed.data as LoanMemberBatchInput, request.signal);
+      return NextResponse.json({ success: true, data: { status: result.status, batch: result.data } }, { status: result.status });
     }
 
     if (action === "edit") {

@@ -10,12 +10,13 @@ import { fetchDepositCandidates } from "../../services/los-client";
 
 export type DraftDepositLien = { memberId: number; accountNo: string; freeze: QueuedDepositFreeze };
 
-export function LoanQueuedDepositLiens({ borrowers, branchId, rows, onChange, disabled }: {
+export function LoanQueuedDepositLiens({ borrowers, branchId, rows, onChange, disabled, submissionErrors = [] }: {
   borrowers: { memberId: number; memberName: string }[];
   branchId: number | null;
   rows: DraftDepositLien[];
   onChange: (rows: DraftDepositLien[]) => void;
   disabled: boolean;
+  submissionErrors?: string[];
 }) {
   const t = useTranslations("los.applications.workspace.liens");
   const format = useFormatter();
@@ -68,10 +69,11 @@ export function LoanQueuedDepositLiens({ borrowers, branchId, rows, onChange, di
       <h3 className="text-sm font-semibold">{t("title")}</h3>
       <p className="text-xs text-muted">{t("queueDescription")}</p>
       {rows.length > 0 ? <ul className="divide-y divide-border">
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <li key={row.freeze.deposit_account_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
             <span>{row.accountNo} · {row.freeze.freeze_type_cd === 1 ? t("full") : money(row.freeze.freeze_amount)}
               {!borrowers.some((borrower) => borrower.memberId === row.memberId) ? <span className="block text-xs text-muted">{t("removedHolder")}</span> : null}
+              {submissionErrors.filter((error) => error.startsWith(`deposit_freezes.${index}.`)).map((error) => <span key={error} role="alert" className="block text-xs text-red-700 dark:text-red-300">{error}</span>)}
             </span>
             <Button type="button" size="sm" variant="secondary" disabled={disabled} onClick={() => onChange(rows.filter((item) => item.freeze.deposit_account_id !== row.freeze.deposit_account_id))}>{t("removeQueued")}</Button>
           </li>
@@ -83,7 +85,7 @@ export function LoanQueuedDepositLiens({ borrowers, branchId, rows, onChange, di
           {current?.error ? <Alert tone="warning">{t("loadError")} <Button type="button" size="sm" variant="secondary" disabled={disabled} onClick={() => setAttempt((value) => value + 1)}>{t("refresh")}</Button></Alert> : null}
           {!current ? <p role="status" className="text-xs text-muted">{t("loading")}</p> : null}
           {current && !current.error ? <>
-            <SelectField label={t("account")} value={account ? accountId : ""} onChange={setAccountId} placeholder={t("chooseAccount")} disabled={disabled || accounts.length === 0} options={accounts.map((item) => ({ value: String(item.deposit_account_id), label: [item.account_no, item.scheme_name, item.savings_available_balance == null ? "" : money(item.savings_available_balance)].filter(Boolean).join(" · ") }))} />
+            <SelectField label={t("account")} value={account ? accountId : ""} onChange={setAccountId} placeholder={t("chooseAccount")} disabled={disabled || accounts.length === 0} options={accounts.map((item) => ({ value: String(item.deposit_account_id), label: [item.account_no, item.deposit_type_cd === 1 ? t("savingsType") : t("termType"), item.scheme_name, item.savings_available_balance == null ? "" : money(item.savings_available_balance)].filter(Boolean).join(" · ") }))} />
             {currentPage > 1 || current.hasMore ? <div className="flex gap-2">
               <Button type="button" size="sm" variant="secondary" disabled={disabled || currentPage === 1} onClick={() => changePage(currentPage - 1)}>{t("previousPage")}</Button>
               <Button type="button" size="sm" variant="secondary" disabled={disabled || !current.hasMore} onClick={() => changePage(currentPage + 1)}>{t("nextPage")}</Button>

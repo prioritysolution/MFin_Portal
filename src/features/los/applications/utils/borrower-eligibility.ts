@@ -12,7 +12,7 @@ export async function findBorrowerEligibility(
   for (const keyword of keywords) {
     const perPage = 100;
     for (let page = 1; page <= 10; page++) {
-      const result = await lookup({ keyword, ...(member.branchId ? { branch_id: member.branchId } : {}), ...(member.groupId ? { group_id: member.groupId } : {}), cust_type_cd: member.groupId ? 1 : 2, eligible_only: false, page, per_page: perPage }, signal);
+      const result = await lookup({ keyword, ...(member.branchId ? { branch_id: member.branchId } : {}), ...(member.groupId ? { group_id: member.groupId } : {}), cust_type_cd: member.groupId ? 1 : 2, eligible_only: Boolean(member.groupId), page, per_page: perPage }, signal);
       const match = result.items.find((item) => item.member_id === member.memberId);
       if (match) return { item: match, incomplete: false };
       if (result.items.length === 0) {

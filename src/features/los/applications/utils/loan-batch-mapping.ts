@@ -14,9 +14,7 @@ export async function resolveLoanBatchMembers(
   const members = new Set(memberIds);
   const mapping = new Map<number, number>();
   for (const entry of batch.applications) {
-    const identity = entry.cust_id_primary != null && entry.batch_id != null
-      ? { application_id: entry.application_id, cust_id_primary: entry.cust_id_primary, batch_id: entry.batch_id }
-      : await readApplication(entry.application_id);
+    const identity = await readApplication(entry.application_id);
     if (identity.application_id !== entry.application_id || identity.batch_id !== batch.batch_id || !members.has(identity.cust_id_primary) || mapping.has(identity.cust_id_primary)) throw new Error("Batch reconciliation required");
     mapping.set(identity.cust_id_primary, identity.application_id);
   }

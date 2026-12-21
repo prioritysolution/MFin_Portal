@@ -350,7 +350,7 @@ export type LoanApplicationQuote = {
   apr_percent: number | null;
   purpose_id?: number | null;
   purpose_name?: string | null;
-  project_required?: boolean;
+  project_required?: boolean | null;
   verification_required?: boolean;
   is_guarantor_reqd?: boolean;
   is_mortgage_reqd?: boolean;
@@ -414,13 +414,20 @@ export type LoanMemberBatchResult = {
   batch_id: number;
   request_id: string;
   replayed: boolean;
-  applications: { application_id: number; cust_id_primary?: number; batch_id?: number }[];
+  applications: { application_id: number; cust_id_primary?: number; batch_id?: number; application_no?: string | null; appl_status_cd?: number | null; appl_status?: string | null }[];
 };
 
 export type LoanMemberBatchMember = {
   household?: import("../schemas/loan-household.schema").LoanHouseholdInput;
   customer_id: number;
   requested_amount: number;
+  scheme_id?: number;
+  cust_id_joint1?: number;
+  cust_id_joint2?: number;
+  guarantors?: import("../schemas/loan-individual-children.schema").IndividualLoanChildren["guarantors"];
+  mortgages?: import("../schemas/loan-individual-children.schema").IndividualLoanChildren["mortgages"];
+  project?: import("../schemas/loan-individual-children.schema").IndividualLoanChildren["project"];
+  deposit_freezes?: import("../schemas/loan-individual-children.schema").IndividualLoanChildren["deposit_freezes"];
   purpose_id?: number;
   appl_tenure?: number;
   repay_duration_cd?: number;
@@ -433,18 +440,18 @@ export type LoanMemberBatchMember = {
 };
 
 export type LoanMemberBatchInput = {
-  member_terms_mode: "member";
+  member_terms_mode?: "member";
   request_id: string;
   group_id: number;
   center_id?: number;
-  application_date: string;
-  scheme_id: number;
-  branch_id: number;
-  fo_id: number;
+  application_date?: string;
+  scheme_id?: number;
+  branch_id?: number;
+  fo_id?: number;
   purpose_id?: number;
   remarks?: string;
-  appl_tenure: number;
-  repay_duration_cd: number;
+  appl_tenure?: number;
+  repay_duration_cd?: number;
   members: LoanMemberBatchMember[];
 };
 

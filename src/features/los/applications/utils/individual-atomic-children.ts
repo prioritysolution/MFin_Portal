@@ -36,7 +36,7 @@ export function atomicChildrenMatch(detail: LoanApplicationDetail, children: Ind
   if (!children.project) return detail.project == null;
   const project = detail.project;
   const expected = children.project;
-  if (!project || project.loan_application_id !== detail.application_id || project.project_name !== expected.project_name) return false;
+  if (!project || !Number.isInteger(project.project_id) || project.project_id < 1 || project.loan_application_id !== detail.application_id || project.project_name !== expected.project_name) return false;
   return (expected.project_category === undefined || project.project_category === expected.project_category)
     && (expected.business_activity === undefined || project.business_activity === expected.business_activity)
     && (expected.project_address === undefined || project.project_address === expected.project_address)

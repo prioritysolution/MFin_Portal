@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   Ban,
   ChevronLeft,
@@ -23,7 +23,6 @@ import { CheckboxField, SelectField, TextField } from "@/components/ui/Form";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
-import { fetchApplOptions, type ApplOption } from "@/features/master/appl-options";
 import { useDebouncedValue } from "@/hooks";
 import {
   fetchLoanPurposes,
@@ -38,7 +37,6 @@ import type {
 } from "../types/loan-purposes.types";
 
 const PER_PAGE = 20;
-const OPT_LOAN_PURPOSE_CATEGORY = 58;
 
 type PurposeFormState = {
   purposeId?: number;
@@ -93,55 +91,6 @@ export function LoanPurposeMasterModal({
   const [busyId, setBusyId] = useState<number | null>(null);
   const [successMsg, setSuccessMsg] = useToastText();
   const [actionErr, setActionErr] = useToastText();
-  const [categoryState, setCategoryState] = useState<{
-    loaded: boolean;
-    options: ApplOption[];
-  }>({ loaded: false, options: [] });
-
-  useEffect(() => {
-    if (!open || categoryState.loaded) return;
-    let cancelled = false;
-    fetchApplOptions(OPT_LOAN_PURPOSE_CATEGORY)
-      .then((opts) => {
-        if (!cancelled) {
-          setCategoryState({ loaded: true, options: opts });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setCategoryState({ loaded: true, options: [] });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, categoryState.loaded]);
-
-  const categoryLabelMap = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const opt of categoryState.options) {
-      map.set(opt.optCode, opt.optDescription);
-    }
-    return map;
-  }, [categoryState.options]);
-
-  const categorySelectOptions = useMemo(() => {
-    const base = categoryState.options.map((opt) => ({
-      value: String(opt.optCode),
-      label: opt.optDescription,
-    }));
-    if (
-      form.purpCate !== "" &&
-      !base.some((o) => o.value === form.purpCate)
-    ) {
-      base.unshift({
-        value: form.purpCate,
-        label: `#${form.purpCate}`,
-      });
-    }
-    return [{ value: "", label: t("placeholders.none") }, ...base];
-  }, [categoryState.options, form.purpCate, t]);
-
   const queryKey = open
     ? `${debouncedSearch.trim()}:${statusFilter}:${page}:${reloadKey}`
     : "";
@@ -446,18 +395,13 @@ export function LoanPurposeMasterModal({
                   />
                 </div>
                 <div className="sm:col-span-4">
-                  <SelectField
+                  <TextField
                     label={t("fields.purpCate")}
                     value={form.purpCate}
-                    disabled={open && !categoryState.loaded}
-                    clearable
-                    searchable
-                    placeholder={
-                      open && !categoryState.loaded
-                        ? t("loadingCategories")
-                        : t("placeholders.purpCate")
-                    }
-                    options={categorySelectOptions}
+                    disabled={saving}
+                    restrict="digits"
+                    inputMode="numeric"
+                    placeholder={t("placeholders.purpCate")}
                     error={fieldErrors.purpCate}
                     onChange={(v) =>
                       setForm((prev) => ({ ...prev, purpCate: v }))
@@ -543,9 +487,7 @@ export function LoanPurposeMasterModal({
                         {row.purposeName}
                       </td>
                       <td className="p-2.5 text-muted">
-                        {row.purpCate != null
-                          ? (categoryLabelMap.get(row.purpCate) ?? String(row.purpCate))
-                          : "—"}
+                        {row.purpCate != null ? String(row.purpCate) : "—"}
                       </td>
                       <td className="p-2.5 text-center">
                         <Badge tone={row.projectRequired ? "info" : "neutral"}>

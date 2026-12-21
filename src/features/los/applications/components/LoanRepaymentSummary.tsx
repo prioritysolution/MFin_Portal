@@ -170,6 +170,7 @@ export function LoanRepaymentSummary({
 
       {/* Expandable Repayment Schedule Preview */}
       <p className="text-xs text-muted">{t(quotation.scheduleState === "complete" ? "scheduleComplete" : quotation.scheduleState === "partial" ? "schedulePartial" : "scheduleUnverified")}</p>
+      {quotation.serverDetails?.fees.length ? <details className="rounded-lg border border-border p-3 text-xs"><summary className="cursor-pointer font-semibold">{t("quotedFees")}</summary><dl className="mt-2 divide-y divide-border">{quotation.serverDetails.fees.map((fee, index) => <div key={`${fee.charge_id}-${index}`} className="flex justify-between gap-2 py-1.5"><dt>{fee.charge_name}{fee.deduct_during ? ` · ${fee.deduct_during}` : ""}</dt><dd className="tabular-nums">{money(fee.total_charge)}</dd></div>)}</dl></details> : null}
       {quotation.serverDetails?.schedule_kind ? <p className="text-xs text-muted">{[quotation.serverDetails.repay_type, quotation.serverDetails.schedule_kind.replace(/_/g, " "), quotation.serverDetails.schedule_frequency_basis?.replace(/_/g, " "), quotation.serverDetails.holiday_shift_policy?.replace(/_/g, " ")].filter(Boolean).join(" · ")}</p> : null}
       {quotation.serverDetails?.fee_reconciliation_basis ? <p className="text-[11px] text-muted">{quotation.serverDetails.fee_reconciliation_basis}</p> : null}
       {quotation.schedulePreview.length > 0 ? (

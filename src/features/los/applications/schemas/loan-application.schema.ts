@@ -97,6 +97,13 @@ export const emptyDisbursementDraft = (): DisbursementDraft => ({
 });
 
 export type GroupMemberDraft = {
+  memberScheme?: import("@/features/master/loan-schemes/types/loan-schemes.types").LoanSchemeSetup;
+  memberSlabs?: import("@/features/master/loan-roi-slabs/types/loan-roi-slabs.types").LoanSchemeSlab[];
+  jointHolders?: (import("@/features/onboarding/member-registration/types/member.types").Member | null)[];
+  guarantors?: import("../components/LoanGuarantorSection").PendingGuarantorDraft[];
+  mortgages?: import("../components/LoanMortgageSection").PendingMortgageDraft[];
+  project?: import("../components/LoanProjectsSection").ProjectFormDraft;
+  depositLiens?: import("../components/LoanQueuedDepositLiens").DraftDepositLien[];
   householdEnabled?: boolean;
   householdFields?: import("../utils/loan-household").HouseholdFields;
   quoteKey?: string;

@@ -50,6 +50,8 @@ export function LoanApplicationReview({
   hasProject,
   saving,
   onConfirmSubmit,
+  onEditMember,
+  submitError,
 }: {
   open: boolean;
   onClose: () => void;
@@ -78,6 +80,8 @@ export function LoanApplicationReview({
   hasProject: boolean;
   saving: boolean;
   onConfirmSubmit: () => Promise<void>;
+  onEditMember?: (memberId: number) => void;
+  submitError?: string | null;
 }) {
   const t = useTranslations("los.applications.workspace.review");
   const tLiens = useTranslations("los.applications.workspace.liens");
@@ -115,12 +119,13 @@ export function LoanApplicationReview({
             disabled={saving}
             onClick={onConfirmSubmit}
           >
-            {mode === "edit" ? t("confirmUpdate") : t("confirmSubmit")}
+            {mode === "edit" ? t("confirmUpdate") : memberTermsMode ? tBatch("submitBatch") : t("confirmSubmit")}
           </Button>
         </div>
       }
     >
       <div className="space-y-4 text-xs">
+        {submitError ? <Alert tone="error"><span className="whitespace-pre-line">{submitError}</span></Alert> : null}
         <Alert tone="info">{t("roleNotice")}</Alert>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -162,7 +167,7 @@ export function LoanApplicationReview({
           <div className="rounded-lg border border-border bg-surface-muted/40 p-3 space-y-1">
             <p className="font-semibold text-foreground">{t("termsHeading")}</p>
             <p>
-              {scheme?.schemeName || "—"} ·{" "}
+              {!memberTermsMode ? <>{scheme?.schemeName || "—"} · </> : null}
               <span className="font-semibold tabular-nums">
                 {money(requestedAmount)}
               </span>
@@ -212,9 +217,11 @@ export function LoanApplicationReview({
         {memberTermsMode ? <>
           <Alert tone="info">{tBatch("childrenAfterSave")}</Alert>
           {groupMembers.map((member) => <div key={member.customerId} className="rounded-lg border border-border p-3 space-y-1">
-            <p className="font-semibold">{member.memberName} · {member.loanPurpose} · {money(Number(member.requestedAmount))}</p>
+            <div className="flex items-start justify-between gap-2"><p className="font-semibold">{member.memberName} · {member.memberScheme?.schemeName ?? scheme?.schemeName ?? "—"} · {money(Number(member.requestedAmount))}</p>{onEditMember ? <Button type="button" size="sm" variant="secondary" onClick={() => onEditMember(member.customerId)}>{tBatch("editMember")}</Button> : null}</div>
             {member.householdEnabled && member.householdFields ? <div className="text-muted">{householdKeys.filter((key) => member.householdFields?.[key]).map((key) => <p key={key}>{tHousehold(key)}: {member.householdFields?.[key]}</p>)}</div> : null}
             <p className="text-muted">{t("tenureAndInstallment", { tenure: member.tenure ?? 0, freq: member.quotation?.frequency.label ?? "—", inst: money(member.quotation?.installmentAmount) })}</p>
+            <p className="text-muted">{tBatch("quotedCharges")}: {money(member.quotation?.serverDetails?.total_charges)} · {t("guarantorsBadge", { count: member.guarantors?.length ?? 0 })} · {tLiens("reviewCount", { count: member.depositLiens?.length ?? 0 })}</p>
+            {member.quotation?.serverDetails?.fees.map((fee, index) => <p key={`${fee.charge_id}-${index}`} className="text-muted">{fee.charge_name}: {money(fee.total_charge)}</p>)}
             <p className="text-muted">{tRelease("destination")}</p>
             <p>{paymentModes.find((mode) => String(mode.code) === member.disbursement?.paymentModeCd)?.label ?? "—"}
               {member.disbursement?.paymentModeCd === "3" ? ` · ${maskAccountNumber(member.disbursement.bankAccountNo)}` : member.disbursement?.paymentModeCd === "4" ? ` · #${member.disbursement.sbAccountId}` : ""}</p>

@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckCircle2, CircleDot, MinusCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CheckCircle2, CircleDot, Eye, MinusCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { LoanApplicationSectionKey } from "../schemas/loan-application.schema";
 
@@ -25,6 +26,14 @@ export function LoanApplicationSteps({
   onSelectSection: (section: LoanApplicationSectionKey) => void;
 }) {
   const t = useTranslations("los.applications.workspace.sections");
+  const [viewedSections, setViewedSections] = useState<Set<LoanApplicationSectionKey>>(() => new Set([activeSection]));
+
+  useEffect(() => {
+    setViewedSections((previous) => {
+      if (previous.has(activeSection)) return previous;
+      return new Set(previous).add(activeSection);
+    });
+  }, [activeSection]);
 
   return (
     <nav aria-label={t("navAria")}>
@@ -33,6 +42,7 @@ export function LoanApplicationSteps({
           const isCurrent = step.key === activeSection;
           const isComplete = step.status === "completed";
           const isOptional = step.status === "optional";
+          const isViewed = viewedSections.has(step.key);
 
           const toneClass = isCurrent
             ? "border-teal-600 bg-teal-50 text-teal-900 ring-1 ring-teal-600/20 dark:border-teal-500 dark:bg-teal-950/50 dark:text-teal-100"
@@ -63,6 +73,12 @@ export function LoanApplicationSteps({
                   {step.countBadge != null && step.countBadge > 0 ? (
                     <span className="rounded-full bg-background/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
                       {step.countBadge}
+                    </span>
+                  ) : null}
+                  {isViewed && !isCurrent && !isComplete ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] text-teal-700 dark:text-teal-300" title={t("viewed")}>
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="sr-only">{t("viewed")}</span>
                     </span>
                   ) : null}
                   {isComplete && !isCurrent ? (

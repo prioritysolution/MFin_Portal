@@ -8,6 +8,7 @@ import type { LoanBatchLookup, LoanBatchRecovery } from "../../schemas/loan-batc
 import { schemeRepaymentDuration } from "./scheme-duration";
 
 export function memberQuoteTerms(member: GroupMemberDraft, scheme: LoanSchemeSetup | null, slabs: LoanSchemeSlab[], date: string, scope: string, legacyTenure: number, legacyPurpose: number | null, independent: boolean) {
+  if (independent && member.memberScheme) { scheme = member.memberScheme; slabs = member.memberSlabs ?? []; }
   const amount = Number(member.requestedAmount) || 0;
   const tenure = independent ? member.tenure ?? 0 : legacyTenure;
   const purpose = independent ? member.purposeId : legacyPurpose;
@@ -59,7 +60,7 @@ export function indexedBatchErrors(details: unknown, members: readonly { custome
     if (!match || !Array.isArray(values)) continue;
     const id = members[Number(match[1])]?.customer_id;
     if (id == null) continue;
-    (result[id] ??= []).push(...values.filter((v): v is string => typeof v === "string"));
+    (result[id] ??= []).push(...values.filter((v): v is string => typeof v === "string").map((value) => `${match[2]}: ${value}`));
   }
   return result;
 }

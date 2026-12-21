@@ -23,7 +23,7 @@ export const loanQuoteResponseSchema = z.object({
   disbursement_charges_total: number, total_charges: number, net_disbursal_amount: number,
   apr_percent: number.nullable(),
   purpose_id: id.nullable().optional(), purpose_name: z.string().nullable().optional(),
-  project_required: z.boolean().optional(), verification_required: z.boolean().optional(),
+  project_required: z.boolean().nullable().optional(), verification_required: z.boolean().optional(),
   is_guarantor_reqd: z.boolean().optional(), is_mortgage_reqd: z.boolean().optional(),
   is_savings_linked_cr: z.boolean().optional(), chk_cibil_enabled: z.boolean().optional(),
   savings_balance: number.nullable(), required_savings: number.nullable(),
