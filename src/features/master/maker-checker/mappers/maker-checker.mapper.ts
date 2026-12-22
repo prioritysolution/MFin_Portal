@@ -1,57 +1,9 @@
-import type {
-  MakerCheckerCreateDto,
-  MakerCheckerCreateInput,
-  MakerCheckerDto,
-  MakerCheckerRule,
-  MakerCheckerUpdateDto,
-  MakerCheckerUpdateInput,
-  PaginationMeta,
-  PaginationMetaDto,
-} from "@/features/master/maker-checker/types/maker-checker.types";
-
-export function mapMakerCheckerDto(dto: MakerCheckerDto): MakerCheckerRule {
-  return {
-    id: dto.id,
-    voucherType: dto.voucher_type,
-    thresholdLimit: dto.threshold_limit,
-    checkerRoleId: dto.checker_role_id,
-    dualAuthReq: dto.dual_auth_req,
-    autoApprv: dto.auto_apprv,
-    isActive: dto.is_active,
-    createdBy: dto.created_by ?? null,
-    createdAt: dto.created_at,
-  };
+import type { MakerCheckerCreateDto, MakerCheckerCreateInput, MakerCheckerDto, MakerCheckerRule, MakerCheckerUpdateDto, MakerCheckerUpdateInput, PaginationMeta, PaginationMetaDto } from "../types/maker-checker.types";
+export function mapMakerCheckerDto(d: MakerCheckerDto): MakerCheckerRule {
+  return { id: d.id, voucherType: d.vouch_type_cd, voucherMode: d.voucher_mode_cd, transSource: d.trans_source, approvalPolicy: d.approval_policy_cd, thresholdAmount: d.threshold_amt, checkerRoleId: d.checker_role_id, isActive: d.is_active, voucherTypeDesc: d.vouch_type_desc ?? null, voucherModeDesc: d.voucher_mode_desc ?? null, transSourceDesc: d.trans_source_desc ?? null, approvalPolicyDesc: d.approval_policy_desc ?? null, checkerRoleName: d.checker_role_name ?? null, createdBy: d.created_by ?? null, createdAt: d.created_at ?? null, updatedBy: d.updated_by ?? null, updatedAt: d.updated_at ?? null };
 }
-
-export function mapMakerCheckerCreateToDto(
-  input: MakerCheckerCreateInput,
-): MakerCheckerCreateDto {
-  const dto: MakerCheckerCreateDto = {
-    voucher_type: input.voucherType,
-    threshold_limit: input.thresholdLimit,
-    checker_role_id: input.checkerRoleId.trim(),
-  };
-  if (input.dualAuthReq !== undefined) dto.dual_auth_req = input.dualAuthReq;
-  if (input.autoApprv !== undefined) dto.auto_apprv = input.autoApprv;
-  if (input.isActive !== undefined) dto.is_active = input.isActive;
-  return dto;
+export function mapMakerCheckerCreateToDto(i: MakerCheckerCreateInput): MakerCheckerCreateDto {
+  return { vouch_type_cd: i.voucherType, voucher_mode_cd: i.voucherMode, trans_source: i.transSource, approval_policy_cd: i.approvalPolicy, threshold_amt: i.thresholdAmount, checker_role_id: i.checkerRoleId, ...(i.isActive === undefined ? {} : { is_active: i.isActive }) };
 }
-
-export function mapMakerCheckerUpdateToDto(
-  input: MakerCheckerUpdateInput,
-): MakerCheckerUpdateDto {
-  return {
-    id: input.id,
-    ...mapMakerCheckerCreateToDto(input),
-  };
-}
-
-export function mapPaginationMetaDto(dto: PaginationMetaDto): PaginationMeta {
-  return {
-    total: dto.total,
-    page: dto.page,
-    perPage: dto.per_page,
-    lastPage: dto.last_page,
-    hasMore: dto.has_more,
-  };
-}
+export function mapMakerCheckerUpdateToDto(i: MakerCheckerUpdateInput): MakerCheckerUpdateDto { return { id: i.id, ...mapMakerCheckerCreateToDto(i) }; }
+export function mapPaginationMetaDto(d: PaginationMetaDto): PaginationMeta { return { total: d.total, page: d.page, perPage: d.per_page, lastPage: d.last_page, hasMore: d.has_more }; }

@@ -125,22 +125,37 @@ export function DepositBatchApprovalPanel({
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     const version = ++requestVersion.current;
     setLoading(true);
     setLoadError(null);
 
-    void fetchGroupCollectionBatches({
-      transactionType: transTypeCd
-        ? (Number(transTypeCd) as GroupCollectionType)
-        : undefined,
-      keyword: appliedSearch || undefined,
-      page: 1,
-      perPage: FETCH_PAGE_SIZE,
-    })
-      .then((result) => {
+    async function loadPendingBatches() {
+      const pending: GroupCollectionBatchSummary[] = [];
+      let page = 1;
+      while (true) {
+        const result = await fetchGroupCollectionBatches({
+          transactionType: transTypeCd
+            ? (Number(transTypeCd) as GroupCollectionType)
+            : undefined,
+          keyword: appliedSearch || undefined,
+          page,
+          perPage: FETCH_PAGE_SIZE,
+        }, controller.signal);
+        if (controller.signal.aborted) return [];
+        if (result.meta.page !== page || (result.items.length === 0 && result.meta.hasMore)) {
+          throw new Error("Invalid batch pagination");
+        }
+        pending.push(...result.items.filter((row) => row.pendingCount > 0));
+        if (!result.meta.hasMore) return pending;
+        page += 1;
+      }
+    }
+
+    void loadPendingBatches()
+      .then((pending) => {
         if (cancelled || version !== requestVersion.current) return;
-        const pendingOnly = result.items.filter((row) => row.pendingCount > 0);
-        setBatches(pendingOnly);
+        setBatches(pending);
       })
       .catch((error: unknown) => {
         if (cancelled || version !== requestVersion.current) return;
@@ -157,6 +172,7 @@ export function DepositBatchApprovalPanel({
 
     return () => {
       cancelled = true;
+      controller.abort();
       requestVersion.current += 1;
     };
   }, [appliedSearch, refreshVersion, tb, transTypeCd]);

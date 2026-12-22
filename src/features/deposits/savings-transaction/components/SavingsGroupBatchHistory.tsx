@@ -10,7 +10,7 @@ import { FormField } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { apiDateToIso, formatDateDMY } from "@/lib/date-format";
-import { STATUS_PENDING, STATUS_POSTED, STATUS_REJECTED } from "../savings-transaction.constants";
+import { STATUS_PENDING, STATUS_POSTED } from "../savings-transaction.constants";
 import {
   fetchGroupCollectionBatch,
   fetchGroupCollectionBatches,
@@ -249,9 +249,9 @@ export function SavingsGroupBatchTable({ id, batch, members, voucherNoByTransId,
         batch
           ? [
               t("bulk.batchSummary", {
-                posted: items.filter((item) => item.status === STATUS_POSTED).length,
-                pending: items.filter((item) => item.status === STATUS_PENDING).length,
-                rejected: items.filter((item) => item.status === STATUS_REJECTED).length,
+                posted: batch.postedCount,
+                pending: batch.pendingCount,
+                rejected: batch.rejectedCount,
               }),
               batch.utrNo ? `UTR: ${batch.utrNo}` : "",
             ]
@@ -306,7 +306,7 @@ export function SavingsGroupBatchModal({
           const txResult = await fetchSavingsTransactions({
             collectionGroupId: batchSummary.groupId,
             transTypeCd: batchSummary.transactionType,
-            statusCd: 1,
+            statusCd: STATUS_POSTED,
             fromDate: txDate,
             toDate: txDate,
             perPage: 200,

@@ -5,6 +5,7 @@ import { groupCollectionIdSchema } from "@/features/deposits/savings-transaction
 import {
   getDepositApprovalBatchDetails,
   getGroupCollectionBatch,
+  getGroupCollectionBatchByRequestId,
   listGroupCollectionMembers,
   submitGroupCollectionBatch,
 } from "@/features/deposits/savings-transaction/services/savings-group-collection.service";
@@ -12,6 +13,13 @@ import {
 export async function GET(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
+    if (params.has("request_id")) {
+      if (params.has("batch_id") || params.has("group_id") || params.get("scope") === "approval" || params.get("for") === "approval") {
+        throw new ApiError({ status: 422, code: "VALIDATION", message: "Supply only one group, batch, or request ID." });
+      }
+      const data = await getGroupCollectionBatchByRequestId(params.get("request_id") ?? "", request.signal);
+      return NextResponse.json({ success: true, data });
+    }
     const isBatch = params.has("batch_id");
     const id = groupCollectionIdSchema.safeParse(params.get(isBatch ? "batch_id" : "group_id"));
     if (!id.success || (isBatch && params.has("group_id"))) {
@@ -32,7 +40,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const data = await submitGroupCollectionBatch(await request.json().catch(() => null));
+    const data = await submitGroupCollectionBatch(await request.json().catch(() => null), request.signal);
     return NextResponse.json({ success: true, data });
   } catch (error) {
     return toBffErrorResponse(error);

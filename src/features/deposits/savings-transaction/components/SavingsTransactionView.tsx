@@ -359,8 +359,16 @@ export function SavingsTransactionView({
             }}
             onMembersChange={setGroupMembers}
             onLockChange={setGroupEntryLocked}
-            onSaved={(_batch, message) => {
-              if (message) setNotice({ tone: "success", text: message });
+            onSaved={(batch, message) => {
+              const summary = t("bulk.batchSummary", {
+                posted: batch.postedCount,
+                pending: batch.pendingCount,
+                rejected: batch.rejectedCount,
+              });
+              setNotice({
+                tone: batch.pendingCount > 0 || batch.rejectedCount > 0 ? "warning" : "success",
+                text: [message, summary].filter(Boolean).join(" · "),
+              });
               refreshBalance();
               history.refreshHistory();
             }}

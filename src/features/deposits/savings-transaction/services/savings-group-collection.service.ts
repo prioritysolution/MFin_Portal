@@ -1,6 +1,7 @@
 import "server-only";
 import { requireSavingsTransactionWrites } from "@/lib/api/verified-financial-writes";
 
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { api } from "@/lib/api/client";
 import { endpoints } from "@/lib/api/endpoints";
@@ -24,7 +25,6 @@ import {
   groupCollectionMembersDto,
 } from "../schemas/savings-group-collection.schema";
 import type { GroupCollectionBatchList } from "../types/savings-group-collection.types";
-import { STATUS_PENDING, STATUS_POSTED } from "../savings-transaction.constants";
 
 const paths = endpoints.savingsTransaction;
 
@@ -62,6 +62,17 @@ async function fetchBatchDetail(endpoint: string, batchId: number, signal?: Abor
 
 export async function getGroupCollectionBatch(batchId: number, signal?: AbortSignal) {
   return fetchBatchDetail(paths.groupBatch, batchId, signal);
+}
+
+export async function getGroupCollectionBatchByRequestId(requestId: string, signal?: AbortSignal) {
+  const id = z.uuid().safeParse(requestId);
+  if (!id.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Supply a valid request ID." });
+  const response = await withToken((accessToken) => api.get<unknown>(paths.groupBatch, {
+    accessToken, signal, searchParams: { request_id: id.data.toLowerCase() },
+  }));
+  const parsed = groupCollectionBatchDto.safeParse(response);
+  if (!parsed.success) return unexpected();
+  return mapGroupCollectionBatch(parsed.data);
 }
 
 /** Laravel: GET /api/ApprovalDepositBatchDetails */
@@ -166,8 +177,9 @@ export async function listGroupCollectionBatches(input: unknown, signal?: AbortS
   };
 }
 
-export async function submitGroupCollectionBatch(body: unknown) {
-  await requireSavingsTransactionWrites();
+export async function submitGroupCollectionBatch(body: unknown, signal?: AbortSignal) {
+  await requireSavingsTransactionWrites(signal);
+  signal?.throwIfAborted();
   const parsed = groupCollectionInputSchema.safeParse(body);
   if (!parsed.success) {
     throw new ApiError({
@@ -179,24 +191,52 @@ export async function submitGroupCollectionBatch(body: unknown) {
   }
   const input = parsed.data;
   const path = input.transactionType === 1 ? paths.groupDeposit : paths.groupWithdrawal;
-  const response = await withToken((accessToken) => api.post<unknown>(
-    path, mapGroupCollectionInput(input), { accessToken, expectEnvelope: false },
-  ));
-  const saved = z.object({ success: z.literal(true), message: z.string(), data: groupCollectionBatchDto }).safeParse(response);
-  if (!saved.success) return unexpected();
-  const batch = mapGroupCollectionBatch(saved.data.data);
-
+  const payload = mapGroupCollectionInput(input);
+  const receipt = z.object({ success: z.literal(true), message: z.string(), data: groupCollectionBatchDto });
   const requested = new Map(input.items.map((item) => [item.memberId, item]));
-  if (batch.groupId !== input.groupId || batch.transactionType !== input.transactionType ||
-      batch.items.length !== requested.size ||
-      new Set(batch.items.map((item) => item.memberId)).size !== requested.size ||
-      batch.items.some((item) => {
-        const original = requested.get(item.memberId);
-        return !original || original.accountId !== item.accountId || Number(original.amount) !== item.amount ||
-          (item.status === STATUS_POSTED && (!item.voucherId || !item.voucherNo)) ||
-          (item.status === STATUS_PENDING && (item.voucherId != null || item.voucherNo != null || item.balanceAfter != null));
-      })) {
-    return unexpected();
+  function confirm(response: unknown) {
+    const saved = receipt.safeParse(response);
+    if (!saved.success) return null;
+    const batch = mapGroupCollectionBatch(saved.data.data);
+    if (batch.groupId !== input.groupId || batch.transactionType !== input.transactionType ||
+        batch.items.length !== requested.size ||
+        new Set(batch.items.map((item) => item.memberId)).size !== requested.size ||
+        batch.items.some((item) => {
+          const original = requested.get(item.memberId);
+          return !original || original.accountId !== item.accountId || Number(original.amount) !== item.amount;
+        })) return null;
+    return { batch, message: saved.data.message };
   }
-  return { batch, message: saved.data.message };
+
+  const requestId = input.requestId.toLowerCase();
+  try {
+    const response = await withToken((accessToken) => api.post<unknown>(path, payload, { accessToken, expectEnvelope: false, signal }));
+    const result = confirm(response);
+    if (result) return result;
+    console.warn("Savings group submission returned an invalid receipt", { requestId });
+  } catch (error) {
+    if (signal?.aborted || !(error instanceof ApiError) ||
+        (error.code !== "NETWORK" && error.code !== "TIMEOUT" && error.status < 500)) throw error;
+    console.warn("Savings group submission response failed", { requestId, status: error.status, code: error.code });
+  }
+
+  for (const waitMs of [0, 500]) {
+    if (waitMs) await delay(waitMs, undefined, { signal });
+    signal?.throwIfAborted();
+    try {
+      const response = await withToken((accessToken) => api.get<unknown>(paths.groupBatch, {
+        accessToken, expectEnvelope: false, signal, timeoutMs: 4000, searchParams: { request_id: requestId },
+      }));
+      const result = confirm(response);
+      if (result) return { ...result, message: "Savings collection batch saved" };
+      console.warn("Savings group confirmation returned an invalid receipt", { requestId });
+      break;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (!(error instanceof ApiError)) throw error;
+      console.warn("Savings group confirmation request failed", { requestId, status: error.status, code: error.code });
+      if (error.status !== 404 && error.code !== "NETWORK" && error.code !== "TIMEOUT" && error.status < 500) break;
+    }
+  }
+  throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Savings batch outcome could not be confirmed. Retry the same batch with its original request ID." });
 }

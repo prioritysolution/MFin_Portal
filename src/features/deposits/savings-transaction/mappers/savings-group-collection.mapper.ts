@@ -6,7 +6,7 @@ import {
 } from "@/features/deposits/savings/deposit-account.constants";
 import type { groupCollectionBatchDto, groupCollectionBatchSummaryDto, groupCollectionMembersDto } from "../schemas/savings-group-collection.schema";
 import type { GroupCollectionBatch, GroupCollectionBatchSummary, GroupCollectionInput, GroupCollectionMember } from "../types/savings-group-collection.types";
-import { STATUS_PENDING } from "../savings-transaction.constants";
+import { STATUS_PENDING, STATUS_POSTED, STATUS_REJECTED } from "../savings-transaction.constants";
 
 export function mapGroupCollectionMembers(dto: z.infer<typeof groupCollectionMembersDto>): GroupCollectionMember[] {
   return dto.members.map((member) => ({
@@ -58,6 +58,8 @@ export function mapGroupCollectionBatch(dto: z.infer<typeof groupCollectionBatch
     transactionType: dto.trans_type_cd,
     approvalScope: dto.approval_scope?.trim() || null,
     pendingCount: dto.pending_count ?? items.filter((item) => item.status === STATUS_PENDING).length,
+    postedCount: dto.posted_count ?? items.filter((item) => item.status === STATUS_POSTED).length,
+    rejectedCount: dto.rejected_count ?? items.filter((item) => item.status === STATUS_REJECTED).length,
     utrNo: dto.utr_no?.trim() || null,
     items,
   };

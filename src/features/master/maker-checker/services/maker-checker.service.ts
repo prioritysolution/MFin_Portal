@@ -58,6 +58,7 @@ function parseRuleRow(row: unknown): MakerCheckerRule | null {
 
 export async function listMakerCheckerRules(
   query: MakerCheckerListQuery = {},
+  signal?: AbortSignal,
 ): Promise<MakerCheckerListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -66,11 +67,12 @@ export async function listMakerCheckerRules(
       {
         accessToken: token,
         expectEnvelope: false,
+        signal,
         searchParams: {
           page: query.page ?? 1,
           per_page: query.perPage ?? 50,
           id: query.id,
-          voucher_type: query.voucherType,
+          vouch_type_cd: query.voucherType,
           is_active: query.isActive,
         },
       },
@@ -98,9 +100,10 @@ export async function listMakerCheckerRules(
     }
 
     const rows = Array.isArray(payload.data) ? payload.data : [];
-    const items = rows.flatMap((row) => {
+    const items = rows.map((row) => {
       const rule = parseRuleRow(row);
-      return rule ? [rule] : [];
+      if (!rule) throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Maker-checker rule response was unexpected" });
+      return rule;
     });
 
     let meta: MakerCheckerListResult["meta"] = null;

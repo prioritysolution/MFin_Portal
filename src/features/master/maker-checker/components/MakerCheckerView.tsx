@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { masterModulePages } from "@/lib/modules/module.types";
-import { fetchApplOptions, isApplOptionsClientError, type ApplOption } from "@/features/master/appl-options";
+import { fetchApplOptionsBatch, isApplOptionsClientError, type ApplOption } from "@/features/master/appl-options";
 import {
   MakerCheckerFilters,
   type MakerCheckerFilterValues,
@@ -73,6 +73,7 @@ export function MakerCheckerView() {
   >([]);
   const [roleNameById, setRoleNameById] = useState<Record<string, string>>({});
   const [voucherTypes, setVoucherTypes] = useState<ApplOption[]>([]);
+  const [ruleOptions, setRuleOptions] = useState<Record<number, ApplOption[]>>({});
   const [voucherTypesLoading, setVoucherTypesLoading] = useState(true);
   const [voucherTypesError, setVoucherTypesError] = useState(false);
   const [voucherTypesReloadKey, setVoucherTypesReloadKey] = useState(0);
@@ -89,10 +90,11 @@ export function MakerCheckerView() {
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     setVoucherTypesLoading(true);
     setVoucherTypesError(false);
-    void fetchApplOptions(VOUCHER_TYPE_OPT_GRP_ID).then((options) => {
-      if (!cancelled) setVoucherTypes(options);
+    void fetchApplOptionsBatch([VOUCHER_TYPE_OPT_GRP_ID, 47, 54, 61], false, controller.signal).then((options) => {
+      if (!cancelled) { setVoucherTypes(options[VOUCHER_TYPE_OPT_GRP_ID] ?? []); setRuleOptions(options); }
     }).catch((err) => {
       if (cancelled) return;
       setVoucherTypesError(true);
@@ -103,12 +105,13 @@ export function MakerCheckerView() {
     }).finally(() => {
       if (!cancelled) setVoucherTypesLoading(false);
     });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [router, voucherTypesReloadKey]);
 
   const voucherOptions = useMemo(() => voucherTypes
     .filter((option) => option.isActive && option.optCode > 0)
     .map((option) => ({ value: String(option.optCode), label: option.optDescription })), [voucherTypes]);
+  const activeOptions = (id: number) => (ruleOptions[id] ?? []).filter((option) => option.isActive && option.optCode > 0).map((option) => ({ value: String(option.optCode), label: option.optDescription }));
   const voucherNameByCode = useMemo(() => Object.fromEntries(
     voucherTypes.map((option) => [String(option.optCode), option.optDescription]),
   ), [voucherTypes]);
@@ -117,7 +120,7 @@ export function MakerCheckerView() {
     const value = String(editing.voucherType);
     return voucherOptions.some((option) => option.value === value)
       ? voucherOptions
-      : [{ value, label: voucherNameByCode[value] || value }, ...voucherOptions];
+      : [{ value, label: editing.voucherTypeDesc || voucherNameByCode[value] || value, disabled: true }, ...voucherOptions];
   }, [editing, voucherOptions, voucherNameByCode]);
 
   useEffect(() => {
@@ -186,7 +189,7 @@ export function MakerCheckerView() {
             appliedFilters.isActive === ""
               ? undefined
               : Number(appliedFilters.isActive),
-        });
+        }, controller.signal);
         if (cancelled) return;
         setItems(result.items);
         setMeta(result.meta);
@@ -208,19 +211,29 @@ export function MakerCheckerView() {
       }
     }
 
+    const controller = new AbortController();
     void load();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [appliedFilters, page, pageSize, reloadKey, router, tErrors]);
 
   const resolvedRoleOptions = useMemo(() => {
     if (!editing) return roleOptions;
-    const id = editing.checkerRoleId;
+    const id = editing.checkerRoleId == null ? "" : String(editing.checkerRoleId);
     if (!id || roleOptions.some((opt) => opt.value === id)) return roleOptions;
     const label = roleNameById[id] ?? id;
-    return [{ value: id, label }, ...roleOptions];
+    return [{ value: id, label: editing.checkerRoleName || label, disabled: true }, ...roleOptions];
   }, [editing, roleNameById, roleOptions]);
+
+  function optionsWithCurrent(id: number, value: number | null | undefined, label: string | null | undefined) {
+    const options = activeOptions(id);
+    if (value != null && !options.some((option) => option.value === String(value))) {
+      return [{ value: String(value), label: label || String(value), disabled: true }, ...options];
+    }
+    return options;
+  }
 
   function openCreate() {
     setFormMode("create");
@@ -293,10 +306,11 @@ export function MakerCheckerView() {
       await updateMakerCheckerRule({
         id: rule.id,
         voucherType: rule.voucherType,
-        thresholdLimit: rule.thresholdLimit,
+        voucherMode: rule.voucherMode,
+        transSource: rule.transSource,
+        approvalPolicy: rule.approvalPolicy,
+        thresholdAmount: rule.thresholdAmount,
         checkerRoleId: rule.checkerRoleId,
-        dualAuthReq: rule.dualAuthReq,
-        autoApprv: rule.autoApprv,
         isActive: nextActive,
       });
       setSuccessMessage(
@@ -378,6 +392,9 @@ export function MakerCheckerView() {
         errorMessage={formError}
         roleOptions={resolvedRoleOptions}
         voucherOptions={formVoucherOptions}
+        modeOptions={optionsWithCurrent(47, editing?.voucherMode, editing?.voucherModeDesc)}
+        sourceOptions={optionsWithCurrent(54, editing?.transSource, editing?.transSourceDesc)}
+        policyOptions={optionsWithCurrent(61, editing?.approvalPolicy, editing?.approvalPolicyDesc)}
         voucherTypesDisabled={voucherTypesLoading || voucherTypesError}
         onClose={() => {
           if (saving) return;

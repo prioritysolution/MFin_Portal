@@ -1,356 +1,46 @@
 "use client";
-
 import { useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Save } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { PageToast } from "@/components/ui/PageToast";
 import { Button } from "@/components/ui/Button";
+import { PageToast } from "@/components/ui/PageToast";
 import { CheckboxField, SelectField, TextField } from "@/components/ui/Form";
-import {
-  makerCheckerCreateInputSchema,
-  makerCheckerUpdateInputSchema,
-} from "@/features/master/maker-checker/schemas/maker-checker.schema";
-import type {
-  MakerCheckerCreateInput,
-  MakerCheckerRule,
-  MakerCheckerUpdateInput,
-} from "@/features/master/maker-checker/types/maker-checker.types";
+import { makerCheckerCreateInputSchema } from "../schemas/maker-checker.schema";
+import type { MakerCheckerCreateInput, MakerCheckerRule, MakerCheckerUpdateInput } from "../types/maker-checker.types";
 
-type RoleOption = { value: string; label: string };
-
-type MakerCheckerFormProps = {
-  open: boolean;
-  mode: "create" | "edit";
-  rule: MakerCheckerRule | null;
-  saving: boolean;
-  errorMessage?: string | null;
-  roleOptions: RoleOption[];
-  voucherOptions: RoleOption[];
-  voucherTypesDisabled: boolean;
-  onClose: () => void;
-  onSubmitCreate: (input: MakerCheckerCreateInput) => Promise<void> | void;
-  onSubmitUpdate: (input: MakerCheckerUpdateInput) => Promise<void> | void;
-};
-
-type FormState = {
-  voucherType: string;
-  thresholdLimit: string;
-  checkerRoleId: string;
-  dualAuthReq: boolean;
-  autoApprv: boolean;
-  isActive: boolean;
-};
-
-function toFormState(rule: MakerCheckerRule | null): FormState {
-  if (!rule) {
-    return {
-      voucherType: "",
-      thresholdLimit: "0",
-      checkerRoleId: "",
-      dualAuthReq: true,
-      autoApprv: false,
-      isActive: true,
-    };
-  }
-  return {
-    voucherType: String(rule.voucherType),
-    thresholdLimit: String(rule.thresholdLimit),
-    checkerRoleId: rule.checkerRoleId,
-    dualAuthReq: rule.dualAuthReq,
-    autoApprv: rule.autoApprv,
-    isActive: rule.isActive,
-  };
-}
-
-function parseAmount(raw: string): number {
-  const trimmed = raw.trim();
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) return Number.NaN;
-  return Number(trimmed);
-}
-
-function parseWholeNumber(raw: string): number {
-  if (!/^\d+$/.test(raw.trim())) return Number.NaN;
-  return Number(raw.trim());
-}
-
-export function MakerCheckerForm({
-  open,
-  mode,
-  rule,
-  saving,
-  errorMessage,
-  roleOptions,
-  voucherOptions,
-  voucherTypesDisabled,
-  onClose,
-  onSubmitCreate,
-  onSubmitUpdate,
-}: MakerCheckerFormProps) {
+type Option = { value: string; label: string; disabled?: boolean };
+type Props = { open: boolean; mode: "create" | "edit"; rule: MakerCheckerRule | null; saving: boolean; errorMessage?: string | null; roleOptions: Option[]; voucherOptions: Option[]; modeOptions: Option[]; sourceOptions: Option[]; policyOptions: Option[]; voucherTypesDisabled: boolean; onClose: () => void; onSubmitCreate: (input: MakerCheckerCreateInput) => Promise<void> | void; onSubmitUpdate: (input: MakerCheckerUpdateInput) => Promise<void> | void };
+export function MakerCheckerForm(props: Props) {
   const t = useTranslations("master.makerChecker");
-  const tUi = useTranslations("ui");
-  const formKey = mode === "edit" ? `edit-${rule?.id ?? 0}` : "create";
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={mode === "create" ? t("createTitle") : t("editTitle")}
-      size="md"
-      footer={
-        <>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onClose}
-            disabled={saving}
-          >
-            {t("cancel")}
-          </Button>
-          <Button
-            type="submit"
-            form="maker-checker-form"
-            icon={Save}
-            disabled={saving || voucherTypesDisabled}
-          >
-            {saving ? t("saving") : t("save")}
-          </Button>
-        </>
-      }
-    >
-      <MakerCheckerFormBody
-        key={formKey}
-        mode={mode}
-        rule={rule}
-        errorMessage={errorMessage}
-        roleOptions={roleOptions}
-        voucherOptions={voucherOptions}
-        voucherTypesDisabled={voucherTypesDisabled}
-        onSubmitCreate={onSubmitCreate}
-        onSubmitUpdate={onSubmitUpdate}
-        selectSearch={tUi("selectSearch")}
-        selectEmpty={tUi("selectEmpty")}
-        labels={{
-          voucherType: t("fields.voucherType"),
-          thresholdLimit: t("fields.thresholdLimit"),
-          thresholdLimitHint: t("hints.thresholdLimit"),
-          checkerRoleId: t("fields.checkerRoleId"),
-          checkerRolePlaceholder: t("fields.checkerRolePlaceholder"),
-          dualAuthReq: t("fields.dualAuthReq"),
-          autoApprv: t("fields.autoApprv"),
-          isActive: t("fields.isActive"),
-        }}
-      />
-    </Modal>
-  );
+  return <Modal open={props.open} onClose={props.onClose} title={props.mode === "create" ? t("createTitle") : t("editTitle")} size="md" footer={<><Button type="button" variant="secondary" disabled={props.saving} onClick={props.onClose}>{t("cancel")}</Button><Button type="submit" form="maker-checker-form" icon={Save} disabled={props.saving || props.voucherTypesDisabled}>{props.saving ? t("saving") : t("save")}</Button></>}>
+    <FormBody key={props.mode === "edit" ? `edit-${props.rule?.id}` : "create"} {...props} />
+  </Modal>;
 }
-
-type BodyProps = {
-  mode: "create" | "edit";
-  rule: MakerCheckerRule | null;
-  errorMessage?: string | null;
-  roleOptions: RoleOption[];
-  voucherOptions: RoleOption[];
-  voucherTypesDisabled: boolean;
-  onSubmitCreate: (input: MakerCheckerCreateInput) => Promise<void> | void;
-  onSubmitUpdate: (input: MakerCheckerUpdateInput) => Promise<void> | void;
-  selectSearch: string;
-  selectEmpty: string;
-  labels: {
-    voucherType: string;
-    thresholdLimit: string;
-    thresholdLimitHint: string;
-    checkerRoleId: string;
-    checkerRolePlaceholder: string;
-    dualAuthReq: string;
-    autoApprv: string;
-    isActive: string;
-  };
-};
-
-function MakerCheckerFormBody({
-  mode,
-  rule,
-  errorMessage,
-  roleOptions,
-  voucherOptions,
-  voucherTypesDisabled,
-  onSubmitCreate,
-  onSubmitUpdate,
-  selectSearch,
-  selectEmpty,
-  labels,
-}: BodyProps) {
+function FormBody({ mode, rule, errorMessage, roleOptions, voucherOptions, modeOptions, sourceOptions, policyOptions, voucherTypesDisabled, onSubmitCreate, onSubmitUpdate }: Props) {
   const t = useTranslations("master.makerChecker");
-  const [form, setForm] = useState<FormState>(() => toFormState(rule));
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-
-  function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setForm((prev) => ({ ...prev, [key]: value }));
-  }
-
-  function validateForm(): Record<string, string> {
-    const errors: Record<string, string> = {};
-
-    if (!form.voucherType.trim()) {
-      errors.voucherType = t("errors.voucherTypeRequired");
-    } else {
-      const voucherType = parseWholeNumber(form.voucherType);
-      if (Number.isNaN(voucherType)) {
-        errors.voucherType = t("errors.voucherTypeRequired");
-      } else if (voucherType < 1) {
-        errors.voucherType = t("errors.voucherTypeMin");
-      }
-    }
-
-    if (!form.thresholdLimit.trim()) {
-      errors.thresholdLimit = t("errors.thresholdLimitRequired");
-    } else {
-      const thresholdLimit = parseAmount(form.thresholdLimit);
-      if (Number.isNaN(thresholdLimit)) {
-        errors.thresholdLimit = t("errors.thresholdLimitRequired");
-      } else if (thresholdLimit < 0) {
-        errors.thresholdLimit = t("errors.thresholdLimitMin");
-      }
-    }
-
-    if (!form.checkerRoleId.trim()) {
-      errors.checkerRoleId = t("errors.checkerRoleRequired");
-    }
-
-    return errors;
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  const [form, setForm] = useState(() => ({ voucherType: rule ? String(rule.voucherType) : "", voucherMode: rule?.voucherMode == null ? "" : String(rule.voucherMode), transSource: rule?.transSource == null ? "" : String(rule.transSource), approvalPolicy: rule ? String(rule.approvalPolicy) : "", thresholdAmount: rule?.thresholdAmount ?? "0", checkerRoleId: rule?.checkerRoleId == null ? "" : String(rule.checkerRoleId), isActive: rule?.isActive ?? true }));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (voucherTypesDisabled) return;
-
-    const clientErrors = validateForm();
-    if (Object.keys(clientErrors).length > 0) {
-      setFieldErrors(clientErrors);
-      return;
-    }
-
-    setFieldErrors({});
-
-    const base = {
-      voucherType: parseWholeNumber(form.voucherType),
-      thresholdLimit: parseAmount(form.thresholdLimit),
-      checkerRoleId: form.checkerRoleId.trim(),
-      dualAuthReq: form.dualAuthReq,
-      autoApprv: form.autoApprv,
-      isActive: form.isActive,
-    };
-
-    if (mode === "create") {
-      const parsed = makerCheckerCreateInputSchema.safeParse(base);
-      if (!parsed.success) {
-        const flat = parsed.error.flatten().fieldErrors;
-        setFieldErrors({
-          voucherType: flat.voucherType?.[0]
-            ? t("errors.voucherTypeRequired")
-            : "",
-          thresholdLimit: flat.thresholdLimit?.[0]
-            ? t("errors.thresholdLimitRequired")
-            : "",
-          checkerRoleId: flat.checkerRoleId?.[0]
-            ? t("errors.checkerRoleRequired")
-            : "",
-        });
-        return;
-      }
-      await onSubmitCreate(parsed.data);
-      return;
-    }
-
-    if (!rule) return;
-    const parsed = makerCheckerUpdateInputSchema.safeParse({
-      id: rule.id,
-      ...base,
-    });
-    if (!parsed.success) {
-      const flat = parsed.error.flatten().fieldErrors;
-      setFieldErrors({
-        voucherType: flat.voucherType?.[0]
-          ? t("errors.voucherTypeRequired")
-          : "",
-        thresholdLimit: flat.thresholdLimit?.[0]
-          ? t("errors.thresholdLimitRequired")
-          : "",
-        checkerRoleId: flat.checkerRoleId?.[0]
-          ? t("errors.checkerRoleRequired")
-          : "",
-      });
-      return;
-    }
-    await onSubmitUpdate(parsed.data);
+    const result = makerCheckerCreateInputSchema.safeParse({ voucherType: Number(form.voucherType), voucherMode: form.voucherMode ? Number(form.voucherMode) : null, transSource: form.transSource ? Number(form.transSource) : null, approvalPolicy: Number(form.approvalPolicy), thresholdAmount: form.approvalPolicy === "3" ? form.thresholdAmount.trim() : "0", checkerRoleId: form.checkerRoleId ? Number(form.checkerRoleId) : null, isActive: form.isActive });
+    if (!result.success) { const next: Record<string, string> = {}; for (const issue of result.error.issues) next[String(issue.path[0])] = issue.message; setErrors(next); return; }
+    setErrors({});
+    if (mode === "edit" && rule) void onSubmitUpdate({ id: rule.id, ...result.data });
+    else if (mode === "create") void onSubmitCreate(result.data);
   }
-
-  return (
-    <form autoComplete="off"
-      id="maker-checker-form"
-      className="flex flex-col gap-3"
-      onSubmit={(event) => void handleSubmit(event)}
-    >
-      <PageToast message={errorMessage ?? null} />
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <SelectField
-          label={labels.voucherType}
-          value={form.voucherType}
-          required
-          searchable
-          disabled={voucherTypesDisabled}
-          placeholder={labels.voucherType}
-          searchPlaceholder={selectSearch}
-          emptyMessage={selectEmpty}
-          options={voucherOptions}
-          error={fieldErrors.voucherType || undefined}
-          onChange={(value) => updateField("voucherType", value)}
-        />
-        <TextField
-          label={labels.thresholdLimit}
-          value={form.thresholdLimit}
-          required
-          inputMode="decimal"
-          restrict="decimal"
-          hint={labels.thresholdLimitHint}
-          error={fieldErrors.thresholdLimit || undefined}
-          onChange={(value) => updateField("thresholdLimit", value)}
-        />
-        <div className="sm:col-span-2">
-          <SelectField
-            label={labels.checkerRoleId}
-            value={form.checkerRoleId}
-            required
-            searchable
-            placeholder={labels.checkerRolePlaceholder}
-            searchPlaceholder={selectSearch}
-            emptyMessage={selectEmpty}
-            options={roleOptions}
-            error={fieldErrors.checkerRoleId || undefined}
-            onChange={(value) => updateField("checkerRoleId", value)}
-          />
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3">
-        <CheckboxField
-          label={labels.dualAuthReq}
-          checked={form.dualAuthReq}
-          onChange={(checked) => updateField("dualAuthReq", checked)}
-        />
-        <CheckboxField
-          label={labels.autoApprv}
-          checked={form.autoApprv}
-          onChange={(checked) => updateField("autoApprv", checked)}
-        />
-        <CheckboxField
-          label={labels.isActive}
-          checked={form.isActive}
-          onChange={(checked) => updateField("isActive", checked)}
-        />
-      </div>
-    </form>
-  );
+  return <form id="maker-checker-form" autoComplete="off" className="space-y-4" onSubmit={submit}>
+    <PageToast message={errorMessage ?? null} />
+    <div className="grid gap-3 sm:grid-cols-2">
+      <SelectField label={t("fields.voucherType")} required value={form.voucherType} options={voucherOptions} disabled={voucherTypesDisabled} error={errors.voucherType} onChange={(value) => setForm((p) => ({ ...p, voucherType: value }))} />
+      <SelectField label={t("contract.mode")} value={form.voucherMode} options={[{ value: "", label: t("contract.allModes") }, ...modeOptions]} error={errors.voucherMode} onChange={(value) => setForm((p) => ({ ...p, voucherMode: value }))} />
+      <SelectField label={t("contract.source")} value={form.transSource} options={[{ value: "", label: t("contract.allSources") }, ...sourceOptions]} error={errors.transSource} onChange={(value) => setForm((p) => ({ ...p, transSource: value }))} />
+      <SelectField label={t("contract.policy")} required value={form.approvalPolicy} options={policyOptions} error={errors.approvalPolicy} onChange={(value) => setForm((p) => ({ ...p, approvalPolicy: value }))} />
+      {form.approvalPolicy === "3" ? <TextField label={t("contract.threshold")} required value={form.thresholdAmount} inputMode="decimal" restrict="decimal" error={errors.thresholdAmount} onChange={(value) => setForm((p) => ({ ...p, thresholdAmount: value }))} /> : null}
+      <SelectField label={t("fields.checkerRoleId")} required={form.approvalPolicy === "2" || form.approvalPolicy === "3"} value={form.checkerRoleId} options={roleOptions} clearable error={errors.checkerRoleId} onChange={(value) => setForm((p) => ({ ...p, checkerRoleId: value }))} />
+    </div>
+    <p className="text-xs text-muted">{t("contract.matchHint")}</p>
+    <CheckboxField label={t("fields.isActive")} checked={form.isActive} onChange={(value) => setForm((p) => ({ ...p, isActive: value }))} />
+  </form>;
 }

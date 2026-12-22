@@ -19,6 +19,7 @@ import { SavingsCollectionGroupSelect } from "./SavingsCollectionGroupSelect";
 import { TRANS_MODES, UTR_PATTERN, type DepositTransMode } from "../savings-transaction.constants";
 import {
   fetchGroupCollectionMembers,
+  fetchGroupCollectionBatchByRequestId,
   isSavingsTransactionClientError,
   postGroupCollectionBatch,
 } from "../services/savings-transaction-client";
@@ -308,7 +309,24 @@ export function SavingsGroupCollectionPanel({
     try {
       const requestId = requestIds.current.get(key) ?? crypto.randomUUID();
       requestIds.current.set(key, requestId);
-      const result = await postGroupCollectionBatch({ ...draft, requestId });
+      let result: { batch: GroupCollectionBatch; message: string };
+      if (unconfirmed) {
+        try {
+          const batch = await fetchGroupCollectionBatchByRequestId(requestId);
+          const expected = new Map(draft.items.map((item) => [item.memberId, item]));
+          if (batch.groupId !== draft.groupId || batch.transactionType !== draft.transactionType ||
+              batch.items.length !== expected.size || new Set(batch.items.map((item) => item.memberId)).size !== expected.size ||
+              batch.items.some((item) => { const original = expected.get(item.memberId); return !original || original.accountId !== item.accountId || Number(original.amount) !== item.amount; })) {
+            throw new Error("Saved batch does not match the original request");
+          }
+          result = { batch, message: "" };
+        } catch (lookupError) {
+          if (!isSavingsTransactionClientError(lookupError) || lookupError.status !== 404) throw lookupError;
+          result = await postGroupCollectionBatch({ ...draft, requestId });
+        }
+      } else {
+        result = await postGroupCollectionBatch({ ...draft, requestId });
+      }
       requestIds.current.delete(key);
       setUnconfirmed(null);
       setEntries({});

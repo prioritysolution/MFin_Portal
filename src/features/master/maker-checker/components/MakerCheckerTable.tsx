@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Ban, CircleCheck, Pencil } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
 import type { DataTableColumn } from "@/components/shared/DataTable";
@@ -31,14 +31,6 @@ type MakerCheckerTableProps = {
   headerActions?: ReactNode;
 };
 
-function formatAmount(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
 export function MakerCheckerTable({
   items,
   meta,
@@ -58,7 +50,6 @@ export function MakerCheckerTable({
   headerActions,
 }: MakerCheckerTableProps) {
   const t = useTranslations("master.makerChecker");
-  const locale = useLocale();
 
   const columns = useMemo<DataTableColumn<MakerCheckerRule>[]>(
     () => [
@@ -73,15 +64,30 @@ export function MakerCheckerTable({
         id: "voucherType",
         header: t("columns.voucherType"),
         cell: (row) => (
-          <span className="font-medium text-slate-800">{voucherNameByCode[String(row.voucherType)] || row.voucherType}</span>
+          <span className="font-medium text-slate-800">{row.voucherTypeDesc || voucherNameByCode[String(row.voucherType)] || row.voucherType}</span>
         ),
       },
       {
-        id: "thresholdLimit",
-        header: t("columns.thresholdLimit"),
+        id: "voucherMode",
+        header: t("contract.mode"),
+        cell: (row) => row.voucherModeDesc || (row.voucherMode == null ? t("contract.allModes") : String(row.voucherMode)),
+      },
+      {
+        id: "transSource",
+        header: t("contract.source"),
+        cell: (row) => row.transSourceDesc || (row.transSource == null ? t("contract.allSources") : String(row.transSource)),
+      },
+      {
+        id: "approvalPolicy",
+        header: t("contract.policy"),
+        cell: (row) => row.approvalPolicyDesc || String(row.approvalPolicy),
+      },
+      {
+        id: "thresholdAmount",
+        header: t("contract.threshold"),
         cell: (row) => (
           <span className="tabular-nums text-slate-800">
-            {formatAmount(row.thresholdLimit, locale)}
+            {row.approvalPolicy === 3 ? `₹${row.thresholdAmount}` : "—"}
           </span>
         ),
       },
@@ -89,33 +95,15 @@ export function MakerCheckerTable({
         id: "checkerRoleId",
         header: t("columns.checkerRole"),
         cell: (row) => {
-          const name = roleNameById[row.checkerRoleId];
+          const name = row.checkerRoleName || (row.checkerRoleId == null ? undefined : roleNameById[String(row.checkerRoleId)]);
           return (
             <span className="text-sm text-slate-800">
               {name
                 ? `${name} (${row.checkerRoleId})`
-                : row.checkerRoleId || "—"}
+                : row.checkerRoleId ?? "—"}
             </span>
           );
         },
-      },
-      {
-        id: "dualAuthReq",
-        header: t("columns.dualAuthReq"),
-        cell: (row) => (
-          <Badge tone={row.dualAuthReq ? "info" : "neutral"} caps>
-            {row.dualAuthReq ? t("yes") : t("no")}
-          </Badge>
-        ),
-      },
-      {
-        id: "autoApprv",
-        header: t("columns.autoApprv"),
-        cell: (row) => (
-          <Badge tone={row.autoApprv ? "success" : "neutral"} caps>
-            {row.autoApprv ? t("yes") : t("no")}
-          </Badge>
-        ),
       },
       {
         id: "isActive",
@@ -134,7 +122,7 @@ export function MakerCheckerTable({
         ),
       },
     ],
-    [locale, roleNameById, voucherNameByCode, t],
+    [roleNameById, voucherNameByCode, t],
   );
 
   return (

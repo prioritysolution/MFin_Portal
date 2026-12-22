@@ -33,8 +33,8 @@ export type ApiRequestOptions = {
   accessToken?: string | null;
   /** When false, skip Laravel envelope unwrapping and return raw JSON. */
   expectEnvelope?: boolean;
-  /** Return a successful response as bytes with its download filename header. */
-  responseType?: "binary";
+  /** Return an export or authenticated specimen image as bytes. */
+  responseType?: "binary" | "image";
   /** Include upstream Retry-After when consuming a successful JSON envelope. */
   includeRetryAfter?: boolean;
   /** Return the upstream HTTP status with a successful JSON result. */
@@ -219,6 +219,12 @@ export async function apiClient<TResponse>(
     });
 
     const binaryType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (response.ok && responseType === "image") {
+      if (binaryType !== "image/jpeg" && binaryType !== "image/png") {
+        throw new ApiError({ message: "Unexpected specimen file type", status: 502, code: "SERVER" });
+      }
+      return { data: await response.arrayBuffer(), contentType: binaryType } as TResponse;
+    }
     if (response.ok && responseType === "binary" && (binaryType === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" || binaryType === "application/pdf")) {
       return {
         data: await response.arrayBuffer(),
@@ -274,14 +280,14 @@ export async function apiClient<TResponse>(
           },
         });
       }
-      if (responseType === "binary") {
-        throw new ApiError({ message: "Unexpected export response", status: 502, code: "UNEXPECTED" });
+      if (responseType === "binary" || responseType === "image") {
+        throw new ApiError({ message: responseType === "image" ? "Unexpected specimen file type" : "Unexpected export response", status: 502, code: "UNEXPECTED" });
       }
       return (includeStatus ? { data: payload.data, status: response.status } : includeRetryAfter ? { data: payload.data, retryAfter: response.headers.get("retry-after") } : payload.data) as TResponse;
     }
 
-    if (responseType === "binary") {
-      throw new ApiError({ message: "Unexpected export response", status: 502, code: "UNEXPECTED" });
+    if (responseType === "binary" || responseType === "image") {
+      throw new ApiError({ message: responseType === "image" ? "Unexpected specimen file type" : "Unexpected export response", status: 502, code: "UNEXPECTED" });
     }
     return (includeRetryAfter ? { data: payload, retryAfter: response.headers.get("retry-after") } : payload) as TResponse;
   } catch (error) {

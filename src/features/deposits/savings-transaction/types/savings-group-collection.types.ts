@@ -59,6 +59,8 @@ export type GroupCollectionBatch = {
   transactionType: GroupCollectionType;
   approvalScope: string | null;
   pendingCount: number;
+  postedCount: number;
+  rejectedCount: number;
   utrNo?: string | null;
   items: {
     memberId: number;

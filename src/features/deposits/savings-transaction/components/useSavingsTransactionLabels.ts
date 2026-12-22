@@ -37,12 +37,9 @@ export function useSavingsTransactionLabels() {
       balance: (row: SavingsTransaction) =>
         row.statusCd === STATUS_PENDING ? t("form.sentForApproval") : row.statusCd === STATUS_POSTED ? money(row.balanceAfter) : "—",
       status: (row: SavingsTransaction) =>
-        row.statusDesc ||
-        (row.statusCd === STATUS_PENDING
-          ? t("statuses.1")
-          : row.statusCd === STATUS_REJECTED
-            ? t("statuses.3")
-            : row.statusCd === STATUS_POSTED ? t("statuses.2") : "—"),
+        row.statusCd === STATUS_PENDING || row.statusCd === STATUS_POSTED || row.statusCd === STATUS_REJECTED
+          ? t(`statuses.${row.statusCd}`)
+          : row.statusDesc || "—",
       date: (row: SavingsTransaction) => {
         const parsed = parseDepositDate(row.transDate);
         return parsed

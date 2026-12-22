@@ -1,5 +1,5 @@
 import { endpoints } from "@/lib/api/endpoints";
-import { bffMutate } from "@/lib/client";
+import { bffGet, bffMutate } from "@/lib/client";
 import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
 import { LOAN_FEE_READ_KEYS } from "@/features/los/utils/loan-fees";
 import type { GroupCollectionBatch, GroupCollectionBatchDecisionInput, GroupCollectionBatchList, GroupCollectionBatchListQuery, GroupCollectionInput, GroupCollectionMember } from "../types/savings-group-collection.types";
@@ -83,6 +83,13 @@ export function fetchGroupCollectionBatch(batchId: number, signal?: AbortSignal)
   );
 }
 
+export function fetchGroupCollectionBatchByRequestId(requestId: string, signal?: AbortSignal) {
+  const query = new URLSearchParams({ request_id: requestId });
+  return bffGet<GroupCollectionBatch>(`${endpoints.bff.savingsGroupCollection}?${query}`, {
+    signal, dedupeKey: `deposits:savings-group-batch-request:${requestId}`, ttlMs: 0, scope: "auth",
+  });
+}
+
 export function fetchGroupCollectionBatches(query: GroupCollectionBatchListQuery, signal?: AbortSignal) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries({
@@ -113,6 +120,8 @@ export async function postGroupCollectionBatch(input: GroupCollectionInput) {
     endpoints.bff.savingsGroupCollection,
     input,
     {
+      // Allow the BFF to finish its upstream timeout and request-ID confirmation.
+      timeoutMs: 50_000,
       invalidateKeys: [
         `deposits:savings-group-members:${input.groupId}`,
         "deposits:savings-group-batches:*",

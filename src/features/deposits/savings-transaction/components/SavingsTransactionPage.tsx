@@ -1,6 +1,6 @@
 import { resolveDepositAccountRef } from "@/features/deposits/savings/services/deposit-account.service";
 import { getSessionUser } from "@/lib/auth/session";
-import { financialCapabilitiesForPage, usesDirectSavingsWrites } from "@/lib/api/verified-financial-writes";
+import { financialCapabilitiesForPage } from "@/lib/api/verified-financial-writes";
 import { resolveRecordPage } from "@/lib/navigation/record-page";
 import { SAVINGS_DEPOSITS_PATH } from "@/lib/navigation/savings-deposits-path";
 import type { GroupCollectionType } from "../types/savings-group-collection.types";
@@ -26,13 +26,12 @@ export async function SavingsTransactionPage({
       })
     : null;
   const user = await getSessionUser();
-  const directSavings = Boolean(user && usesDirectSavingsWrites(user.orgSchema));
-  const capabilities = user && !directSavings ? await financialCapabilitiesForPage() : null;
+  const capabilities = user ? await financialCapabilitiesForPage() : null;
   return (
     <SavingsTransactionView
       key={`${transactionType}:${id ?? "all"}`}
       transactionType={transactionType}
-      writesEnabled={directSavings || capabilities?.savings_transaction_writes === true}
+      writesEnabled={capabilities?.savings_transaction_writes === true}
       recoveryScope={user ? `${user.orgId}:${user.userId}` : null}
       initialAccountId={id}
       reportContext={{

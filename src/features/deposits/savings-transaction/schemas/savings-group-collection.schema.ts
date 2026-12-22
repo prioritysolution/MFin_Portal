@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { apiDateToIso } from "@/lib/date-format";
-import { UTR_PATTERN } from "../savings-transaction.constants";
+import { STATUS_PENDING, STATUS_POSTED, STATUS_REJECTED, UTR_PATTERN } from "../savings-transaction.constants";
 
 const id = z.number().int().positive();
 const apiId = z.coerce.number().int().positive();
@@ -132,6 +132,8 @@ export const groupCollectionBatchDto = z.object({
   trans_type_cd: groupCollectionTypeSchema,
   approval_scope: z.string().nullish(),
   pending_count: count.optional(),
+  posted_count: count.optional(),
+  rejected_count: count.optional(),
   utr_no: z.string().nullish(),
   items: z.array(z.object({
     member_id: apiId,
@@ -140,7 +142,7 @@ export const groupCollectionBatchDto = z.object({
     trans_no: z.string(),
     member_name: z.string().nullish(),
     account_no: z.union([z.string(), z.number()]).nullish(),
-    status_cd: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    status_cd: z.union([z.literal(STATUS_PENDING), z.literal(STATUS_POSTED), z.literal(STATUS_REJECTED)]),
     can_approve: boolish.optional(),
     amount: decimal,
     balance_after: decimal.nullable(),

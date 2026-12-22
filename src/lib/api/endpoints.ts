@@ -164,6 +164,8 @@ export const endpoints = {
     signatoryAdd: "/api/DepositSignatoryAdd",
     signatoryEdit: "/api/DepositSignatoryEdit",
     signatoryStatus: "/api/DepositSignatoryStatus",
+    signatoryFileUpload: "/api/DepositSignatoryFileUpload",
+    signatoryFileGet: "/api/DepositSignatoryFileGet",
     view: "/api/DepositAccountView",
     productSchemeList: "/api/DepositProductSchemeList",
     scheduleList: "/api/TermDepositScheduleList",

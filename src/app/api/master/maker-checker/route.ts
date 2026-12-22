@@ -5,7 +5,7 @@ import {
   updateMakerCheckerRule,
 } from "@/features/master/maker-checker/services/maker-checker.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
-import { assertHeadOffice, requireSessionUser } from "@/lib/auth/bff-scope";
+import { requireSessionUser } from "@/lib/auth/bff-scope";
 
 export async function GET(request: Request) {
   try {
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const page = searchParams.get("page");
     const perPage = searchParams.get("per_page");
     const id = searchParams.get("id");
-    const voucherType = searchParams.get("voucher_type");
+    const voucherType = searchParams.get("vouch_type_cd") ?? searchParams.get("voucher_type");
     const isActive =
       searchParams.get("is_active") ?? searchParams.get("status");
 
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
       voucherType: voucherType ? Number(voucherType) : undefined,
       isActive:
         isActive != null && isActive !== "" ? Number(isActive) : undefined,
-    });
+    }, request.signal);
 
     return NextResponse.json({
       success: true,
@@ -40,8 +40,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = await requireSessionUser();
-    assertHeadOffice(user);
+    await requireSessionUser();
     const body = (await request.json()) as Record<string, unknown>;
     const action = body.action === "update" ? "update" : "create";
 

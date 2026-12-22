@@ -13,7 +13,6 @@ import {
   Plus,
   Save,
   Trash2,
-  UserPlus,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
@@ -757,15 +756,15 @@ export function MemberRegistrationForm({
         errs.monthlyExpense = "Expense must be between 0 and 999,999.99";
       }
     }
-    if (form.admFees.trim()) {
+    if (!editing && form.admFees.trim()) {
       const fees = Number(form.admFees);
       if (!/^\d+(\.\d{1,2})?$/.test(form.admFees.trim()) || isNaN(fees) || fees < 0 || fees > 9999.99) {
         errs.admFees = "Admission fees must be between 0 and 9,999.99";
       }
     }
-    if (!editing && feeDefault == null) errs.admFees = tFee("optionsRequired");
+    if (!editing && feeDefault == null && !form.admFees.trim()) errs.admFees = tFee("optionsRequired");
     const effectiveFee = form.admFees.trim() ? Number(form.admFees) : !editing ? (feeDefault ?? 0) : 0;
-    if (effectiveFee > 0 && (!editing || feeTouchedRef.current || Number(form.admFeePayModeCd) !== editing.admFeePayModeCd) && !paymentOptions.some((option) => [1, 3].includes(option.optCode) && String(option.optCode) === form.admFeePayModeCd)) errs.admFeePayModeCd = tFee("modeRequired");
+    if (!editing && effectiveFee > 0 && !paymentOptions.some((option) => [1, 3].includes(option.optCode) && String(option.optCode) === form.admFeePayModeCd)) errs.admFeePayModeCd = tFee("modeRequired");
 
     setFieldErrors(errs);
     return Object.keys(errs).length === 0 && Object.keys(rowErrs).length === 0 && !listError;
@@ -810,8 +809,8 @@ export function MemberRegistrationForm({
       foId: form.foId ? Number(form.foId) : null,
       ...(photoFile ? { photo: photoFile } : photoRemoved ? { photoPath: null } : {}),
       ...(signatureFile ? { signature: signatureFile } : signatureRemoved ? { signaturePath: null } : {}),
-      ...(!editing || feeTouchedRef.current ? { admFees: form.admFees.trim() ? Number(form.admFees) : editing ? 0 : null } : {}),
-      ...(form.admFeePayModeCd && (!editing || Number(form.admFeePayModeCd) !== editing.admFeePayModeCd) ? { admFeePayModeCd: Number(form.admFeePayModeCd) } : {}),
+      ...(!editing ? { admFees: form.admFees.trim() ? Number(form.admFees) : null } : {}),
+      ...(!editing && (form.admFees.trim() ? Number(form.admFees) : (feeDefault ?? 0)) > 0 && form.admFeePayModeCd ? { admFeePayModeCd: Number(form.admFeePayModeCd) } : {}),
       remarks: form.remarks.trim() || null,
       ...(!editing ? { statusCd: form.statusCd === "2" ? 2 : 1 } : {}),
     };
@@ -847,12 +846,12 @@ export function MemberRegistrationForm({
               </Button>
               <Button
                 variant="primary"
-                icon={editing ? Save : UserPlus}
+                icon={Save}
                 type="submit"
                 form="member-registration-form"
                 loading={submitting}
               >
-                {editing ? t("saveChanges") : t("createMember")}
+                {editing ? t("saveChanges") : t("saveMember")}
               </Button>
             </div>
           </div>
@@ -1223,7 +1222,7 @@ export function MemberRegistrationForm({
               </div>
 
               {/* Admission Fees */}
-              <div>
+              {!editing ? <div>
                 <TextField
                   label={t("admissionFees")}
                   type="number"
@@ -1232,8 +1231,8 @@ export function MemberRegistrationForm({
                   error={fieldErrors.admFees}
                   placeholder="0.00"
                 />
-              </div>
-              <SelectField
+              </div> : null}
+              {!editing && (form.admFees.trim() ? Number(form.admFees) : (feeDefault ?? 0)) > 0 ? <SelectField
                 label={t("paymentMode")}
                 value={form.admFeePayModeCd}
                 onChange={(value) => updateField("admFeePayModeCd", value)}
@@ -1244,8 +1243,8 @@ export function MemberRegistrationForm({
                 ]}
                 placeholder={tFee("selectMode")}
                 disabled={!paymentOptions.some((option) => [1, 3].includes(option.optCode))}
-              />
-              {feeError ? <div role="alert" className="col-span-full text-sm text-danger">{feeError} <Button type="button" size="sm" variant="secondary" onClick={() => setFeeRefresh((value) => value + 1)}>{tFee("retry")}</Button></div> : null}
+              /> : null}
+              {!editing && feeError && (!form.admFees.trim() || Number(form.admFees) > 0) ? <div role="alert" className="col-span-full text-sm text-danger">{feeError} <Button type="button" size="sm" variant="secondary" onClick={() => setFeeRefresh((value) => value + 1)}>{tFee("retry")}</Button></div> : null}
             </div>
           </section>
 

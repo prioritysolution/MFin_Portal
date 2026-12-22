@@ -219,9 +219,7 @@ export function GroupManagementForm({
   const [feeError, setFeeError] = useState<string | null>(null);
   const [feeLoading, setFeeLoading] = useState(false);
   const [feeReload, setFeeReload] = useState(0);
-  const [collectLegacyFee, setCollectLegacyFee] = useState(false);
   const feeTouched = useRef(false);
-  const modeTouched = useRef(false);
   const [form, setForm] = useState<GroupFormState>(() => {
     if (editing) {
       return {
@@ -341,12 +339,10 @@ export function GroupManagementForm({
   useEffect(() => {
     if (!open) return;
     feeTouched.current = false;
-    modeTouched.current = false;
-    setCollectLegacyFee(false);
   }, [open, editing?.groupId]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || editing) return;
     const controller = new AbortController();
     setFeeOptions(null);
     setFeeError(null);
@@ -628,15 +624,15 @@ export function GroupManagementForm({
       errors.savingsAmount = "Enter a valid amount up to 999999.99.";
     }
     if (
-      form.admFees &&
+      !editing && form.admFees &&
       (!/^\d+(\.\d{1,2})?$/.test(form.admFees) ||
         Number(form.admFees) > 9999.99)
     ) {
       errors.admFees = "Enter a valid fee up to 9999.99.";
     }
-    if (!editing && !feeOptions) errors.admFees = tFee("optionsRequired");
+    if (!editing && !feeOptions && !form.admFees.trim()) errors.admFees = tFee("optionsRequired");
     const effectiveFee = form.admFees.trim() ? Number(form.admFees) : !editing ? (feeOptions?.defaultAmount ?? 0) : 0;
-    const needsMode = (!editing || feeTouched.current || modeTouched.current || collectLegacyFee) && effectiveFee > 0;
+    const needsMode = !editing && effectiveFee > 0;
     if (needsMode && (!form.admFeePayModeCd || (feeOptions && !feeOptions.paymentModes.some((mode) => String(mode.code) === form.admFeePayModeCd)))) errors.admFeePayModeCd = tFee("modeRequired");
     if (needsMode && !feeOptions) errors.admFeePayModeCd = tFee("optionsRequired");
 
@@ -697,8 +693,8 @@ export function GroupManagementForm({
       internalLending: form.internalLending,
       grade: form.grade ? form.grade.trim().toUpperCase() : null,
       gradeDate: valueOrNull(form.gradeDate),
-      ...(!editing || feeTouched.current ? { admFees: numOrNull(form.admFees) } : {}),
-      ...(((!editing && (form.admFees.trim() ? Number(form.admFees) : (feeOptions?.defaultAmount ?? 0)) > 0) || modeTouched.current || collectLegacyFee) && Number(form.admFees || feeOptions?.defaultAmount || 0) > 0 ? { admFeePayModeCd: numOrNull(form.admFeePayModeCd) } : {}),
+      ...(!editing ? { admFees: numOrNull(form.admFees) } : {}),
+      ...(!editing && (form.admFees.trim() ? Number(form.admFees) : (feeOptions?.defaultAmount ?? 0)) > 0 ? { admFeePayModeCd: numOrNull(form.admFeePayModeCd) } : {}),
       remarks: valueOrNull(form.remarks),
       ...(!editing ? { statusCd: Number(form.statusCd) as 1 | 2 } : {}),
       ...(editing
@@ -1213,27 +1209,26 @@ export function GroupManagementForm({
                 error={fieldErrors.gradeDate}
               />
 
-              <TextField
+              {!editing ? <TextField
                 label={t("admissionFees")}
                 restrict="decimal"
                 placeholder="0.00"
                 value={form.admFees}
                 error={fieldErrors.admFees}
                 onChange={(val) => { feeTouched.current = true; updateField("admFees", val); }}
-              />
+              /> : null}
 
-              <SelectField
+              {!editing && (form.admFees.trim() ? Number(form.admFees) : (feeOptions?.defaultAmount ?? 0)) > 0 ? <SelectField
                 label={tFee("paymentMode")}
                 value={form.admFeePayModeCd}
                 options={feeOptions?.paymentModes.map((mode) => ({ value: String(mode.code), label: mode.label })) ?? []}
                 placeholder={feeLoading ? tFee("loading") : tFee("selectMode")}
                 disabled={feeLoading || !feeOptions || (form.admFees.trim() ? Number(form.admFees) : !editing ? (feeOptions?.defaultAmount ?? 0) : 0) <= 0}
                 error={fieldErrors.admFeePayModeCd}
-                onChange={(value) => { modeTouched.current = true; updateField("admFeePayModeCd", value); }}
-              />
-              {feeError ? <div className="col-span-full text-sm text-danger" role="alert">{feeError} <Button type="button" size="sm" variant="secondary" onClick={() => setFeeReload((value) => value + 1)}>{tFee("retry")}</Button></div> : null}
+                onChange={(value) => updateField("admFeePayModeCd", value)}
+              /> : null}
+              {!editing && feeError && (!form.admFees.trim() || Number(form.admFees) > 0) ? <div className="col-span-full text-sm text-danger" role="alert">{feeError} <Button type="button" size="sm" variant="secondary" onClick={() => setFeeReload((value) => value + 1)}>{tFee("retry")}</Button></div> : null}
               {editing?.admFeeVoucherNo ? <p className="col-span-full text-sm text-muted">{tFee("receipt")}: {editing.admFeeVoucherNo}</p> : null}
-              {editing && Number(form.admFees || 0) > 0 && !editing.admFeeVoucherId ? <div className="col-span-full"><CheckboxField label={tFee("collectLegacy")} checked={collectLegacyFee} onChange={setCollectLegacyFee} /><p className="text-sm text-muted">{tFee("legacyHint")}</p></div> : null}
 
               <div className="col-span-full">
                 <TextAreaField

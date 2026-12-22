@@ -16,6 +16,7 @@ import {
   syncDepositAccountMembers,
   syncTermDepositSchedule,
 } from "../services/deposit-account-client";
+import { STATUS_PENDING, STATUS_POSTED } from "@/features/deposits/savings-transaction/savings-transaction.constants";
 import type {
   DepositAccount,
   DepositAccountViewData,
@@ -563,9 +564,9 @@ export function DepositAccountViewModal({
                         <td className="p-2.5">
                           <Badge
                             tone={
-                              tx.statusCd === 1
+                              tx.statusCd === STATUS_POSTED
                                 ? "success"
-                                : tx.statusCd === 2
+                                : tx.statusCd === STATUS_PENDING
                                   ? "warning"
                                   : "neutral"
                             }

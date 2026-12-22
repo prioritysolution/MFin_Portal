@@ -213,11 +213,11 @@ export const SavingsTransactionHistory = memo(function SavingsTransactionHistory
                   : "neutral";
           const label =
             row.pendingCount > 0
-              ? t("statuses.1")
+              ? t(`statuses.${STATUS_PENDING}`)
               : row.postedCount > 0 && row.rejectedCount === 0
-                ? t("statuses.2")
+                ? t(`statuses.${STATUS_POSTED}`)
                 : row.rejectedCount > 0 && row.postedCount === 0
-                  ? t("statuses.3")
+                  ? t(`statuses.${STATUS_REJECTED}`)
                   : t("bulk.mixedStatus");
           return (
             <Badge tone={tone} caps={false}>

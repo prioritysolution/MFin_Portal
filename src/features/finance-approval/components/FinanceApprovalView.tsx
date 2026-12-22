@@ -312,6 +312,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
             <div className="min-w-44">
               <p className="font-semibold text-slate-900">{row.referenceNo || `#${row.recordId}`}</p>
               <p className="mt-0.5 text-xs text-muted">{row.title || t("title")}</p>
+              {row.loanFee ? <p className="mt-0.5 text-xs font-medium text-brand-ink">{row.loanFee.applicationNo || `#${row.loanFee.applicationId}`}</p> : null}
               {row.closure && <dl className="mt-2 space-y-1 text-xs text-muted">{closureDetails(row.closure).map(([key, value]) => <div key={key}><dt className="inline">{key}: </dt><dd className="inline break-all">{value}</dd></div>)}</dl>}
               {row.openingTransactionRef ? (
                 <p className="mt-0.5 text-xs text-slate-700">
@@ -617,8 +618,8 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
                   size="sm"
                   variant="danger"
                   icon={XCircle}
-                  disabled={loading || row.canReject === false || (row.itemType !== "savings_transaction" && !row.canApprove) || (row.itemType === "td_settlement" && !settlementWritesEnabled) || (row.itemType === "savings_transaction" && !savingsWritesEnabled)}
-                  tooltip={row.canReject !== false && (row.itemType === "savings_transaction" || row.canApprove) ? undefined : t("cannotReject")}
+                  disabled={loading || row.canReject === false || !row.canApprove || (row.itemType === "td_settlement" && !settlementWritesEnabled) || (row.itemType === "savings_transaction" && !savingsWritesEnabled)}
+                  tooltip={row.canReject !== false && row.canApprove ? undefined : t("cannotReject")}
                   onClick={() => openDecision(row, false)}
                 >
                   {t("reject")}

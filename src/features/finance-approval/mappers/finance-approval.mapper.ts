@@ -36,6 +36,7 @@ export function mapFinanceApprovalItem(dto: ItemDto): FinanceApprovalItem {
     requestedByName: dto.requested_by_name,
     requestedAt: dto.requested_at,
     canApprove: dto.can_approve,
+    loanFee: dto.loan_fee ? { applicationId: dto.loan_fee.application_id, applicationNo: dto.loan_fee.application_no ?? null, stageCode: dto.loan_fee.stage_cd, requiresSeparateChecker: dto.loan_fee.requires_separate_checker } : null,
     ...(dto.can_reject != null ? { canReject: dto.can_reject } : {}),
     settlementTypeCode: dto.settlement_type_cd ?? null,
     paymentModeCode: dto.payment_mode_cd ?? openingObj?.payment_mode_cd ?? null,

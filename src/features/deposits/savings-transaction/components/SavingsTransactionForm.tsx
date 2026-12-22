@@ -292,7 +292,7 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
       if (voucherUnconfirmed || (pending && (item.voucherId || item.voucherNo || item.balanceAfter != null))) throw new Error("Transaction receipt is incomplete");
       localStorage.removeItem(recoveryKey); setRecovery(null); setRecoveryReviewed(false);
       onNotice({
-        tone: voucherUnconfirmed ? "warning" : "success",
+        tone: pending || voucherUnconfirmed ? "warning" : "success",
         text: voucherUnconfirmed
           ? t("form.voucherUnconfirmed")
           : [message || (pending ? t("form.sentForApproval") : t("form.posted")), posted ? item.voucherNo : ""]
