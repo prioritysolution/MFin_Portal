@@ -20,6 +20,7 @@ import type {
   LoanDisbursementListResult,
   LoanDisbursementPreviewQuery,
   LoanDisbursementPreviewResult,
+  LoanDisbursementRow,
 } from "../types/disbursement.types";
 
 export type DisbursementClientError = {
@@ -66,10 +67,10 @@ export function isDisbursementClientError(value: unknown): value is Disbursement
   );
 }
 
-export async function fetchDisbursements(
+export async function fetchDisbursements<T = LoanDisbursementRow>(
   query: LoanDisbursementListQuery = {},
   signal?: AbortSignal,
-): Promise<LoanDisbursementListResult> {
+): Promise<LoanDisbursementListResult<T>> {
   const params = buildBffSearchParams({
     disbursement_id: query.disbursement_id,
     loan_account_id: query.loan_account_id,
@@ -87,7 +88,7 @@ export async function fetchDisbursements(
   const url = `${endpoints.bff.loanDisbursements}${qs ? `?${qs}` : ""}`;
 
   try {
-    return await bffGet<LoanDisbursementListResult>(url, {
+    return await bffGet<LoanDisbursementListResult<T>>(url, {
       signal,
       dedupeKey: `lms:disbursements:${qs || "default"}`,
       ttlMs: 0,
@@ -130,7 +131,7 @@ export async function submitDisbursementAdd(
 ): Promise<LoanDisbursementAddResult> {
   const payload: LoanDisbursementAddInput = {
     loan_account_id: input.loan_account_id,
-    disbursement_date: input.disbursement_date || undefined,
+    disbursement_date: input.disbursement_date ? (isoDateToApi(input.disbursement_date) ?? input.disbursement_date) : undefined,
     gross_amount: input.gross_amount,
     other_deduction: input.other_deduction,
     payment_mode_cd: input.payment_mode_cd,

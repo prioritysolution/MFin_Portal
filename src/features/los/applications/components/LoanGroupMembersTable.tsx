@@ -1,20 +1,44 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Edit2, Eye, Plus, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { formatDateDMY } from "@/lib/date-format";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import type { LoanSchemeSetup } from "@/features/master/loan-schemes/types/loan-schemes.types";
 import type { LoanSchemeSlab } from "@/features/master/loan-roi-slabs/types/loan-roi-slabs.types";
 import type { DisbursementDraft, GroupMemberDraft } from "../schemas/loan-application.schema";
 import { memberQuoteTerms } from "../utils/member-batch-workflow";
-import type { PaymentModeOption } from "../hooks/useLoanDisbursement";
 import { computeGroupAggregateTotals } from "../utils/loan-application-payload";
+import { useLoanApplicableSlab } from "../hooks/useLoanApplicableSlab";
+import { useLoanQuotation } from "../hooks/useLoanQuotation";
+
+function RefreshMemberQuote({ member, scheme, tenure, date, scope, defaultPurpose, onRefresh }: {
+  member: GroupMemberDraft;
+  scheme: LoanSchemeSetup;
+  tenure: number;
+  date: string;
+  scope: string;
+  defaultPurpose: number | null;
+  onRefresh: (original: GroupMemberDraft, next: GroupMemberDraft) => void;
+}) {
+  const amount = Number(member.requestedAmount);
+  const { slabs, resolution, loading } = useLoanApplicableSlab({ schemeId: scheme?.id ?? null, amount, applicationDate: date });
+  const { quotation, quoteKey } = useLoanQuotation({
+    applicationId: null, principal: amount, tenure, scheme,
+    slab: loading ? null : resolution.slab, applicationDate: date,
+    memberId: member.customerId, purposeId: member.purposeId ?? defaultPurpose, scope,
+  });
+  useEffect(() => {
+    if (quotation) onRefresh(member, { ...member, memberScheme: scheme, memberSlabs: slabs, tenure, quotation, quoteKey });
+  }, [member, onRefresh, quotation, quoteKey, scheme, slabs, tenure]);
+  return null;
+}
 
 export function LoanGroupMembersTable({
   members,
-  memberTermsMode, paymentModes, submissionErrors,
+  memberTermsMode, submissionErrors,
   headerComplete,
   applicationDate,
   scheme,
@@ -28,10 +52,10 @@ export function LoanGroupMembersTable({
   onEditMember,
   onViewMember,
   onRemoveMember,
+  onRefreshQuote,
 }: {
   members: GroupMemberDraft[];
   memberTermsMode: boolean;
-  paymentModes: PaymentModeOption[];
   submissionErrors: Record<number, string[]>;
   headerComplete: boolean;
   applicationDate: string;
@@ -46,8 +70,12 @@ export function LoanGroupMembersTable({
   onEditMember: (customerId: number) => void;
   onViewMember: (customerId: number) => void;
   onRemoveMember: (customerId: number) => void;
+  onRefreshQuote?: (original: GroupMemberDraft, next: GroupMemberDraft) => void;
 }) {
   const t = useTranslations("los.applications.workspace.groupTable");
+  const tBatch = useTranslations("los.applications.workspace.memberBatch");
+  const tVisit = useTranslations("loanVisitPreferences");
+  const tUi = useTranslations("loanWorkspaceRedesign");
   const format = useFormatter();
 
   const money = (v: number) =>
@@ -59,11 +87,12 @@ export function LoanGroupMembersTable({
 
   const rows = useMemo(() => {
     return members.map((member) => {
-      const { amount: amt, tenure, resolution: slabRes, quotation } = memberQuoteTerms(member, scheme, schemeSlabs, applicationDate, quoteScope, groupTenure, purposeId, memberTermsMode);
+      const { amount: amt, tenure, scheme: effectiveScheme, resolution: slabRes, quotation } = memberQuoteTerms(member, scheme, schemeSlabs, applicationDate, quoteScope, groupTenure, purposeId, memberTermsMode);
       const exceedsMax = slabRes.slab?.maxDuration != null && tenure > slabRes.slab.maxDuration;
       const valid = amt > 0 && slabRes.status === "resolved" && !exceedsMax && Boolean(quotation);
       return {
         member,
+        effectiveScheme,
         amt,
         tenure,
         slab: slabRes.slab,
@@ -102,20 +131,49 @@ export function LoanGroupMembersTable({
           type="button"
           size="sm"
           icon={Plus}
+          className="w-full !bg-brand hover:!bg-brand-ink sm:w-auto"
           disabled={!headerComplete}
           onClick={onAddMember}
         >
-          {t("addMemberButton")}
+          {memberTermsMode ? tUi("addMembers") : t("addMemberButton")}
         </Button>
       </div>
 
       {rows.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted">
+        <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted">
           {headerComplete ? t("emptyReady") : t("emptyGated")}
         </div>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-lg border border-border">
+          {memberTermsMode ? (
+            <ul className="divide-y divide-border rounded-xl border border-border">
+              {rows.map(({ member, effectiveScheme, amt, tenure, quotation, valid }) => (
+                <li key={member.customerId} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-3">
+                  {onRefreshQuote && !quotation && effectiveScheme && amt > 0 && tenure > 0 ? (
+                    <RefreshMemberQuote member={member} scheme={effectiveScheme} tenure={tenure} date={applicationDate} scope={quoteScope} defaultPurpose={purposeId} onRefresh={onRefreshQuote} />
+                  ) : null}
+                  <div className="min-w-0 flex-[2_1_11rem]">
+                    <p className="break-words text-sm font-semibold">{member.memberName}</p>
+                    <p className="break-words text-xs text-muted">{[member.memberCode, effectiveScheme?.schemeName].filter(Boolean).join(" · ")}</p>
+                  </div>
+                  <div className="min-w-24 flex-1 text-sm tabular-nums">
+                    <p className="font-semibold">{amt > 0 ? money(amt) : "—"}</p>
+                    <p className="text-xs text-muted">{tenure > 0 ? [tenure, quotation?.frequency.label ?? effectiveScheme?.repayScheduleDesc].filter(Boolean).join(" ") : "—"}</p>
+                    <p className="text-xs text-muted">{tVisit("ecs")}: {tVisit(member.ecsMode ? "on" : "off")}{member.tentativeVisitDate ? ` · ${formatDateDMY(member.tentativeVisitDate)}` : ""}</p>
+                  </div>
+                  <Badge tone={valid && !submissionErrors[member.customerId]?.length ? "success" : "warning"}>
+                    {valid && !submissionErrors[member.customerId]?.length ? t("validBadge") : t("invalidBadge")}
+                  </Badge>
+                  <div className="flex flex-wrap gap-1">
+                    <Button size="sm" variant="secondary" icon={Edit2} onClick={() => onEditMember(member.customerId)}>{tBatch("editMember")}</Button>
+                    <Button size="sm" variant="secondary" icon={Eye} aria-label={t("viewAction")} onClick={() => onViewMember(member.customerId)} />
+                    <Button size="sm" variant="secondary" icon={Trash2} aria-label={t("removeAction")} onClick={() => onRemoveMember(member.customerId)} />
+                  </div>
+                  {submissionErrors[member.customerId]?.length ? <p role="alert" className="w-full break-words text-xs text-red-700 dark:text-red-300">{submissionErrors[member.customerId].join(" ")}</p> : null}
+                </li>
+              ))}
+            </ul>
+          ) : <div className="overflow-x-auto rounded-lg border border-border">
             <table className="w-full text-start text-xs">
               <thead className="bg-surface-muted text-muted">
                 <tr>
@@ -141,7 +199,6 @@ export function LoanGroupMembersTable({
                       <p className="font-mono text-[11px] text-muted">
                         {r.member.memberCode}
                       </p>
-                      {memberTermsMode ? <p className="text-[11px] text-muted">{r.member.memberScheme?.schemeName ?? scheme?.schemeName ?? "—"}</p> : null}
                     </td>
                     <td className="p-2.5 text-foreground">
                       {r.member.loanPurpose || "—"}
@@ -165,7 +222,7 @@ export function LoanGroupMembersTable({
                       {r.quotation ? money(r.quotation.installmentAmount) : "—"}
                     </td>
                     <td className="p-2.5 text-[11px] text-muted">
-                      {memberTermsMode ? paymentModes.find((p) => String(p.code) === r.member.disbursement?.paymentModeCd)?.label ?? "—" : paymentModeLabel || `#${disbursement.paymentModeCd}`}
+                      {paymentModeLabel || `#${disbursement.paymentModeCd}`}
                     </td>
                     <td className="p-2.5 text-center">
                       <Badge tone={r.valid ? "success" : "danger"}>
@@ -204,7 +261,7 @@ export function LoanGroupMembersTable({
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}
 
           {/* Group Aggregate Totals Card (Grouped by Compatible Frequency) */}
           <dl className="grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-surface-muted/40 p-3 text-xs sm:grid-cols-4">

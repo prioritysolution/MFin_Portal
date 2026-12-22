@@ -206,9 +206,7 @@ function ChargesSetupFormBody({
   const selectedTypeCode = chargeType !== "" ? Number(chargeType) : null;
   const isActivationType =
     kind === "deposit" && isDepositThresholdChargeType(selectedTypeCode);
-  const showLoanMaxAmount =
-    kind === "loan" &&
-    !(mode === "create" && Number(form.figureCd) === FIGURE_FIXED_OPT_CODE);
+  const showLoanMaxAmount = kind === "loan";
 
   function resolvedError(key: string): string | undefined {
     if (fieldErrors[key]) return fieldErrors[key];
@@ -285,6 +283,10 @@ function ChargesSetupFormBody({
     event.preventDefault();
     setFieldErrors({});
     setDismissedServerErrors({});
+    if (kind === "loan" && isAdjustable && !adjustableEligible) {
+      setFieldErrors({ chargesGl: t("adjustableIneligible") });
+      return;
+    }
 
     const payload: ChargeSetupSaveInput = {
       chargeId: mode === "edit" ? charge?.chargeId : undefined,
@@ -358,8 +360,10 @@ function ChargesSetupFormBody({
       onSubmit={(event) => void handleSubmit(event)}
     >
       <PageToast message={errorMessage ?? null} tone="error" />
-      {kind === "loan" ? <CheckboxField label={t("catalogPricingLabel")} checked={editPricing} onChange={setEditPricing} /> : null}
-      {kind === "loan" ? <p className="text-xs text-muted">{t("catalogPricingHint")}</p> : null}
+      {kind === "loan" ? <div className="rounded-lg border border-border bg-surface-muted/40 p-3">
+        <CheckboxField label={t("catalogPricingLabel")} checked={editPricing} onChange={setEditPricing} />
+        <p className="mt-1 text-xs text-muted">{t("catalogPricingHint")}</p>
+      </div> : null}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField
@@ -565,7 +569,7 @@ function ChargesSetupFormBody({
               setAdjustableChanged(checked !== (charge?.isAdjustable === true));
             }}
           />
-          {isAdjustable && selectedLedger?.adjustableEligible === false ? (
+          {isAdjustable && !adjustableEligible ? (
             <p className="text-xs text-rose-700" role="alert">{t("adjustableIneligible")}</p>
           ) : null}
         </div>

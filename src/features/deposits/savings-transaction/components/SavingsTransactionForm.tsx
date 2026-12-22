@@ -1,25 +1,24 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Send } from "lucide-react";
+import { Calculator, RotateCcw, Search, Send } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { CollapsibleCard } from "@/components/shared/CollapsibleCard";
 import { AsyncSearchField } from "@/components/shared/search";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { DateField, SelectField, TextField } from "@/components/ui/Form";
+import { CheckboxField, DateField, SelectField, TextField } from "@/components/ui/Form";
 import { SAVINGS_DEPOSIT_TYPE } from "@/features/deposits/savings/deposit-account.constants";
 import {
   exactLookupSavingsCustomerAccount,
   savingsCustomerAccountToSearchItem,
-  searchSavingsCustomerAccounts,
+  searchSavingsCustomerAccountsPage,
 } from "@/features/lookups/adapters/account-lookup.adapter";
 import {
   STATUS_PENDING,
   STATUS_POSTED,
   TRANS_DEPOSIT,
   TRANS_WITHDRAWAL,
-  TRANS_MODES,
   type DepositTransMode,
   type TransMode,
 } from "../savings-transaction.constants";
@@ -43,6 +42,7 @@ import {
 } from "../utils/savings-transaction-rules";
 import type { AccountLookupState } from "../hooks/useSavingsAccountSelection";
 import { SavingsAccountDetails } from "./SavingsAccountDetails";
+import { WithdrawalAccountDetails } from "./WithdrawalAccountDetails";
 
 type Notice = { tone: "success" | "warning" | "error"; text: string };
 
@@ -102,6 +102,7 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
   onSubmitted,
 }: SavingsTransactionFormProps) {
   const t = useTranslations("deposits.savingsTransaction");
+  const w = useTranslations("withdrawalDashboard");
   const format = useFormatter();
 
   const transTypeCd = String(transactionType);
@@ -171,7 +172,7 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
   }, [today]);
 
   const activeEntryModeOptions =
-    withdrawal ? TRANS_MODES.map((value) => ({ value, label: t(`modes.${value}`) })) : depositModeOptions;
+    withdrawal ? [{ value: "CA" as const, label: t("modes.CA") }] : depositModeOptions;
   const mode: TransMode = activeEntryModeOptions.some((option) => option.value === userMode)
     ? userMode
     : (activeEntryModeOptions[0]?.value ?? "CA");
@@ -182,10 +183,10 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
   );
 
   const searchAccounts = useCallback(
-    (keyword: string, signal: AbortSignal) => {
+    (keyword: string, page: number, signal: AbortSignal) => {
       const effectiveKeyword =
         selected && keyword.trim() === formatAccountLabel(selected) ? "" : keyword;
-      return searchSavingsCustomerAccounts(effectiveKeyword, signal);
+      return searchSavingsCustomerAccountsPage(effectiveKeyword, page, signal);
     },
     [selected],
   );
@@ -229,7 +230,7 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!writesEnabled || saving || submittingRef.current || !recoveryReady || !recoveryKey || recovery || recoveryError) return;
+    if (!writesEnabled || saving || submittingRef.current || !recoveryReady || !recoveryKey || recovery || recoveryError || !activeEntryModeOptions.some((option) => option.value === mode)) return;
 
     const failure = validateSavingsTransactionFields({
       selected,
@@ -321,13 +322,14 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
   }
 
   return (
-    <CollapsibleCard title={t("form.title")}>
+    <CollapsibleCard title={t("form.title")} defaultExpanded>
       {recoveryError ? <Alert tone="warning">{recoveryError}</Alert> : null}
       {recovery ? <Alert tone="warning"><p>{t("form.recoveryReference", { accountId: recovery.accountId })}</p><p>{t("form.recoveryUncertain")}</p>{recoveryReviewed ? <div className="mt-2 space-y-1"><p>{t("form.recoveryRecent")}</p>{recoveryRows.map((row) => <p key={row.transId}>{row.transNo || `#${row.transId}`} · {row.transDate} · {money(row.transAmount)} · {row.statusDesc || "—"}</p>)}</div> : null}<div className="mt-2 flex flex-wrap gap-2"><Button type="button" size="sm" variant="secondary" disabled={saving} onClick={reviewRecovery}>{t("form.recoveryReview")}</Button>{recoveryReviewed ? <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={acknowledgeRecovery}>{t("form.recoveryAcknowledge")}</Button> : null}</div></Alert> : null}
       <form autoComplete="off" onSubmit={(event) => void submit(event)}>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-          <div className="sm:col-span-2">
-            <div className="w-full max-w-2xl">
+        <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${withdrawal ? "lg:grid-cols-4" : ""} [&>*]:min-w-0`}>
+          <div className={withdrawal ? "sm:col-span-2 lg:col-span-4" : "sm:col-span-2"}>
+            <div className={withdrawal ? "flex w-full max-w-4xl items-end gap-2" : "w-full max-w-2xl"}>
+              <div className="min-w-0 flex-1">
               <AsyncSearchField<SavingsCustomerAccount>
                 label={t("form.accountSearch")}
                 required
@@ -339,7 +341,8 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
                 onSelect={(item) => onPickAccount(item.raw)}
                 onClear={onClearAccount}
                 allowEmptySearch
-                searchItems={searchAccounts}
+                searchPage={searchAccounts}
+                replacePageResults
                 exactLookup={exactLookupAccount}
                 onOpenPicker={() => onOpenPicker(selected ? "" : accountQuery)}
                 pickerButtonLabel={t("form.search")}
@@ -353,6 +356,8 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
                   error: t("form.accountLookupError"),
                 }}
               />
+              </div>
+              {withdrawal ? <Button type="button" icon={Search} onClick={() => onOpenPicker(selected ? "" : accountQuery)}>{t("form.search")}</Button> : null}
             </div>
             {accountLookup !== "idle" ? (
               <p role={accountLookup === "error" ? "alert" : "status"} className="mt-1 text-xs text-muted">
@@ -367,7 +372,7 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
             ) : null}
           </div>
 
-          {selected ? (
+          {selected && withdrawal ? <div className="sm:col-span-2 lg:col-span-4"><WithdrawalAccountDetails key={selected.accountId} selected={selected} balance={balance} balanceError={balanceError} postingVouchers={postingVouchers} writesEnabled={writesEnabled} money={money} onPostVouchers={onPostVouchers} onRetryBalance={onRetryBalance} /></div> : selected ? (
             <SavingsAccountDetails
               selected={selected}
               balance={balance}
@@ -381,14 +386,14 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
             />
           ) : null}
 
-          <TextField
+          {!withdrawal ? <TextField
             label={t("form.type")}
             value={
               typeOptions.find((option) => option.value === transTypeCd)?.label ??
               t(`types.${transactionType}`)
             }
             readOnly
-          />
+          /> : null}
           <TextField
             key={transTypeCd}
             label={t("form.amount")}
@@ -420,15 +425,9 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
           balance?.availableBalance != null &&
           balance.withdrawableAmount != null &&
           balance.availableBalance > 0 &&
-          cents(balance.availableBalance) <= cents(balance.withdrawableAmount) ? (
+          cents(balance.availableBalance) === cents(balance.withdrawableAmount) ? (
             <div className="flex items-end">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setAmount(balance.availableBalance!.toFixed(2))}
-              >
-                {t("form.withdrawFull")}
-              </Button>
+              <CheckboxField label={t("form.withdrawFull")} checked={moneyAmount(amount) != null && cents(moneyAmount(amount) ?? 0) === cents(balance.availableBalance)} onChange={(checked) => setAmount(checked ? balance.availableBalance!.toFixed(2) : "")} />
             </div>
           ) : null}
 
@@ -436,6 +435,7 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
             label={t("form.mode")}
             value={activeEntryModeOptions.some((option) => option.value === mode) ? mode : ""}
             clearable={false}
+            disabled={withdrawal}
             options={activeEntryModeOptions}
             onChange={(value) => {
               const nextMode = value as TransMode;
@@ -503,7 +503,9 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
             {t(withdrawal ? "form.withdrawalBlocked" : "form.depositBlocked")}
           </Alert>
         ) : null}
-        <div className="mt-4 flex justify-end">
+        <div className={withdrawal ? "sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-100 bg-emerald-50 p-3" : "mt-4 flex justify-end"}>
+          {withdrawal ? <div className="flex items-center gap-2 text-emerald-900"><Calculator className="h-5 w-5" /><div><p className="text-xs">{w("projected")}</p><p className="font-bold">{money(balance?.availableBalance != null && (!amount.trim() || moneyAmount(amount) != null) ? (cents(balance.availableBalance) - cents(moneyAmount(amount) ?? 0)) / 100 : null)}</p></div></div> : null}
+          <div className="flex flex-wrap gap-2">{withdrawal ? <Button type="button" variant="secondary" icon={RotateCcw} disabled={saving} onClick={() => { setAmount(""); setUserMode("CA"); setUtrNo(""); setUtrError(""); setTransDate(today); setEffectDate(today); setNarration(""); setRemarks(""); onOfficerChange(""); onFormError(null); }}>{w("reset")}</Button> : null}
           <Button
             type="submit"
             icon={Send}
@@ -520,6 +522,7 @@ export const SavingsTransactionForm = memo(function SavingsTransactionForm({
           >
             {saving ? t("form.saving") : t(withdrawal ? "pages.postWithdrawal" : "pages.postDeposit")}
           </Button>
+          </div>
         </div>
       </form>
     </CollapsibleCard>

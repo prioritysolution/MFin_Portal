@@ -45,6 +45,9 @@ export type GroupCollectionMember = {
     accountId: number;
     accountNo: string;
     schemeName: string | null;
+    startDate?: string | null;
+    photoUrl?: string | null;
+    signatureUrl?: string | null;
     prodTypeCd: number | null;
     availableBalance: number;
   }[];

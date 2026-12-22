@@ -103,6 +103,10 @@ export const savingsTransactionAddSchema = z
       path: ["utrNo"],
       message: "Bank transfer UTR reference is required.",
     },
+  )
+  .refine(
+    ({ transTypeCd, transMode }) => transTypeCd !== 2 || transMode == null || transMode === "CA",
+    { path: ["transMode"], message: "Withdrawals only accept Cash (CA)." },
   );
 
 export const savingsTransactionApproveSchema = z
@@ -133,6 +137,9 @@ export const savingsCustomerAccountSchema = z
     full_account_no: optionalText,
     appl_no: optionalText,
     holder_name: optionalText,
+    photo_url: optionalText,
+    signature_url: optionalText,
+    start_date: optionalText,
     deposit_type_cd: optionalInt.nullish(),
     deposit_type_desc: optionalText,
     scheme_code: optionalText,

@@ -102,6 +102,9 @@ export function mapSavingsCustomerDto(dto: CustomerDto): SavingsCustomer {
     groupCode: text(dto.group_code),
     accounts: (dto.accounts ?? []).filter((account) => account.deposit_type_cd === 1).map((account) => ({
       accountId: account.account_id,
+      photoUrl: text(account.photo_url) || null,
+      signatureUrl: text(account.signature_url) || null,
+      startDate: apiDateToIso(text(account.start_date)) || null,
       groupId: dto.group_id ?? null,
       groupName: text(dto.group_name),
       groupCode: text(dto.group_code),

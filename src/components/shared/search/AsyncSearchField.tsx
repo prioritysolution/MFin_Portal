@@ -26,6 +26,7 @@ import {
   type ExactLookupOutcome,
   type SearchItemRenderer,
   type SearchResultItem,
+  type SearchPageResult,
 } from "./types";
 
 export type AsyncSearchFieldProps<T> = {
@@ -51,6 +52,11 @@ export type AsyncSearchFieldProps<T> = {
   clearOnSelect?: boolean;
   /** Async keyword search adapter. Must respect the passed AbortSignal. */
   searchItems?: (keyword: string, signal: AbortSignal) => Promise<SearchResultItem<T>[]>;
+  searchPage?: (keyword: string, page: number, signal: AbortSignal) => Promise<SearchPageResult<T>>;
+  /** Identifies the current search filters so results cannot outlive their scope. */
+  searchScopeKey?: string;
+  /** Replace results on page changes instead of appending them. */
+  replacePageResults?: boolean;
   /** Optional exact ID / code lookup adapter (runs on Enter or when autoExactLookup is enabled). */
   exactLookup?: (keyword: string, signal: AbortSignal) => Promise<ExactLookupOutcome<T>>;
   autoExactLookup?: boolean;
@@ -108,6 +114,9 @@ export function AsyncSearchField<T>({
   onClear,
   clearOnSelect = false,
   searchItems,
+  searchPage,
+  searchScopeKey = "",
+  replacePageResults = false,
   exactLookup,
   autoExactLookup = false,
   isExactLookupQuery = defaultIsExactLookupQuery,
@@ -143,7 +152,14 @@ export function AsyncSearchField<T>({
     key: string;
     items: SearchResultItem<T>[];
     error: string | null;
+    page?: number;
+    lastPage?: number;
   }>({ key: "", items: [], error: null });
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [failedPage, setFailedPage] = useState<number | null>(null);
+  const [scrollToEnd, setScrollToEnd] = useState(false);
+  const moreControllerRef = useRef<AbortController | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [retryCount, setRetryCount] = useState(0);
   const [exactState, setExactState] = useState<{
@@ -155,14 +171,16 @@ export function AsyncSearchField<T>({
   const { abort: abortExact, run: runExact } = useAbortableRequest();
 
   const searchItemsRef = useRef(searchItems);
+  const searchPageRef = useRef(searchPage);
   const exactLookupRef = useRef(exactLookup);
   const onSelectRef = useRef(onSelect);
 
   useEffect(() => {
     searchItemsRef.current = searchItems;
+    searchPageRef.current = searchPage;
     exactLookupRef.current = exactLookup;
     onSelectRef.current = onSelect;
-  }, [exactLookup, onSelect, searchItems]);
+  }, [exactLookup, onSelect, searchItems, searchPage]);
 
   useEffect(() => {
     return () => {
@@ -198,34 +216,44 @@ export function AsyncSearchField<T>({
     return meetsSearchThreshold(debouncedTerm, minChars, isExactLookupQuery);
   }, [allowEmptySearch, debouncedTerm, isExactLookupQuery, minChars]);
 
-  const hasSearchAdapter = Boolean(searchItems);
+  const hasSearchAdapter = Boolean(searchItems || searchPage);
   const searchActive =
     showDropdown &&
     hasSearchAdapter &&
     !disabled &&
     !readOnly &&
-    (open || allowEmptySearch) &&
+    open &&
     debouncedReady &&
     debouncedTerm === term;
 
   const searchRequestKey = searchActive
-    ? `${debouncedTerm}#${retryCount}`
+    ? JSON.stringify([searchScopeKey, debouncedTerm, retryCount])
     : "";
 
   // Dropdown keyword search (300ms debounced + AbortController + stale-response guard)
   useEffect(() => {
-    if (!searchRequestKey || !searchItemsRef.current) {
+    moreControllerRef.current?.abort();
+    moreControllerRef.current = null;
+    setLoadingMore(false);
+    setLoadMoreError(null);
+    setFailedPage(null);
+    setScrollToEnd(false);
+    if (!searchRequestKey || (!searchItemsRef.current && !searchPageRef.current)) {
       abortSearch();
       return;
     }
 
     let active = true;
-    void runSearch((signal) => searchItemsRef.current!(debouncedTerm, signal))
+    void runSearch(async (signal) => searchPageRef.current
+      ? searchPageRef.current(debouncedTerm, 1, signal)
+      : { items: await searchItemsRef.current!(debouncedTerm, signal), page: 1, lastPage: 1 })
       .then((outcome) => {
         if (!active || outcome.status === "aborted") return;
         setSearchResult({
           key: searchRequestKey,
-          items: outcome.data,
+          items: outcome.data.items,
+          page: outcome.data.page,
+          lastPage: outcome.data.lastPage,
           error: null,
         });
         setActiveIndex(0);
@@ -250,8 +278,36 @@ export function AsyncSearchField<T>({
     return () => {
       active = false;
       abortSearch();
+      moreControllerRef.current?.abort();
     };
   }, [abortSearch, debouncedTerm, errorMessage, runSearch, searchRequestKey, tUi]);
+
+  const loadPage = useCallback((nextPage: number) => {
+    if (!searchPageRef.current || !searchRequestKey || searchResult.key !== searchRequestKey || moreControllerRef.current || nextPage < 1 || nextPage > (searchResult.lastPage ?? 1)) return;
+    const controller = new AbortController();
+    moreControllerRef.current = controller;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    void searchPageRef.current(debouncedTerm, nextPage, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      setFailedPage(null);
+      if (replacePageResults) {
+        const backwards = nextPage < (searchResult.page ?? 1);
+        setScrollToEnd(backwards);
+        setActiveIndex(backwards ? Math.max(0, result.items.length - 1) : 0);
+      }
+      setSearchResult((previous) => {
+        if (previous.key !== searchRequestKey) return previous;
+        const existing = new Set(previous.items.map((item) => String(item.id)));
+        return { ...previous, items: replacePageResults ? result.items : [...previous.items, ...result.items.filter((item) => !existing.has(String(item.id)))], page: nextPage, lastPage: result.lastPage };
+      });
+    }).catch((caught: unknown) => {
+      if (!controller.signal.aborted && !isAbortError(caught)) { setFailedPage(nextPage); setLoadMoreError(caught instanceof Error ? caught.message : errorMessage ?? tUi("errorMessage")); }
+    }).finally(() => {
+      if (moreControllerRef.current === controller) { moreControllerRef.current = null; setLoadingMore(false); }
+    });
+  }, [debouncedTerm, errorMessage, replacePageResults, searchRequestKey, searchResult, tUi]);
+  const loadMore = useCallback(() => loadPage(failedPage ?? (searchResult.page ?? 1) + 1), [failedPage, loadPage, searchResult.page]);
 
   const hasExactAdapter = Boolean(exactLookup);
   const exactActive =
@@ -383,6 +439,8 @@ export function AsyncSearchField<T>({
       return;
     }
 
+    if (loadingMore && event.key === "Enter") { event.preventDefault(); return; }
+
     if (showPanel && items.length > 0) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -422,7 +480,7 @@ export function AsyncSearchField<T>({
 
   const showPanel =
     showDropdown &&
-    Boolean(searchItems) &&
+    hasSearchAdapter &&
     open &&
     readyForSearch &&
     !disabled &&
@@ -481,10 +539,10 @@ export function AsyncSearchField<T>({
             id={`${listId}-input`}
             type="text"
             autoComplete="off"
-            role={showDropdown && searchItems ? "combobox" : undefined}
-            aria-expanded={showDropdown && searchItems ? showPanel : undefined}
-            aria-controls={showDropdown && searchItems ? listId : undefined}
-            aria-autocomplete={showDropdown && searchItems ? "list" : undefined}
+            role={showDropdown && hasSearchAdapter ? "combobox" : undefined}
+            aria-expanded={showDropdown && hasSearchAdapter ? showPanel : undefined}
+            aria-controls={showDropdown && hasSearchAdapter ? listId : undefined}
+            aria-autocomplete={showDropdown && hasSearchAdapter ? "list" : undefined}
             aria-activedescendant={
               showPanel && items[activeIndex]
                 ? `${listId}-opt-${String(items[activeIndex].id)}`
@@ -502,14 +560,14 @@ export function AsyncSearchField<T>({
             onChange={(event) => {
               setExactState({ key: "", status: "idle" });
               setKeyword(event.target.value);
-              if (showDropdown && searchItems) setOpen(true);
+              if (showDropdown && hasSearchAdapter) setOpen(true);
             }}
             onFocus={() => {
               if (blurTimerRef.current != null) {
                 window.clearTimeout(blurTimerRef.current);
                 blurTimerRef.current = null;
               }
-              if (showDropdown && searchItems) setOpen(true);
+              if (showDropdown && hasSearchAdapter) setOpen(true);
             }}
             onBlur={() => {
               blurTimerRef.current = window.setTimeout(() => setOpen(false), 150);
@@ -591,7 +649,18 @@ export function AsyncSearchField<T>({
               compact
               skeletonCount={3}
               renderItem={renderItem}
+              onLoadMore={searchPage && searchResult.key === searchRequestKey && (searchResult.page ?? 1) < (searchResult.lastPage ?? 1) ? loadMore : undefined}
+              onLoadPrevious={replacePageResults && searchPage && searchResult.key === searchRequestKey && (searchResult.page ?? 1) > 1 ? () => loadPage((searchResult.page ?? 1) - 1) : undefined}
+              loadingMore={loadingMore}
+              loadMoreError={loadMoreError}
+              scrollResetKey={replacePageResults ? `${searchRequestKey}:${searchResult.page ?? 1}` : undefined}
+              scrollResetToEnd={scrollToEnd}
             />
+            {replacePageResults && searchResult.key === searchRequestKey && (searchResult.page ?? 1) > 1 ? <div className="flex items-center justify-between border-t border-border px-3 py-2 text-xs text-muted">
+              <button type="button" disabled={loadingMore} className="rounded px-2 py-1 text-brand-ink hover:bg-surface-muted disabled:opacity-50" onMouseDown={(event) => event.preventDefault()} onClick={() => loadPage((searchResult.page ?? 1) - 1)}>{tCommon("previous")}</button>
+              <span role={loadingMore ? "status" : undefined}>{loadingMore ? tUi("loading") : tUi("pageOf", { page: searchResult.page ?? 1, totalPages: searchResult.lastPage ?? 1 })}</span>
+              {loadMoreError ? <span role="alert" className="text-danger">{loadMoreError} <button type="button" className="rounded px-2 py-1" onMouseDown={(event) => event.preventDefault()} onClick={loadMore}>{tCommon("retry")}</button></span> : null}
+            </div> : null}
           </div>
         ) : null}
       </div>

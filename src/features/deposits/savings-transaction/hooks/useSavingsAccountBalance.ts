@@ -28,9 +28,10 @@ export function useSavingsAccountBalance(
     fallbackErrorText: string;
     onErrorMessage: (message: string | null) => void;
     onNotice: (notice: BalanceNotice | null) => void;
+    savingsOnly?: boolean;
   },
 ) {
-  const { fallbackErrorText, onErrorMessage, onNotice } = options;
+  const { fallbackErrorText, onErrorMessage, onNotice, savingsOnly = false } = options;
   const [revision, setRevision] = useState(0);
   const [postingVouchers, setPostingVouchers] = useState(false);
   const [state, setState] = useState<BalanceState>({
@@ -43,7 +44,7 @@ export function useSavingsAccountBalance(
   useEffect(() => {
     if (!accountId) return;
     const controller = new AbortController();
-    fetchSavingsAccountBalance(Number(accountId), controller.signal)
+    fetchSavingsAccountBalance(Number(accountId), controller.signal, savingsOnly)
       .then((next) => {
         if (controller.signal.aborted) return;
         setState({ accountId, revision, data: next, error: false });
@@ -58,7 +59,7 @@ export function useSavingsAccountBalance(
     return () => {
       controller.abort();
     };
-  }, [accountId, revision, fallbackErrorText, onErrorMessage]);
+  }, [accountId, revision, fallbackErrorText, onErrorMessage, savingsOnly]);
 
   const refreshBalance = useCallback(() => {
     setRevision((current) => current + 1);
@@ -79,7 +80,7 @@ export function useSavingsAccountBalance(
         tone: result.warnings.length ? "warning" : "success",
         text: [result.message, ...result.warnings].join(" · "),
       });
-      const next = await fetchSavingsAccountBalance(targetId);
+      const next = await fetchSavingsAccountBalance(targetId, undefined, savingsOnly);
       setState((current) => ({
         accountId,
         revision: current.revision,
@@ -94,7 +95,7 @@ export function useSavingsAccountBalance(
     } finally {
       setPostingVouchers(false);
     }
-  }, [accountId, postingVouchers, onNotice, fallbackErrorText]);
+  }, [accountId, postingVouchers, onNotice, fallbackErrorText, savingsOnly]);
 
   const balance =
     accountId && state.accountId === accountId && state.revision === revision

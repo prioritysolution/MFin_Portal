@@ -1,6 +1,7 @@
 export {
   buildBffSearchParams,
   bffGet,
+  bffGetEnvelope,
   bffMutate,
   isBffAbortError,
   isBffClientError,

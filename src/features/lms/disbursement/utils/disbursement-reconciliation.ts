@@ -1,5 +1,6 @@
 import type { DepositAccount } from "@/features/deposits/savings/types/deposit-account.types";
 import { apiDateToIso } from "@/lib/date-format";
+import { loanFeeStage } from "@/features/los/utils/loan-fees";
 import type {
   DisbursementChargeItem,
   LoanDisbursementPreviewResult,
@@ -12,6 +13,19 @@ export type DisbursementPreviewReconciliation = {
   ok: boolean;
   errors: string[];
 };
+
+export function previewSavingsDestinations(preview: LoanDisbursementPreviewResult | null | undefined) {
+  if (!Array.isArray(preview?.savings_accounts)) return [];
+  return preview.savings_accounts.filter((row) => row && Number.isSafeInteger(row.sb_account_id) && row.sb_account_id > 0 && (row.savings_route_cd === 1 || row.savings_route_cd === 2) && typeof row.account_no === "string" && typeof row.holder_name === "string");
+}
+
+/** Compare the financial terms and each member/slab charge that the operator reviewed. */
+export function disbursementReviewSnapshot(preview: LoanDisbursementPreviewResult): string {
+  return JSON.stringify({
+    terms: [preview.loan_account_id, preview.undisbursed_amount, preview.pending_disbursements, preview.gross_amount, preview.charge_deduction, preview.other_deduction, preview.net_amount, preview.will_be_final, preview.previously_collected_charges_total],
+    charges: preview.charges.map((item) => JSON.stringify([item.loan_charge_id, item.charge_id, item.source, item.member_id, item.slab_id, item.deduct_during_cd, item.charge_amount, item.tax_amount, item.waived_amount, item.net_amount])).sort(),
+  });
+}
 
 /** Exact integer paise conversion without floating-point accumulation drift. */
 export function toPaise(amount: number): number {
@@ -143,8 +157,7 @@ export function reconcileDisbursementPreview(
     return { ok: false, errors };
   }
 
-  let chargesTotalPaise = 0;
-  const stageTotals = [0, 0, 0];
+  const stageTotals = { application: 0, sanction: 0, disbursement: 0 };
   for (const row of preview.charges) {
     if (
       typeof row.charge_amount !== "number" ||
@@ -168,19 +181,18 @@ export function reconcileDisbursementPreview(
         `Charge "${row.charge_name}" net amount (${row.net_amount}) does not match fee + tax - waived.`,
       );
     }
-    chargesTotalPaise += toPaise(row.net_amount);
-    const stage = row.deduct_during_cd === 1 ? 0 : row.deduct_during_cd === 2 || row.deduct_during_cd === 3 ? 1 : row.deduct_during_cd === 4 || row.deduct_during_cd === 5 ? 2 : -1;
-    if (stage < 0) errors.push("Unknown charge deduction stage.");
+    const stage = loanFeeStage(row.deduct_during_cd);
+    if (!stage) errors.push("Unknown charge deduction stage.");
     else stageTotals[stage] += toPaise(row.net_amount);
   }
 
-  if (chargesTotalPaise !== toPaise(preview.charge_deduction)) {
+  if (stageTotals.disbursement !== toPaise(preview.charge_deduction)) {
     errors.push("Sum of charge rows does not match total charge deduction.");
   }
-  const declaredStages = [preview.application_charges_total, preview.sanction_charges_total, preview.disbursement_charges_total];
-  declaredStages.forEach((value, index) => {
-    if (value != null && (!Number.isFinite(value) || toPaise(value) !== stageTotals[index])) errors.push("Charge stage total does not match its rows.");
-  });
+  const declared = preview.disbursement_charges_total;
+  if (declared != null && (!Number.isFinite(declared) || toPaise(declared) !== stageTotals.disbursement)) {
+    errors.push("Disbursement fee total does not match its rows.");
+  }
 
   return { ok: errors.length === 0, errors };
 }

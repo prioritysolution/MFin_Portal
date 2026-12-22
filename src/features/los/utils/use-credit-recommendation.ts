@@ -1,12 +1,13 @@
 ﻿"use client";
 import { useRef, useState } from "react";
-import { creditAssessmentRequestSchema, type CreditAssessmentHistoryRow, type CreditAssessmentRequest } from "../schemas/credit-assessment.schema";
+import { creditAssessmentIdentity, creditAssessmentRequestSchema, type CreditAssessmentHistoryRow, type CreditAssessmentRequest } from "../schemas/credit-assessment.schema";
 import { fetchCreditAssessmentHistory, fetchLoanApplicationDetail, fetchLoanApplicationTimeline, isLosClientError, submitCreditAssessment } from "../services/los-client";
 
-type Draft = { recommendation: CreditAssessmentRequest["recommendation_cd"]; notes: string; amount: string; tenure: string; conditions: string[]; phase: "idle" | "saving" | "uncertain" | "saved"; message: string | null; candidates: number[]; revision: number };
-const empty = (): Draft => ({ recommendation:"approve", notes:"", amount:"", tenure:"", conditions:[], phase:"idle", message:null, candidates:[], revision:0 });
+type AssessmentIdentity = ReturnType<typeof creditAssessmentIdentity>;
+type Draft = { recommendation: CreditAssessmentRequest["recommendation_cd"]; notes: string; amount: string; tenure: string; conditions: string[]; phase: "idle" | "saving" | "uncertain" | "saved"; message: string | null; candidates: AssessmentIdentity[]; savedReference?: AssessmentIdentity; revision: number };
+const empty = (): Draft => ({ recommendation:"approve", notes:"", amount:"", tenure:"", conditions:[], phase:"idle", message:null, candidates:[], savedReference:undefined, revision:0 });
 
-type Pending = { input: CreditAssessmentRequest; before: Set<number>; actorId: number };
+type Pending = { input: CreditAssessmentRequest; before: ReadonlySet<AssessmentIdentity>; actorId: number };
 export function createAssessmentSubmissionGate() {
  const locked = new Set<number>();
  return { begin(id: number) { if (locked.has(id)) return false; locked.add(id); return true; }, end(id: number) { locked.delete(id); } };
@@ -21,11 +22,11 @@ export async function readAllAssessmentHistory(applicationId: number): Promise<C
   if (page >= data.meta.last_page) break;
   page++;
  }
- if (new Set(rows.map((r) => r.audit_id)).size !== rows.length) throw new Error("Inconsistent history");
+ if (new Set(rows.map(creditAssessmentIdentity)).size !== rows.length) throw new Error("Inconsistent history");
  return rows;
 }
-export function findAssessmentCandidates(rows: CreditAssessmentHistoryRow[], pending: Pending): number[] {
- return rows.filter((row) => !pending.before.has(row.audit_id) && (row.assessed_by ?? row.user_id) === pending.actorId && Boolean(row.assessed_at ?? row.created_at) && row.application_id === pending.input.application_id && row.recommendation_cd === pending.input.recommendation_cd && row.assessment_notes === pending.input.assessment_notes && (row.recommended_amount ?? null) === (pending.input.recommended_amount ?? null) && (row.recommended_tenure ?? null) === (pending.input.recommended_tenure ?? null) && JSON.stringify(row.conditions ?? []) === JSON.stringify(pending.input.conditions ?? [])).map((row) => row.audit_id);
+export function findAssessmentCandidates(rows: CreditAssessmentHistoryRow[], pending: Pending): AssessmentIdentity[] {
+ return rows.filter((row) => !pending.before.has(creditAssessmentIdentity(row)) && (row.assessed_by ?? row.user_id) === pending.actorId && Boolean(row.assessed_at ?? row.created_at) && row.application_id === pending.input.application_id && row.recommendation_cd === pending.input.recommendation_cd && row.assessment_notes === pending.input.assessment_notes && (row.recommended_amount ?? null) === (pending.input.recommended_amount ?? null) && (row.recommended_tenure ?? null) === (pending.input.recommended_tenure ?? null) && JSON.stringify(row.conditions ?? []) === JSON.stringify(pending.input.conditions ?? [])).map(creditAssessmentIdentity);
 }
 
 export function useCreditRecommendation(actorId: number | null) {
@@ -43,19 +44,20 @@ export function useCreditRecommendation(actorId: number | null) {
  const save = async (id: number, appliedAmount: number | null) => {
   const draft = get(id);
   if (draft.phase !== "idle" || !locks.current.begin(id)) return;
-  const raw = { application_id:id, recommendation_cd:draft.recommendation, assessment_notes:draft.notes, recommended_amount:draft.amount.trim() ? Number(draft.amount) : null, recommended_tenure:draft.tenure.trim() ? Number(draft.tenure) : null, conditions:draft.conditions };
+  const raw = { application_id:id, recommendation_cd:draft.recommendation, assessment_notes:draft.notes, recommended_amount:draft.amount.trim() || null, recommended_tenure:draft.tenure.trim() ? Number(draft.tenure) : null, conditions:draft.conditions };
   const parsed = creditAssessmentRequestSchema.safeParse(raw);
   if (!parsed.success || appliedAmount == null || !Number.isFinite(appliedAmount) || (parsed.data.recommended_amount != null && parsed.data.recommended_amount > appliedAmount) || actorId == null) { update(id, { message:"invalid" }); locks.current.end(id); return; }
   update(id, { phase:"saving", message:null });
   let baseline: CreditAssessmentHistoryRow[];
   try { baseline = await readAllAssessmentHistory(id); } catch { update(id, { phase:"idle", message:"baselineError" }); locks.current.end(id); return; }
-  pending.current.set(id, { input:parsed.data, before:new Set(baseline.map((row) => row.audit_id)), actorId });
+  pending.current.set(id, { input:parsed.data, before:new Set(baseline.map(creditAssessmentIdentity)), actorId });
   try {
    const saved = await submitCreditAssessment(parsed.data);
-   if (saved.application_id !== id || baseline.some((row) => row.audit_id === saved.audit_id)) throw new Error("Unexpected saved assessment");
+   const savedReference = creditAssessmentIdentity(saved);
+   if (saved.application_id !== id || baseline.some((row) => creditAssessmentIdentity(row) === savedReference)) throw new Error("Unexpected saved assessment");
    pending.current.delete(id);
    const refreshed = await Promise.allSettled([fetchCreditAssessmentHistory(id, 1, 20), fetchLoanApplicationDetail(id), fetchLoanApplicationTimeline(id)]);
-   update(id, { phase:"saved", message:refreshed.some((item) => item.status === "rejected") ? "savedRefreshError" : "saved", revision:Date.now() });
+   update(id, { phase:"saved", message:refreshed.some((item) => item.status === "rejected") ? "savedRefreshError" : "saved", savedReference, revision:Date.now() });
   } catch (error) {
    if (isLosClientError(error) && [401,403,404,422].includes(error.status)) { pending.current.delete(id); update(id, { phase:"idle", message: error.message }); locks.current.end(id); }
    else { update(id, { phase:"uncertain", message:"uncertain" }); await reconcile(id); }

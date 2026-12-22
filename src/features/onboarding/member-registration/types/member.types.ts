@@ -102,6 +102,8 @@ export type Member = {
   nominees: MemberNominee[];
   photoPath: string | null;
   signaturePath: string | null;
+  photoUrl?: string | null;
+  signatureUrl?: string | null;
   foId: number | null;
   foCode: string | null;
   foName: string | null;
@@ -147,6 +149,8 @@ export type MemberListResult = {
 };
 
 export type MemberSaveInput = {
+  photo?: File;
+  signature?: File;
   memberId?: number;
   memberName: string;
   genderCd: number;

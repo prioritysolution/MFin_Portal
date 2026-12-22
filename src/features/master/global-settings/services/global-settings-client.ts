@@ -53,5 +53,6 @@ export async function updateGlobalSetting(
 ): Promise<GlobalSetting> {
   const result = await bffMutate<GlobalSetting>(endpoints.bff.globalSettings, input, { invalidateKeys: [GLOBAL_SETTINGS_CACHE_KEY] });
   if (input.id >= 13 && input.id <= 15 && typeof window !== "undefined") window.dispatchEvent(new Event("mfin:settlement-policy-changed"));
+  if ((input.id === 21 || input.id === 22) && typeof window !== "undefined") window.dispatchEvent(new Event("mfin:savings-entry-settings-changed"));
   return result;
 }

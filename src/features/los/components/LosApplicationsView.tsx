@@ -62,6 +62,7 @@ export function LosApplicationsView({
   branchName = "",
 }: LosApplicationsViewProps) {
   const t = useTranslations("los.applications");
+  const tFees = useTranslations("loanFees");
   const tCommon = useTranslations("common");
   const format = useFormatter();
   const router = useRouter();
@@ -82,9 +83,7 @@ export function LosApplicationsView({
   // Drawers and Modals
   const [selectedAppId, setSelectedAppId] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerInitialTab, setDrawerInitialTab] = useState<"overview" | "timeline" | "eligibility">("overview");
-  const [drawerOpened, setDrawerOpened] = useState(false);
-  useEffect(() => { if (drawerOpen) setDrawerOpened(true); }, [drawerOpen]);
+  const [drawerInitialTab, setDrawerInitialTab] = useState<"overview" | "timeline" | "eligibility" | "charges">("overview");
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [statusApp, setStatusApp] = useState<LoanApplicationRow | null>(null);
 
@@ -156,7 +155,7 @@ export function LosApplicationsView({
 
   function openApplicationDrawer(
     row: LoanApplicationRow,
-    initialTab: "overview" | "timeline" | "eligibility" = "overview",
+    initialTab: "overview" | "timeline" | "eligibility" | "charges" = "overview",
   ) {
     setSelectedAppId(row.application_id);
     setDrawerInitialTab(initialTab);
@@ -174,6 +173,11 @@ export function LosApplicationsView({
           <div>
             <span className="font-bold text-slate-900 block">{row.application_no}</span>
             <span className="text-[11px] text-slate-400">{row.application_date}</span>
+            {Number(row.application_charges_due) > 0 || Number(row.sanction_charges_due) > 0 ? <button type="button"
+              className="mt-1 block text-start text-xs text-brand-ink underline" onClick={() => openApplicationDrawer(row, "charges")}>
+              {Number(row.application_charges_due) > 0 ? <span className="block">{tFees("applicationPayment")} · {money(Number(row.application_charges_due))}</span> : null}
+              {Number(row.sanction_charges_due) > 0 ? <span className="block">{tFees("sanctionPayment")} · {money(Number(row.sanction_charges_due))}</span> : null}
+            </button> : null}
           </div>
         ),
       },
@@ -200,7 +204,7 @@ export function LosApplicationsView({
           <div>
             <span className="font-semibold text-slate-900 block">{row.member_name}</span>
             <span className="text-[11px] text-slate-500">
-              {row.member_ref_code} · {row.cust_type}
+              {row.member_ref_code} · {row.cust_type_cd === 2 && (row.group_id || row.batch_id) ? t("drawer.groupMember") : row.cust_type}
             </span>
           </div>
         ),
@@ -226,7 +230,7 @@ export function LosApplicationsView({
         cell: (row) => (
           <div className="text-right">
             <span className="font-bold text-slate-900 block">{money(row.appl_amount)}</span>
-            <span className="text-[11px] text-slate-500">{row.appl_tenure} Mo · {row.repay_duration}</span>
+            <span className="text-[11px] text-slate-500">{row.appl_tenure} · {row.repay_duration}</span>
           </div>
         ),
       },
@@ -296,7 +300,7 @@ export function LosApplicationsView({
         },
       },
     ],
-    [format, t],
+    [format, t, tFees],
   );
 
   return (
@@ -480,11 +484,16 @@ export function LosApplicationsView({
       />
 
       {/* Full Record Drawer with Child Records & Timeline */}
-      {(drawerOpen || drawerOpened) && <LosApplicationDrawer
+      {drawerOpen && <LosApplicationDrawer
+        key={selectedAppId}
         applicationId={selectedAppId}
         open={drawerOpen}
         initialTab={drawerInitialTab}
         onClose={() => setDrawerOpen(false)}
+        onViewApplication={(id) => {
+          setSelectedAppId(id);
+          setDrawerInitialTab("overview");
+        }}
         onApplicationUpdated={() => {
           void load();
           setSuccessMessage("Application updated");

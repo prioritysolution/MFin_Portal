@@ -1,5 +1,6 @@
 import { endpoints } from "@/lib/api/endpoints";
 import { dedupeRequest } from "@/lib/client/request-dedupe";
+import { bffMutate } from "@/lib/client";
 import type {
   Member,
   MemberListQuery,
@@ -115,14 +116,13 @@ export async function fetchMemberTabCounts(
 }
 
 export async function saveMember(input: MemberSaveInput): Promise<Member | null> {
-  return parse<Member | null>(
-    await fetch(endpoints.bff.memberRegistration, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "save", ...input }),
-    }),
-  );
+  const { photo, signature, ...fields } = input;
+  if (!photo && !signature) return bffMutate<Member | null>(endpoints.bff.memberRegistration, { action: "save", ...fields }, { invalidateKeys: ["members:list:*"] });
+  const form = new FormData();
+  form.set("payload", JSON.stringify({ action: "save", ...fields }));
+  if (photo) form.set("photo", photo);
+  if (signature) form.set("signature", signature);
+  return bffMutate<Member | null>(endpoints.bff.memberRegistration, form, { invalidateKeys: ["members:list:*"] });
 }
 
 export async function updateMemberStatus(memberId: number, statusCd: MemberStatus): Promise<Member | null> {

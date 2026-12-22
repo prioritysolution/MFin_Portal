@@ -100,7 +100,7 @@ test('extended quote metadata, interest_only_balloon schedules, masked batch acc
   repay_type_cd: 3, repay_type: 'Interest Only',
   loan_duration: 2, repay_schedule_cd: 4, repay_schedule: 'Balloon',
   moratorium_days: 0, installment_amount: 10, total_interest: 20, total_repayable: 1020,
-  first_due_date: '2026-11-28', last_due_date: '2026-12-28',
+  schedule_anchor_date: '2026-11-28', first_due_date: '2026-11-28', last_due_date: '2026-12-28',
   total_deductions: 0, application_charges_total: 0, sanction_charges_total: 0, disbursement_charges_total: 0,
   schedule_installment_count: 2, schedule_expected_count: 2, schedule_complete: true,
   schedule_kind: 'interest_only_balloon', schedule_frequency_basis: 'monthly_12',

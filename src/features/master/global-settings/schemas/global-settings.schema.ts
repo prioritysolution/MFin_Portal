@@ -6,7 +6,7 @@ import {
 } from "@/features/master/global-settings/types/global-settings.types";
 
 export function isEditableGlobalSetting(id: number): boolean {
-  return (id >= 1 && id <= 9) || (id >= 13 && id <= 16);
+  return (id >= 1 && id <= 9) || (id >= 13 && id <= 19) || (id >= 21 && id <= 24);
 }
 
 export const globalSettingDtoSchema = z.object({
@@ -38,6 +38,7 @@ export const globalSettingUpdateInputSchema = z
         GLOBAL_SETTING_MAX_INT32,
         `Value must be at most ${GLOBAL_SETTING_MAX_INT32}`,
       ),
+    default_entry_tab: z.number().int().optional(),
   })
   .superRefine((input, ctx) => {
     if (!isEditableGlobalSetting(input.id)) ctx.addIssue({ code: "custom", path: ["id"], message: "This setting is read-only" });
@@ -45,6 +46,13 @@ export const globalSettingUpdateInputSchema = z
     if ((input.id === 13 || input.id === 15) && input.value > 100) ctx.addIssue({ code: "custom", path: ["value"], message: "Percentage must be between 0 and 100" });
     if (input.id === 14 && ![1, 2, 3].includes(input.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Select a premature interest method" });
     if (input.id === 16 && ![0, 1].includes(input.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Select enabled or disabled" });
+    if (input.id === 17 && ![1, 2, 3].includes(input.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Select a disbursement mode" });
+    if (input.id === 18 && ![1, 2].includes(input.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Select a savings destination" });
+    if (input.id === 24 && input.value > 9999) ctx.addIssue({ code: "custom", path: ["value"], message: "Group admission fee must be at most 9999" });
+    if (input.id === 23 && input.value > 9999) ctx.addIssue({ code: "custom", path: ["value"], message: "Individual admission fee must be at most 9999" });
+    if (input.id === 21 && ![1, 2, 3].includes(input.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Select an entry mode" });
+    if (input.id === 22 && ![1, 2].includes(input.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Select a default entry tab" });
+    if (input.default_entry_tab !== undefined && (input.id !== 21 || input.value !== 3 || ![1, 2].includes(input.default_entry_tab))) ctx.addIssue({ code: "custom", path: ["default_entry_tab"], message: "Default tab requires Both mode" });
     if (
       (input.id === 3 || input.id === 4) &&
       input.value > GLOBAL_SETTING_GROUP_LIMIT_MAX
@@ -70,6 +78,9 @@ export type GlobalSettingValidationReason =
   | "settlementRate"
   | "settlementMethod"
   | "closureInterest"
+  | "groupAdmissionFee"
+  | "entryMode"
+  | "disbursementDefault"
   | "groupMax127"
   | "groupMinExceedsMax"
   | "shareFacePositive"
@@ -100,6 +111,9 @@ export function validateGlobalSettingValue(
   if ((id === 13 || id === 15) && value > 100) return "settlementRate";
   if (id === 14 && ![1, 2, 3].includes(value)) return "settlementMethod";
   if (id === 16 && ![0, 1].includes(value)) return "closureInterest";
+  if ((id === 17 && ![1, 2, 3].includes(value)) || (id === 18 && ![1, 2].includes(value))) return "disbursementDefault";
+  if ((id === 23 || id === 24) && value > 9999) return "groupAdmissionFee";
+  if ((id === 21 && ![1, 2, 3].includes(value)) || (id === 22 && ![1, 2].includes(value))) return "entryMode";
 
   if (id === 3 || id === 4) {
     if (value > GLOBAL_SETTING_GROUP_LIMIT_MAX) return "groupMax127";

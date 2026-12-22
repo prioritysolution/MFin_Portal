@@ -14,6 +14,8 @@ import { Textarea } from "@/components/ui/Textarea";
 import type { LoanApplicationProject } from "../../types/los.types";
 import { parseRupeesToPaise } from "../utils/loan-calculations";
 import { approveProject, fetchProjects } from "../../services/los-client";
+import { fetchMemberLocations } from "@/features/onboarding/member-location/services/member-location-client";
+import type { MemberLocation } from "@/features/onboarding/member-location/types/member-location.types";
 
 const approvalsInFlight = new Set<number>();
 
@@ -23,6 +25,9 @@ export type ProjectFormDraft = {
   projectCategory: string;
   businessActivity: string;
   projectAddress: string;
+  memberLocId?: number;
+  locationMemberId?: number;
+  addressTypeCd?: number | null;
   totalProjectCost: string;
   applicantContribution: string;
   otherFunding: string;
@@ -60,6 +65,8 @@ export function projectDetailsValid(draft: ProjectFormDraft): boolean {
   const revenue = (draft.expectedMonthlyRevenue ?? "").trim();
   const expenditure = (draft.expectedMonthlyExpenditure ?? "").trim();
   if ((Boolean(revenue) !== Boolean(expenditure)) || (revenue && (!validProjectAmount(revenue) || !validProjectAmount(expenditure)))) return false;
+  const amounts = [draft.totalProjectCost, draft.applicantContribution, draft.otherFunding, draft.proposedLoanAmount, draft.existingMonthlyIncome];
+  if (amounts.some((amount) => amount.trim() && !validProjectAmount(amount.trim()))) return false;
   return [[draft.latitude, -90, 90], [draft.longitude, -180, 180]].every(([raw, min, max]) => {
     if (typeof raw !== "string" || !raw.trim()) return true;
     const value = Number(raw);
@@ -72,11 +79,12 @@ export function projectIncomePayload(draft: ProjectFormDraft, saved?: LoanApplic
   const expenditure = (draft.expectedMonthlyExpenditure ?? "").trim();
   if (revenue && expenditure) return { expected_monthly_revenue: Number(revenue), expected_monthly_expenditure: Number(expenditure) };
   if (saved && (saved.expected_monthly_revenue != null || saved.expected_monthly_expenditure != null)) return { expected_monthly_revenue: null, expected_monthly_expenditure: null };
-  return draft.expectedMonthlyNetIncome.trim() ? { expected_monthly_net_income: Number(draft.expectedMonthlyNetIncome) } : {};
+  return {};
 }
 
 export function projectExtraFields(draft: ProjectFormDraft) {
   return {
+    ...(draft.memberLocId ? { member_loc_id: draft.memberLocId, add_type_cd: draft.addressTypeCd ?? undefined } : draft.addressTypeCd === null ? { add_type_cd: null } : {}),
     latitude: draft.latitude?.trim() ? Number(draft.latitude) : undefined,
     longitude: draft.longitude?.trim() ? Number(draft.longitude) : undefined,
     project_start_date: draft.projectStartDate || undefined,
@@ -93,28 +101,53 @@ export function projectFundingExceedsCost(draft: ProjectFormDraft): boolean {
 
 export function LoanProjectsSection({
   applicationId,
+  memberId,
   persistedProject,
   draft,
   onChangeDraft,
   onSavePersistedProject,
   savingChild,
   canApproveProject = false,
+  calculatedForecast = true,
   onProjectRefreshed,
   onApprovalBusyChange,
 }: {
   applicationId: number | null;
+  memberId?: number | null;
   persistedProject: LoanApplicationProject | null;
   draft: ProjectFormDraft;
   onChangeDraft: (updater: (prev: ProjectFormDraft) => ProjectFormDraft) => void;
   onSavePersistedProject: (draft: ProjectFormDraft) => Promise<void>;
   savingChild: boolean;
   canApproveProject?: boolean;
+  calculatedForecast?: boolean;
   onProjectRefreshed?: (project: LoanApplicationProject) => void;
   onApprovalBusyChange?: (busy: boolean) => void;
 }) {
   const t = useTranslations("los.applications.workspace.projects");
+  const tVisit = useTranslations("loanModule.screens.fieldVerification.visit");
   const format = useFormatter();
   const [error, setError] = useState<string | null>(null);
+  const [locations, setLocations] = useState<MemberLocation[]>([]);
+  const [locationsLoading, setLocationsLoading] = useState(false);
+  const [locationsError, setLocationsError] = useState(false);
+  const [locationsRetry, setLocationsRetry] = useState(0);
+  useEffect(() => {
+    if (memberId && draft.memberLocId && draft.locationMemberId !== memberId) {
+      onChangeDraft((prev) => ({ ...prev, memberLocId: undefined, locationMemberId: undefined, addressTypeCd: null, projectAddress: "" }));
+    }
+  }, [draft.memberLocId, draft.locationMemberId, memberId, onChangeDraft]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLocations([]); setLocationsError(false);
+    if (!memberId) { setLocationsLoading(false); return () => controller.abort(); }
+    setLocationsLoading(true);
+    fetchMemberLocations({ memberId, isActive: true, page: 1, perPage: 50 }, controller.signal)
+      .then((result) => { if (!controller.signal.aborted) setLocations(result.items.filter((item) => item.memberId === memberId && item.isActive)); })
+      .catch(() => { if (!controller.signal.aborted) setLocationsError(true); })
+      .finally(() => { if (!controller.signal.aborted) setLocationsLoading(false); });
+    return () => controller.abort();
+  }, [memberId, locationsRetry]);
   const [savedNotice, setSavedNotice] = useState(false);
   const [approvalRemarks, setApprovalRemarks] = useState("");
   const [approvalBusy, setApprovalBusy] = useState(false);
@@ -182,6 +215,12 @@ export function LoanProjectsSection({
   const revenue = (draft.expectedMonthlyRevenue ?? "").trim();
   const expenditure = (draft.expectedMonthlyExpenditure ?? "").trim();
   const projectedNet = validProjectAmount(revenue) && validProjectAmount(expenditure) ? Number(parseRupeesToPaise(revenue) - parseRupeesToPaise(expenditure)) / 100 : null;
+  const forecastMatchesSaved = projectedNet != null && persistedProject?.expected_monthly_revenue != null &&
+    persistedProject.expected_monthly_expenditure != null &&
+    Number(revenue) === Number(persistedProject.expected_monthly_revenue) &&
+    Number(expenditure) === Number(persistedProject.expected_monthly_expenditure);
+  const monthlyNet = forecastMatchesSaved ? persistedProject?.expected_monthly_net_income ?? projectedNet : projectedNet;
+  const netDisplay = hasRevenuePair || clearingSavedRevenuePair ? String(monthlyNet ?? "") : draft.expectedMonthlyNetIncome;
 
   const refreshApproval = async () => {
     if (!applicationId || !persistedProject) throw new Error(t("approvalUncertain"));
@@ -276,6 +315,29 @@ export function LoanProjectsSection({
         />
       </div>
 
+      <SelectField label={t("registeredAddress")} value={draft.locationMemberId === memberId && draft.memberLocId ? String(draft.memberLocId) : ""} disabled={!memberId || locationsLoading} options={[{ value: "", label: t("manualAddress") }, ...locations.map((location) => ({ value: String(location.memberLocId), label: `${location.addTypeDesc ?? ""} · ${location.fullAddress ?? location.addressLine1}` }))]} onChange={(value) => {
+        const location = locations.find((item) => String(item.memberLocId) === value);
+        onChangeDraft((prev) => location ? { ...prev, memberLocId: location.memberLocId, locationMemberId: location.memberId, addressTypeCd: location.addTypeCd, projectAddress: location.fullAddress ?? location.addressLine1 } : { ...prev, memberLocId: undefined, locationMemberId: undefined, addressTypeCd: null });
+      }} />
+      {locationsError ? <div className="flex items-center gap-2 text-xs text-red-600"><span>{t("addressLoadError")}</span><Button type="button" size="sm" variant="secondary" onClick={() => setLocationsRetry((value) => value + 1)}>{t("retryAddresses")}</Button></div> : null}
+      {!locationsLoading && !locationsError ? <p className="text-xs text-muted">{!memberId ? t("selectBorrowerForAddress") : locations.length === 0 ? t("noRegisteredAddresses") : t("addressSelectionHint")}</p> : null}
+      {persistedProject?.add_type_name && !draft.memberLocId && draft.addressTypeCd !== null ? <p className="text-xs text-muted">{t("registeredAddress")}: {persistedProject.add_type_name}</p> : null}
+      <FormField label={t("address")}>
+        <Textarea
+          rows={2}
+          value={draft.projectAddress}
+          readOnly={Boolean(draft.memberLocId && draft.locationMemberId === memberId)}
+          placeholder={t("addressPlaceholder")}
+          onChange={(e) =>
+            onChangeDraft((prev) => ({
+              ...prev,
+              projectAddress: e.target.value,
+              addressTypeCd: null,
+            }))
+          }
+        />
+      </FormField>
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <TextField
           label={t("totalCost")}
@@ -307,13 +369,12 @@ export function LoanProjectsSection({
         <TextField label={t("expectedRevenue")} value={draft.expectedMonthlyRevenue ?? ""} restrict="decimal" onChange={(value) => onChangeDraft((prev) => ({ ...prev, expectedMonthlyRevenue: value }))} />
         <TextField label={t("expectedExpenditure")} value={draft.expectedMonthlyExpenditure ?? ""} restrict="decimal" onChange={(value) => onChangeDraft((prev) => ({ ...prev, expectedMonthlyExpenditure: value }))} />
       </div>
-      <p className="text-xs text-muted">{t("revenuePairHint")}</p>
-      {clearingSavedRevenuePair ? <p className="text-xs text-muted">{t("saveClearedRevenueHint")}</p> : null}
+      <p className="text-xs text-muted">{calculatedForecast ? tVisit("forecastHelp") : t("revenuePairHint")}</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <TextField
           label={t("expectedMonthlyNetIncome")}
-          value={hasRevenuePair ? (projectedNet == null ? "" : String(projectedNet)) : draft.expectedMonthlyNetIncome}
-          readOnly={hasRevenuePair || clearingSavedRevenuePair}
+          value={netDisplay}
+          readOnly={calculatedForecast || hasRevenuePair || clearingSavedRevenuePair}
           restrict="decimal"
           onChange={(v) =>
             onChangeDraft((prev) => ({ ...prev, expectedMonthlyNetIncome: v }))
@@ -336,19 +397,6 @@ export function LoanProjectsSection({
       </div>
 
       <TextField label={t("otherFunding")} value={draft.otherFunding} restrict="decimal" onChange={(v) => onChangeDraft((prev) => ({ ...prev, otherFunding: v }))} />
-      <FormField label={t("address")}>
-        <Textarea
-          rows={2}
-          value={draft.projectAddress}
-          placeholder={t("addressPlaceholder")}
-          onChange={(e) =>
-            onChangeDraft((prev) => ({
-              ...prev,
-              projectAddress: e.target.value,
-            }))
-          }
-        />
-      </FormField>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <TextField label={t("latitude")} value={draft.latitude ?? ""} onChange={(value) => onChangeDraft((prev) => ({ ...prev, latitude: value }))} />
@@ -357,7 +405,7 @@ export function LoanProjectsSection({
         <SelectField label={t("existingProject")} value={draft.existingProject ?? ""} options={[{value:"1",label:t("yes")},{value:"0",label:t("no")}]} onChange={(value) => onChangeDraft((prev) => ({ ...prev, existingProject: value === "1" ? "1" : value === "0" ? "0" : "" }))} />
       </div>
 
-      <Alert tone="info">{t("feasibilityNote")}</Alert>
+      <p className="text-xs text-muted">{t("feasibilityNote")}</p>
       {persistedProject ? <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
         <p className="font-semibold">{t("feasibilityTitle")}</p>
         {persistedProject.feasibility_approved_by === undefined || persistedProject.feasibility_approved_at === undefined ? <p>{t("approvalUnknown")}</p> : persistedProject.feasibility_approved_by && persistedProject.feasibility_approved_at ? <><p>{t("approvalApproved", { id: persistedProject.feasibility_approved_by, date: persistedProject.feasibility_approved_at })}</p>{persistedProject.feasibility_approval_remarks ? <p>{persistedProject.feasibility_approval_remarks}</p> : null}</> : <p>{t("approvalPending")}</p>}

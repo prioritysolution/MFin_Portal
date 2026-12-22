@@ -3,9 +3,12 @@
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { UserRound, Users, X } from "lucide-react";
+import { UserRound, Users, Wallet, X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { bffGet, clearDedupe, isBffClientError } from "@/lib/client";
 import { SectionTabs } from "@/components/shared/SectionTabs";
+import { DataTableSkeleton, PageFormSkeleton } from "@/components/shared/skeletons";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { PageToast, useToastNotice, useToastText } from "@/components/ui/PageToast";
@@ -77,8 +80,27 @@ export function SavingsTransactionView({
   const t = useTranslations("deposits.savingsTransaction");
   const { money } = useSavingsTransactionLabels();
   const { businessDate: today } = useBusinessDay();
-
-  const tab = useSearchParams().get("tab") === "group" ? "group" : "individual";
+  const searchParams = useSearchParams();
+  const [entryOptions, setEntryOptions] = useState<{ allowed_entry_tabs: number[]; default_entry_tab: number; show_entry_tabs: boolean } | null>(null);
+  const [entryError, setEntryError] = useState<string | null>(null);
+  const [entryRefresh, setEntryRefresh] = useState(0);
+  const tEntry = useTranslations("savingsEntryConfig");
+  const tPaymentOptions = useTranslations("savingsPaymentOptions");
+  useEffect(() => {
+    const refresh = () => setEntryRefresh((value) => value + 1);
+    window.addEventListener("mfin:savings-entry-settings-changed", refresh);
+    return () => window.removeEventListener("mfin:savings-entry-settings-changed", refresh);
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    setEntryError(null);
+    void bffGet<{ allowed_entry_tabs: number[]; default_entry_tab: number; show_entry_tabs: boolean }>("/api/deposits/savings-transactions/entry-options", { signal: controller.signal, dedupeKey: "savings:entry-options", ttlMs: 0, scope: "auth", timeoutMs: 12_000 }).then((result) => { if (!controller.signal.aborted) setEntryOptions(result); }).catch((error: unknown) => { if (!controller.signal.aborted) setEntryError(isBffClientError(error) ? error.message : tEntry("loadError")); });
+    return () => controller.abort();
+  }, [entryRefresh, tEntry]);
+  const requestedTab = searchParams.get("tab");
+  const requestedCode = requestedTab === "group" ? 2 : requestedTab === "individual" ? 1 : null;
+  const tabCode = requestedCode && entryOptions?.allowed_entry_tabs.includes(requestedCode) ? requestedCode : entryOptions?.default_entry_tab ?? 1;
+  const tab = tabCode === 2 ? "group" : "individual";
   const groupView = tab === "group";
   const [groupTabVisited, setGroupTabVisited] = useState(groupView);
   useEffect(() => {
@@ -88,7 +110,7 @@ export function SavingsTransactionView({
   const [entryGroup, setEntryGroup] = useState<Group | null>(null);
   const [groupMembers, setGroupMembers] = useState<GroupCollectionMember[]>([]);
   const [groupEntryLocked, setGroupEntryLocked] = useState(false);
-  const [groupEntryExpanded, setGroupEntryExpanded] = useState(false);
+  const [groupEntryExpanded, setGroupEntryExpanded] = useState(true);
   const [viewingBatch, setViewingBatch] = useState<GroupCollectionBatchSummary | null>(null);
 
   const [notice, setNotice] = useToastNotice();
@@ -105,13 +127,14 @@ export function SavingsTransactionView({
   );
   const [depositModeOptions, setDepositModeOptions] = useState<
     { value: DepositTransMode; label: string }[]
-  >(() => [
-    { value: "CA", label: t("modes.CA") },
-    { value: "OL", label: t("modes.OL") },
-  ]);
+  >([]);
+  const [paymentOptionsStatus, setPaymentOptionsStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [paymentOptionsRevision, setPaymentOptionsRevision] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
+    setPaymentOptionsStatus("loading");
+    setDepositModeOptions([]);
     async function loadOptions() {
       let paymentModesLoaded = true;
       const [types, depositTypes, paymentModes] = await fetchApplOptionsBatch(
@@ -135,9 +158,9 @@ export function SavingsTransactionView({
           ]),
         );
       if (controller.signal.aborted) return;
-      if (paymentModesLoaded) {
-        setDepositModeOptions(buildDepositModeOptions(paymentModes, (code) => t(`modes.${code}`)));
-      }
+      const activeModes = paymentModesLoaded ? buildDepositModeOptions(paymentModes, (code) => t(`modes.${code}`)) : [];
+      setDepositModeOptions(activeModes);
+      setPaymentOptionsStatus(activeModes.length ? "ready" : "unavailable");
       const mappedTypes = types
         .filter(
           (option) => option.optCode === TRANS_DEPOSIT || option.optCode === TRANS_WITHDRAWAL,
@@ -170,7 +193,7 @@ export function SavingsTransactionView({
     return () => {
       controller.abort();
     };
-  }, [t]);
+  }, [paymentOptionsRevision, t]);
 
   const clearAccountError = useCallback(() => setFormError(null), [setFormError]);
 
@@ -186,6 +209,7 @@ export function SavingsTransactionView({
     refreshBalance,
     postVouchers,
   } = useSavingsAccountBalance(selection.accountId, {
+    savingsOnly: transactionType === TRANS_WITHDRAWAL,
     fallbackErrorText: t("form.accountRequired"),
     onErrorMessage: setFormError,
     onNotice: setNotice,
@@ -194,7 +218,7 @@ export function SavingsTransactionView({
   const history = useSavingsTransactionList({
     groupView,
     transactionType,
-    scopeAccountId: selection.scopeAccountId,
+    scopeAccountId: transactionType === TRANS_WITHDRAWAL ? (selection.selected?.accountId ?? selection.scopeAccountId) : selection.scopeAccountId,
     today,
     batchListFailedMessage: t("bulk.batchListFailed"),
     emptyTableMessage: t("table.empty"),
@@ -213,6 +237,14 @@ export function SavingsTransactionView({
 
   return (
     <div className="flex flex-col gap-4">
+      {transactionType === TRANS_WITHDRAWAL ? <header className="flex items-start gap-3"><span className="rounded-lg bg-emerald-100 p-2 text-emerald-700"><Wallet className="h-6 w-6" /></span><div><h1 className="text-xl font-bold text-foreground">{t("pages.withdrawal")}</h1><p className="text-sm text-muted">{t("table.description")}</p></div></header> : null}
+      {entryError ? <Alert tone="error">{entryError} <Button type="button" size="sm" variant="secondary" onClick={() => setEntryRefresh((value) => value + 1)}>{tEntry("retry")}</Button></Alert> : null}
+      {!entryOptions ? (!entryError ? <div aria-label={tEntry("loading")} className="space-y-4">
+        <div className="flex gap-3"><Skeleton className="h-14 w-44 sm:w-64" rounded="xl" /><Skeleton className="h-14 w-44 sm:w-64" rounded="xl" /></div>
+        <PageFormSkeleton fields={6} showChecks={false} />
+        <DataTableSkeleton rows={4} columns={5} showHeading />
+      </div> : null) : <>
+      {entryOptions.show_entry_tabs ? (
       <SectionTabs<"individual" | "group">
         label={t("tabs.label")}
         activeId={tab}
@@ -227,16 +259,18 @@ export function SavingsTransactionView({
           if (value === "group") {
             url.searchParams.set("tab", "group");
           } else {
-            url.searchParams.delete("tab");
+            url.searchParams.set("tab", "individual");
           }
           window.history.replaceState(null, "", url);
           setViewingBatch(null);
           history.resetForTab(value === "group");
         }}
       />
+      ) : null}
       <PageToast message={notice?.text ?? null} tone={notice?.tone} />
       <PageToast message={formError} tone="error" />
       {!writesEnabled && <Alert tone="warning">{t("writesUnavailable")}</Alert>}
+      {transactionType === TRANS_DEPOSIT && paymentOptionsStatus === "unavailable" ? <Alert tone="warning">{tPaymentOptions("unavailable")} <Button type="button" size="sm" variant="secondary" onClick={() => { clearDedupe("master:appl-options*"); setPaymentOptionsRevision((value) => value + 1); }}>{tPaymentOptions("retry")}</Button></Alert> : null}
       {tab === "individual" &&
       selection.scopeAccountId != null &&
       selection.scopeAccount?.depositTypeCd === TERM_DEPOSIT_TYPE ? (
@@ -351,6 +385,7 @@ export function SavingsTransactionView({
       />
 
       <SavingsTransactionHistory
+        withdrawal={transactionType === TRANS_WITHDRAWAL}
         groupView={groupView}
         rows={history.rows}
         batchRows={history.batchRows}
@@ -381,6 +416,7 @@ export function SavingsTransactionView({
           onClose={print.close}
         />
       ) : null}
+      </>}
     </div>
   );
 }

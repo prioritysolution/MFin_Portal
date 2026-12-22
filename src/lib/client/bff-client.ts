@@ -139,10 +139,10 @@ function mapBffErrorCode(status: number, payloadCode?: string): BffErrorCode {
   return "UNEXPECTED";
 }
 
-export async function parseBffEnvelope<T>(response: Response): Promise<T> {
+async function readBffEnvelope<T>(response: Response): Promise<BffEnvelope<T>> {
   let payload: BffEnvelope<T> = {};
   try {
-    payload = (await response.json()) as BffEnvelope<T>;
+    payload = ((await response.json()) as BffEnvelope<T> | null) ?? {};
   } catch {
     payload = {};
   }
@@ -156,7 +156,11 @@ export async function parseBffEnvelope<T>(response: Response): Promise<T> {
     } satisfies BffClientError;
   }
 
-  return payload.data as T;
+  return payload;
+}
+
+export async function parseBffEnvelope<T>(response: Response): Promise<T> {
+  return (await readBffEnvelope<T>(response)).data as T;
 }
 
 function createRequestSignal(
@@ -202,6 +206,7 @@ async function fetchBffJson<T>(
   init: RequestInit,
   externalSignal?: AbortSignal,
   timeoutMs: number | false = DEFAULT_BFF_TIMEOUT_MS,
+  parse: (response: Response) => Promise<T> = parseBffEnvelope,
 ): Promise<T> {
   const { signal, cleanup } = createRequestSignal(externalSignal, timeoutMs);
   try {
@@ -212,7 +217,7 @@ async function fetchBffJson<T>(
       headers: { Accept: "application/json", ...init.headers },
       signal,
     });
-    return await parseBffEnvelope<T>(response);
+    return await parse(response);
   } catch (error) {
     if (externalSignal?.aborted || isBffAbortError(error)) {
       throw error instanceof DOMException && error.name === "AbortError"
@@ -248,16 +253,24 @@ export type BffGetOptions = {
   clone?: boolean;
 };
 
-export function bffGet<T>(url: string, options: BffGetOptions = {}): Promise<T> {
+function getBffJson<T>(url: string, options: BffGetOptions, parse: (response: Response) => Promise<T>): Promise<T> {
   const { signal, timeoutMs, dedupeKey, ttlMs = 0, scope, clone } = options;
   if (dedupeKey) {
     return dedupeRequest<T>(
       dedupeKey,
-      (sharedSignal) => fetchBffJson<T>(url, { method: "GET" }, sharedSignal, timeoutMs),
+      (sharedSignal) => fetchBffJson(url, { method: "GET" }, sharedSignal, timeoutMs, parse),
       { ttlMs, signal: signal, scope, clone },
     );
   }
-  return fetchBffJson<T>(url, { method: "GET" }, signal, timeoutMs);
+  return fetchBffJson(url, { method: "GET" }, signal, timeoutMs, parse);
+}
+
+export function bffGet<T>(url: string, options: BffGetOptions = {}): Promise<T> {
+  return getBffJson(url, options, parseBffEnvelope<T>);
+}
+
+export function bffGetEnvelope<T>(url: string, options: BffGetOptions = {}): Promise<BffEnvelope<T>> {
+  return getBffJson(url, options, readBffEnvelope<T>);
 }
 
 export type BffMutateOptions = {

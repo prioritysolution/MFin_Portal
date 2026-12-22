@@ -49,6 +49,9 @@ export type Group = {
   foCode: string | null;
   foName: string | null;
   admFees: number | null;
+  admFeePayModeCd?: number | null;
+  admFeeVoucherId?: number | null;
+  admFeeVoucherNo?: string | null;
   remarks: string | null;
   kycCount: number;
   kycVerifiedCount: number;
@@ -118,12 +121,18 @@ export type GroupSaveInput = {
   gradeDate?: string | null;
   foId?: number | null;
   admFees?: number | null;
+  admFeePayModeCd?: number | null;
   remarks?: string | null;
   statusCd?: 1 | 2;
   isActive?: boolean;
   presidentMemberId?: number | null;
   secretaryMemberId?: number | null;
   treasurerMemberId?: number | null;
+};
+
+export type GroupAdmissionFeeOptions = {
+  defaultAmount: number;
+  paymentModes: { code: number; label: string }[];
 };
 
 export type GroupFilterValues = {

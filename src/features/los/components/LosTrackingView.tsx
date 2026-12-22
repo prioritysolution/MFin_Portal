@@ -11,8 +11,6 @@ import { Button } from "@/components/ui/Button";
 import { SelectField } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 import { loanModulePage } from "@/features/loan/loan-screen.data";
-import { fetchMember360 } from "@/features/onboarding/member-360/services/member-360-client";
-import type { Member360KycDocument } from "@/features/onboarding/member-360/types/member-360.types";
 import { LoanLifecycleTimeline } from "./LoanLifecycleTimeline";
 import {
   fetchLoanApplicationDetail,
@@ -85,8 +83,8 @@ export function LosTrackingView({
   const [batchSiblings, setBatchSiblings] = useState<LoanApplicationRow[]>([]);
   const [timelineDetail, setTimelineDetail] = useState<LoanApplicationDetail | null>(null);
   const [timelineEvents, setTimelineEvents] = useState<LoanApplicationTimelineEvent[]>([]);
-  const [timelineKyc, setTimelineKyc] = useState<Member360KycDocument[]>([]);
   const [loadingTimeline, setLoadingTimeline] = useState(false);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
   const modalAbortRef = useRef<AbortController | null>(null);
 
   const pageMeta = useMemo(
@@ -162,14 +160,14 @@ export function LosTrackingView({
   );
 
   const loadMemberTimeline = useCallback(
-    async (applicationId: number, fallbackRefCode?: string | null) => {
+    async (applicationId: number) => {
       modalAbortRef.current?.abort();
       const controller = new AbortController();
       modalAbortRef.current = controller;
 
       setLoadingTimeline(true);
+      setTimelineError(null);
       setTimelineDetail(null);
-      setTimelineKyc([]);
 
       try {
         const [evts, detailRes] = await Promise.all([
@@ -180,20 +178,16 @@ export function LosTrackingView({
         setTimelineEvents(Array.isArray(evts) ? evts : []);
         setTimelineDetail(detailRes);
 
-        const refCode = detailRes?.member_ref_code ?? fallbackRefCode;
-        if (refCode) {
-          const m360 = await fetchMember360(refCode, 0, controller.signal).catch(() => null);
-          if (!controller.signal.aborted && m360?.kyc) {
-            setTimelineKyc(m360.kyc);
-          }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setTimelineEvents([]);
+          setTimelineError(isLosClientError(error) ? error.message : tModule("loadError"));
         }
-      } catch {
-        if (!controller.signal.aborted) setTimelineEvents([]);
       } finally {
         if (!controller.signal.aborted) setLoadingTimeline(false);
       }
     },
-    [],
+    [tModule],
   );
 
   const handleOpenTimeline = async (app: LoanApplicationRow) => {
@@ -212,7 +206,7 @@ export function LosTrackingView({
         .catch(() => setBatchSiblings([]));
     }
 
-    await loadMemberTimeline(app.application_id, app.member_ref_code);
+    await loadMemberTimeline(app.application_id);
   };
 
   const stageLabel = useCallback(
@@ -406,8 +400,7 @@ export function LosTrackingView({
                     const id = Number(val);
                     if (id > 0) {
                       setSelectedBatchAppId(id);
-                      const match = batchSiblings.find((s) => s.application_id === id);
-                      void loadMemberTimeline(id, match?.member_ref_code);
+                      void loadMemberTimeline(id);
                     }
                   }}
                 />
@@ -415,13 +408,18 @@ export function LosTrackingView({
             </div>
           ) : null}
 
-          <LoanLifecycleTimeline
+          {timelineError ? <Alert tone="error">
+            <p>{timelineError}</p>
+            <Button size="sm" variant="secondary" className="mt-2" onClick={() => {
+              const id = selectedBatchAppId ?? trackingApp?.application_id;
+              if (id) void loadMemberTimeline(id);
+            }}>{tCommon("retry")}</Button>
+          </Alert> : <LoanLifecycleTimeline
             application={displayedApp}
             detail={timelineDetail}
             events={timelineEvents}
-            kycDocs={timelineKyc}
             loading={loadingTimeline}
-          />
+          />}
         </div>
       </Modal>
     </ModulePageShell>

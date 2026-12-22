@@ -20,7 +20,7 @@ export function useLoanQuotation(params: {
   const { principal, tenure, scheme, slab, applicationDate, memberId, purposeId, scope } = params;
   const schedule = slab?.repayScheduleCd ?? scheme?.repayScheduleCd;
   const duration = schemeRepaymentDuration(scheme, slab?.repayScheduleCd);
-  const input: LoanApplicationQuoteInput | null = scheme && slab && memberId && duration && applicationDate && principal > 0 && tenure > 0 && (!slab.maxDuration || tenure <= slab.maxDuration)
+  const input: LoanApplicationQuoteInput | null = scheme && slab && memberId && duration && applicationDate && principal > 0 && Number.isInteger(tenure) && tenure > 0 && tenure <= 600 && (!slab.maxDuration || tenure <= slab.maxDuration)
     ? { scheme_id: scheme.id, application_date: applicationDate, appl_amount: principal, appl_tenure: tenure, repay_duration_cd: duration, ...(purposeId ? { purpose_id: purposeId } : {}), member_id: memberId } : null;
   const key = input ? JSON.stringify([input, slab?.id, schedule, scope]) : "";
   const [attempt, setAttempt] = useState(0);

@@ -114,6 +114,7 @@ export function SearchPickerModal<T>({
 }: SearchPickerModalProps<T>) {
   const tCommon = useTranslations("common");
   const tUi = useTranslations("ui");
+  const tColumns = useTranslations("deposits.savingsTransaction.picker.columns");
   const listId = useId();
 
   const [draft, setDraft] = useState(initialKeyword.trim());
@@ -456,6 +457,36 @@ export function SearchPickerModal<T>({
             title={emptyTitle ?? tUi("emptyTitle")}
             message={emptyMessage ?? tUi("emptyMessage")}
           />
+        ) : items.length > 0 && selectionMode === "single" && !renderRowExtra ? (
+          <div className="max-h-[28rem] overflow-auto rounded-xl border border-border">
+            <table className="w-full min-w-[32rem] text-start text-sm" aria-label={title} aria-busy={loading || undefined}>
+              <thead className="sticky top-0 z-10 bg-surface-muted text-xs uppercase text-muted">
+                <tr>
+                  <th scope="col" className="px-3 py-2 text-start">{tColumns("code")}</th>
+                  <th scope="col" className="px-3 py-2 text-start">{tColumns("name")}</th>
+                  {items.some((item) => item.group) ? <th scope="col" className="px-3 py-2 text-start">{tColumns("group")}</th> : null}
+                  <th scope="col" className="px-3 py-2 text-end">{tColumns("action")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => {
+                  const selected = selectedSet.has(String(item.id));
+                  return <tr key={item.id} className="border-t border-border hover:bg-surface-muted/50">
+                    <td className="px-3 py-2 font-mono text-xs text-muted">{item.code || "—"}</td>
+                    <td className="px-3 py-2">
+                      <div className="font-semibold text-foreground">{item.label}</div>
+                      {item.subtitle ? <div className="text-xs text-muted">{item.subtitle}</div> : null}
+                      {item.meta ? <div className="text-xs text-muted">{item.meta}</div> : null}
+                      {item.badge ? <Badge tone={item.badge.tone ?? "neutral"} caps={false}>{item.badge.label}</Badge> : null}
+                      {item.disabledReason ? <div className="text-xs text-amber-700">{item.disabledReason}</div> : null}
+                    </td>
+                    {items.some((row) => row.group) ? <td className="px-3 py-2 text-xs text-muted">{item.group || "—"}</td> : null}
+                    <td className="px-3 py-2 text-end"><Button type="button" size="sm" variant={selected ? "success" : "primary"} icon={Check} disabled={item.disabled || loading} aria-label={`${selected ? tUi("searchSelected") : tUi("searchSelect")} ${item.label}${item.code ? ` (${item.code})` : ""}`} onClick={() => onSelectSingle?.(item)}>{selected ? tUi("searchSelected") : tUi("searchSelect")}</Button></td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
         ) : items.length > 0 ? (
           <ul
             id={listId}
@@ -529,6 +560,7 @@ export function SearchPickerModal<T>({
                           {item.meta}
                         </p>
                       ) : null}
+                      {item.group ? <p className="mt-0.5 truncate text-xs text-muted-soft">{item.group}</p> : null}
                       {item.disabledReason ? (
                         <p className="mt-1 text-xs text-amber-700">
                           {item.disabledReason}

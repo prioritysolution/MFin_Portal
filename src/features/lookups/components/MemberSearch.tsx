@@ -8,7 +8,6 @@ import {
   AsyncSearchField,
   SearchPickerModal,
   type SearchFilterDef,
-  type SearchResultItem,
 } from "@/components/shared/search";
 import {
   exactLookupMember,
@@ -60,7 +59,7 @@ export function MemberPickerModal({
   showBranchFilter = false,
   showCenterFilter = false,
   showStatusFilter = false,
-  autoLoadOnOpen = false,
+  autoLoadOnOpen = true,
   onSelect,
   onSelectMultiple,
 }: MemberPickerModalProps) {
@@ -230,6 +229,7 @@ export function MemberPickerModal({
       emptyMessage={tPicker("picker.emptyHint")}
       loadErrorMessage={tPicker("picker.loadError")}
       autoLoadOnOpen={autoLoadOnOpen}
+      perPage={50}
       onSelectSingle={(item) => {
         onSelect?.(item.raw);
       }}
@@ -302,7 +302,7 @@ export function MemberSearch({
   emptyMessage,
   minCharsMessage,
   errorMessage,
-  resultLimit = 8,
+  resultLimit = 50,
 }: MemberSearchProps) {
   const [keyword, setKeyword] = useState(() =>
     value && !clearOnSelect ? `${value.memberName} (${memberCodeLabel(value)})` : "",
@@ -321,11 +321,11 @@ export function MemberSearch({
   const excludedSet = useMemo(() => new Set(excludeIds ?? []), [excludeIds]);
 
   const searchItems = useCallback(
-    async (term: string, signal: AbortSignal): Promise<SearchResultItem<Member>[]> => {
-      const page = await searchMembersPage(
+    async (term: string, page: number, signal: AbortSignal) => {
+      return searchMembersPage(
         {
           keyword: term,
-          page: 1,
+          page,
           perPage: resultLimit,
           filters: {
             ...filters,
@@ -335,7 +335,6 @@ export function MemberSearch({
         },
         signal,
       );
-      return page.items;
     },
     [filters, includeInactiveMembers, resultLimit],
   );
@@ -385,7 +384,10 @@ export function MemberSearch({
         selectedItem={selectedSearchItem}
         clearOnSelect={clearOnSelect}
         excludeIds={excludeIds}
-        searchItems={searchItems}
+        searchPage={searchItems}
+        searchScopeKey={JSON.stringify([filters?.branchId, filters?.centerId, filters?.groupId, filters?.statusCd, includeInactiveMembers])}
+        allowEmptySearch
+        replacePageResults
         exactLookup={exactLookup}
         onSelect={(item) => {
           onSelect(item.raw);
@@ -425,6 +427,7 @@ export function MemberSearch({
           includeInactiveMembers={includeInactiveMembers}
           showBranchFilter={showBranchFilterInModal}
           showStatusFilter={showStatusFilterInModal}
+          autoLoadOnOpen
           onSelect={(member) => {
             onSelect(member);
             if (!clearOnSelect) {

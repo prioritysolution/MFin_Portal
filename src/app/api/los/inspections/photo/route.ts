@@ -12,8 +12,11 @@ export async function GET(request: Request) {
   return withRequestSessionCache(async () => {
     try {
       const user = await requireSessionUser();
-      const rawId = new URL(request.url).searchParams.get("inspection_id");
+      const params = new URL(request.url).searchParams;
+      const rawId = params.get("inspection_id");
       const inspectionId = Number(rawId);
+      const rawIndex = params.get("evidence_index");
+      const evidenceIndex = rawIndex === null ? undefined : Number(rawIndex);
 
       if (!Number.isSafeInteger(inspectionId) || inspectionId <= 0) {
         throw new ApiError({
@@ -21,6 +24,9 @@ export async function GET(request: Request) {
           status: 422,
           code: "VALIDATION",
         });
+      }
+      if (evidenceIndex !== undefined && (!rawIndex?.match(/^\d+$/) || !Number.isSafeInteger(evidenceIndex) || evidenceIndex > 9)) {
+        throw new ApiError({ message: "Invalid evidence_index", status: 422, code: "VALIDATION" });
       }
 
       const branchId = resolveBranchFilter(user, undefined);
@@ -34,7 +40,8 @@ export async function GET(request: Request) {
         request.signal,
       );
 
-      if (!accessible.items.some((item) => item.inspection_id === inspectionId)) {
+      const inspection = accessible.items.find((item) => item.inspection_id === inspectionId);
+      if (!inspection || (evidenceIndex !== undefined && !inspection.evidence_files?.[evidenceIndex])) {
         throw new ApiError({
           message: "Verification photograph not found or access denied",
           status: 404,
@@ -42,12 +49,13 @@ export async function GET(request: Request) {
         });
       }
 
-      const photo = await getLoanInspectionPhoto(inspectionId, request.signal);
+      const photo = await getLoanInspectionPhoto(inspectionId, request.signal, evidenceIndex);
       return new NextResponse(photo.body, {
         headers: {
           "Content-Type": photo.contentType,
           "Cache-Control": "private, no-store, max-age=0",
           "X-Content-Type-Options": "nosniff",
+          ...(evidenceIndex !== undefined ? { "Content-Disposition": "attachment" } : {}),
         },
       });
     } catch (error) {

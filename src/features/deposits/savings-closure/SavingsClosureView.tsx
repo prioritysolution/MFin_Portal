@@ -44,8 +44,8 @@ export function SavingsClosureView() {
   const invalidDate = Boolean(date && (date > today || (account?.applDate && date < account.applDate)));
 
   useEffect(() => { if (!dateEdited) setDate(today); }, [today, dateEdited]);
-  const searchItems = useCallback(async (term: string, signal: AbortSignal) =>
-    (await searchDepositAccountsPage({ keyword: term, depositTypeCd: SAVINGS_DEPOSIT_TYPE, page: 1, perPage: 10 }, signal)).items, []);
+  const searchItems = useCallback((term: string, page: number, signal: AbortSignal) =>
+    searchDepositAccountsPage({ keyword: term, depositTypeCd: SAVINGS_DEPOSIT_TYPE, page, perPage: 50 }, signal), []);
 
   useEffect(() => {
     if (!account || !date || invalidDate) { setQuote(null); setError(""); setLoading(false); return; }
@@ -69,7 +69,7 @@ export function SavingsClosureView() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(12rem,16rem)] lg:items-end">
         <AsyncSearchField<DepositAccount> label={t("account")} placeholder={t("searchPlaceholder")} keyword={keyword}
           onKeywordChange={(value) => { setKeyword(value); if (account) { setAccount(null); setQuote(null); setError(""); } }} selectedItem={selectedItem}
-          searchItems={searchItems} onSelect={(item) => selectAccount(item.raw)} onClear={() => { setAccount(null); setKeyword(""); setQuote(null); setError(""); }}
+          searchPage={searchItems} allowEmptySearch replacePageResults onSelect={(item) => selectAccount(item.raw)} onClear={() => { setAccount(null); setKeyword(""); setQuote(null); setError(""); }}
           onOpenPicker={() => setPickerOpen(true)} pickerButtonLabel={t("selectAccount")} />
         <DateField label={t("date")} required value={date} min={account?.applDate || undefined} max={today} error={invalidDate ? t("dateInvalid") : undefined} onChange={(value) => { setQuote(null); setError(""); setDate(value); setDateEdited(true); }} />
       </div>

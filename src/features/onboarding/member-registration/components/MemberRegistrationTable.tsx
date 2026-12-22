@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Badge } from "@/components/ui/Badge";
+import { MemberPhoto } from "./MemberPhoto";
 import { Button } from "@/components/ui/Button";
 import type { Member, MemberStatus, MemberListResult } from "../types/member.types";
 
@@ -112,7 +113,9 @@ export function MemberRegistrationTable({
         id: "memberName",
         header: t("memberName"),
         cell: (row) => (
-          <div className="flex flex-col">
+          <div className="flex items-center gap-2">
+            <MemberPhoto key={row.photoPath ?? row.memberId} path={row.photoPath} url={row.photoUrl} memberId={row.memberId} name={row.memberName} className="h-9 w-9" />
+            <div className="flex min-w-0 flex-col">
             {actionMode === "kyc" ? (
               <span className="font-medium text-slate-800">{row.memberName}</span>
             ) : (
@@ -129,6 +132,7 @@ export function MemberRegistrationTable({
               {row.age && row.genderDesc ? " • " : ""}
               {row.genderDesc?.toLowerCase() === "male" ? t("male") : row.genderDesc?.toLowerCase() === "female" ? t("female") : row.genderDesc?.toLowerCase() === "other" ? t("other") : row.genderDesc ?? ""}
             </span>
+            </div>
           </div>
         ),
       },

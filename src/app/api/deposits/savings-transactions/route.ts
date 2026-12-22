@@ -4,6 +4,7 @@ import {
   addSavingsTransaction,
   approveSavingsTransaction,
   listSavingsTransactions,
+  getSavingsAccountBalance,
 } from "@/features/deposits/savings-transaction/services/savings-transaction.service";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { ApiError } from "@/lib/api/errors";
@@ -96,11 +97,15 @@ export async function POST(request: Request) {
       if (!Number.isInteger(accountId) || accountId <= 0) {
         return NextResponse.json({ success: false, message: "A valid account is required" }, { status: 422 });
       }
-      const result = await listDepositAccounts({ accountId, branchId, perPage: 1 }, request.signal);
-      const account = result.items.find((item) => item.accountId === accountId);
-      if (!account) return NextResponse.json({ success: false, message: "Deposit account not found" }, { status: 404 });
-      if (account.depositTypeCd !== 1 || account.isClosed) {
-        return NextResponse.json({ success: false, message: "Only open savings accounts can be used for savings transactions" }, { status: 422 });
+      if (Number(payload.transTypeCd) === 2) {
+        // The savings-only balance endpoint enforces withdrawal-read access, account type and branch scope.
+        const balance = await getSavingsAccountBalance(accountId, request.signal, true);
+        if (balance.accountId !== accountId || balance.isClosed || !balance.canWithdraw) return NextResponse.json({ success: false, message: "Withdrawal is not available for this account" }, { status: 422 });
+      } else {
+        const result = await listDepositAccounts({ accountId, branchId, perPage: 1 }, request.signal);
+        const account = result.items.find((item) => item.accountId === accountId);
+        if (!account) return NextResponse.json({ success: false, message: "Deposit account not found" }, { status: 404 });
+        if (account.depositTypeCd !== 1 || account.isClosed) return NextResponse.json({ success: false, message: "Only open savings accounts can be used for savings transactions" }, { status: 422 });
       }
     }
     const result =

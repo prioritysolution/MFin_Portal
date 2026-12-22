@@ -6,7 +6,7 @@ import { ApiError, toNetworkApiError, toTimeoutApiError } from "@/lib/api/errors
 import { requireAuthSession } from "@/lib/auth/bff-scope";
 import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
 import { env } from "@/lib/config/env";
-import { requireVerifiedFinancialWrites } from "@/lib/api/verified-financial-writes";
+import { requireSavingsTransactionWrites, requireVerifiedFinancialWrites } from "@/lib/api/verified-financial-writes";
 import { approvalQueueEnvelopeSchema } from "../schemas/finance-approval.schema";
 import type { FinanceApprovalPage, VoucherApprovalPage } from "../types/finance-approval.types";
 
@@ -140,7 +140,7 @@ export async function proxyFinanceApproval(request: Request, path: ApprovalPath,
         if (itemType !== "deposit_account" && itemType !== "savings_transaction" && itemType !== "td_settlement" && itemType !== "savings_closure") {
           throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid deposit approval item type" });
         }
-        if (itemType === "savings_transaction") await requireVerifiedFinancialWrites("savings_transaction_writes");
+        if (itemType === "savings_transaction") await requireSavingsTransactionWrites();
         if (itemType === "td_settlement") await requireVerifiedFinancialWrites("td_settlement_writes");
       }
     }

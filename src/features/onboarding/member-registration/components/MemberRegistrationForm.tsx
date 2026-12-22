@@ -39,6 +39,8 @@ import type { ApplOption } from "@/features/master/appl-options/types/appl-optio
 import { fetchCenterList } from "@/features/master/center/services/center-client";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import { RequiredKycSettings } from "@/features/onboarding/member-kyc/components/RequiredKycSettings";
+import { MemberImageInput } from "./MemberImageInput";
+import { bffGet, isBffClientError } from "@/lib/client";
 
 export type MemberFormState = {
   // 1. Basic Details
@@ -46,6 +48,8 @@ export type MemberFormState = {
   genderCd: string;
   dateOfBirth: string;
   refCode: string;
+  photoPath: string;
+  signaturePath: string;
   statusCd: "1" | "2";
 
   // 2. Family & Social
@@ -105,6 +109,8 @@ const EMPTY_FORM: MemberFormState = {
   genderCd: "",
   dateOfBirth: "",
   refCode: "",
+  photoPath: "",
+  signaturePath: "",
   statusCd: "1",
 
   fatherName: "",
@@ -209,6 +215,10 @@ export function MemberRegistrationForm({
   onSubmit,
 }: MemberRegistrationFormProps) {
   const [form, setForm] = useState<MemberFormState>(EMPTY_FORM);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [signatureFile, setSignatureFile] = useState<File | null>(null);
+  const [photoRemoved, setPhotoRemoved] = useState(false);
+  const [signatureRemoved, setSignatureRemoved] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof MemberFormState, string>>>({});
   const [extraNominees, setExtraNominees] = useState<NomineeRow[]>([]);
   const [nomineeErrors, setNomineeErrors] = useState<Record<number, NomineeRowErrors>>({});
@@ -216,11 +226,25 @@ export function MemberRegistrationForm({
   const nomineeKey = useRef(0);
   const t = useTranslations("onboarding.memberRegistration");
   const tNominee = useTranslations("onboarding.memberNominees");
+  const tFee = useTranslations("groupAdmissionFee");
+  const defaultFeeRef = useRef<number | null>(null);
+  const feeTouchedRef = useRef(false);
+  const initializedFormRef = useRef<string | null>(null);
+  const [feeDefault, setFeeDefault] = useState<number | null>(null);
+  const [feeError, setFeeError] = useState<string | null>(null);
+  const [feeRefresh, setFeeRefresh] = useState(0);
   const today = useMemo(() => new Date().toISOString().split("T")[0], []);
 
   // Sync state when open or editing changes
   useEffect(() => {
-    if (!open) return;
+    if (!open) { initializedFormRef.current = null; return; }
+    const formKey = editing ? `edit:${editing.memberId}` : "new";
+    if (initializedFormRef.current === formKey) return;
+    initializedFormRef.current = formKey;
+    setPhotoFile(null);
+    setSignatureFile(null);
+    setPhotoRemoved(false);
+    setSignatureRemoved(false);
     setNomineeErrors({});
     setNomineeListError(null);
     if (editing) {
@@ -241,6 +265,8 @@ export function MemberRegistrationForm({
         dateOfBirth: editing.dateOfBirth || "",
         refCode: editing.refCode || "",
         statusCd: editing.statusCd === 2 ? "2" : "1",
+        photoPath: editing.photoPath ?? "",
+        signaturePath: editing.signaturePath ?? "",
 
         fatherName: editing.fatherName || "",
         motherName: editing.motherName || "",
@@ -286,10 +312,36 @@ export function MemberRegistrationForm({
         ...EMPTY_FORM,
         branchId: defaultBranch,
         joiningDate: today,
+        admFees: defaultFeeRef.current == null ? "" : String(defaultFeeRef.current),
       });
     }
     setFieldErrors({});
   }, [open, editing, branches, isBranchBound, userBranchId, today, relationOptions]);
+
+  useEffect(() => {
+    feeTouchedRef.current = false;
+    defaultFeeRef.current = null;
+  }, [open, editing?.memberId]);
+
+  useEffect(() => {
+    if (!open || editing) return;
+    const defaultBranch = isBranchBound && userBranchId ? userBranchId : branches[0]?.branchId;
+    if (defaultBranch) setForm((previous) => previous.branchId ? previous : { ...previous, branchId: String(defaultBranch) });
+  }, [open, editing, branches, isBranchBound, userBranchId]);
+
+  useEffect(() => {
+    if (!open || editing) return;
+    const controller = new AbortController();
+    setFeeDefault(null);
+    setFeeError(null);
+    void bffGet<{ defaultAmount: number }>("/api/onboarding/member-registration/admission-fee-options", { signal: controller.signal, dedupeKey: "member:admission-fee-options", ttlMs: 0, scope: "auth" }).then((result) => {
+      if (controller.signal.aborted) return;
+      defaultFeeRef.current = result.defaultAmount;
+      setFeeDefault(result.defaultAmount);
+      if (!feeTouchedRef.current) setForm((previous) => ({ ...previous, admFees: String(result.defaultAmount) }));
+    }).catch((error: unknown) => { if (!controller.signal.aborted) setFeeError(isBffClientError(error) ? error.message : tFee("loadError")); });
+    return () => controller.abort();
+  }, [open, editing, feeRefresh, tFee]);
 
   // Merge server-side errors
   useEffect(() => {
@@ -707,10 +759,13 @@ export function MemberRegistrationForm({
     }
     if (form.admFees.trim()) {
       const fees = Number(form.admFees);
-      if (isNaN(fees) || fees < 0 || fees > 9999.99) {
+      if (!/^\d+(\.\d{1,2})?$/.test(form.admFees.trim()) || isNaN(fees) || fees < 0 || fees > 9999.99) {
         errs.admFees = "Admission fees must be between 0 and 9,999.99";
       }
     }
+    if (!editing && feeDefault == null) errs.admFees = tFee("optionsRequired");
+    const effectiveFee = form.admFees.trim() ? Number(form.admFees) : !editing ? (feeDefault ?? 0) : 0;
+    if (effectiveFee > 0 && (!editing || feeTouchedRef.current || Number(form.admFeePayModeCd) !== editing.admFeePayModeCd) && !paymentOptions.some((option) => [1, 3].includes(option.optCode) && String(option.optCode) === form.admFeePayModeCd)) errs.admFeePayModeCd = tFee("modeRequired");
 
     setFieldErrors(errs);
     return Object.keys(errs).length === 0 && Object.keys(rowErrs).length === 0 && !listError;
@@ -750,11 +805,12 @@ export function MemberRegistrationForm({
       nomineeRelation: form.nomineeRelation.trim() || null,
       nomineeDob: form.nomineeDob || null,
       nomineeMobile: form.nomineeMobile.trim() || null,
-      nominees: buildNominees(),
+      ...((photoFile || signatureFile) && editing && editing.nominees.length === 0 && buildNominees().length === 0
+        ? {} : { nominees: buildNominees() }),
       foId: form.foId ? Number(form.foId) : null,
-      photoPath: editing?.photoPath ?? null,
-      signaturePath: editing?.signaturePath ?? null,
-      admFees: form.admFees.trim() ? Number(form.admFees) : null,
+      ...(photoFile ? { photo: photoFile } : photoRemoved ? { photoPath: null } : {}),
+      ...(signatureFile ? { signature: signatureFile } : signatureRemoved ? { signaturePath: null } : {}),
+      ...(!editing || feeTouchedRef.current ? { admFees: form.admFees.trim() ? Number(form.admFees) : editing ? 0 : null } : {}),
       ...(form.admFeePayModeCd && (!editing || Number(form.admFeePayModeCd) !== editing.admFeePayModeCd) ? { admFeePayModeCd: Number(form.admFeePayModeCd) } : {}),
       remarks: form.remarks.trim() || null,
       ...(!editing ? { statusCd: form.statusCd === "2" ? 2 : 1 } : {}),
@@ -811,6 +867,12 @@ export function MemberRegistrationForm({
               1. {t("basicDetails")}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <MemberImageInput key={`photo-${editing?.memberId ?? "new"}`} kind="photo" memberId={editing?.memberId} label={t("photoUpload")} file={photoFile} existing={photoRemoved ? null : editing?.photoUrl}
+                busy={submitting} onChange={(file) => { setPhotoFile(file); setPhotoRemoved(false); }}
+                onRemove={() => { setPhotoFile(null); setPhotoRemoved(true); }} />
+              <MemberImageInput key={`signature-${editing?.memberId ?? "new"}`} kind="signature" memberId={editing?.memberId} label={t("signatureUpload")} file={signatureFile} existing={signatureRemoved ? null : editing?.signatureUrl}
+                busy={submitting} onChange={(file) => { setSignatureFile(file); setSignatureRemoved(false); }}
+                onRemove={() => { setSignatureFile(null); setSignatureRemoved(true); }} />
               {/* Member Name */}
               <div className="lg:col-span-2">
                 <TextField
@@ -1166,7 +1228,7 @@ export function MemberRegistrationForm({
                   label={t("admissionFees")}
                   type="number"
                   value={form.admFees}
-                  onChange={(val) => updateField("admFees", val)}
+                  onChange={(val) => { feeTouchedRef.current = true; updateField("admFees", val); }}
                   error={fieldErrors.admFees}
                   placeholder="0.00"
                 />
@@ -1175,13 +1237,15 @@ export function MemberRegistrationForm({
                 label={t("paymentMode")}
                 value={form.admFeePayModeCd}
                 onChange={(value) => updateField("admFeePayModeCd", value)}
+                error={fieldErrors.admFeePayModeCd}
                 options={[
-                  ...(!paymentOptions.some((option) => String(option.optCode) === form.admFeePayModeCd) && form.admFeePayModeCd ? [{ value: form.admFeePayModeCd, label: form.admFeePayModeCd, disabled: true }] : []),
-                  ...paymentOptions.map((option) => ({ value: String(option.optCode), label: option.optDescription })),
+                  ...(!paymentOptions.some((option) => [1, 3].includes(option.optCode) && String(option.optCode) === form.admFeePayModeCd) && form.admFeePayModeCd ? [{ value: form.admFeePayModeCd, label: paymentOptions.find((option) => String(option.optCode) === form.admFeePayModeCd)?.optDescription ?? form.admFeePayModeCd, disabled: true }] : []),
+                  ...paymentOptions.filter((option) => [1, 3].includes(option.optCode)).map((option) => ({ value: String(option.optCode), label: option.optDescription })),
                 ]}
-                placeholder={editing ? "Keep current payment mode" : "Cash (default)"}
-                disabled={paymentOptions.length === 0}
+                placeholder={tFee("selectMode")}
+                disabled={!paymentOptions.some((option) => [1, 3].includes(option.optCode))}
               />
+              {feeError ? <div role="alert" className="col-span-full text-sm text-danger">{feeError} <Button type="button" size="sm" variant="secondary" onClick={() => setFeeRefresh((value) => value + 1)}>{tFee("retry")}</Button></div> : null}
             </div>
           </section>
 

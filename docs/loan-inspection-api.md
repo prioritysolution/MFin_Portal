@@ -14,6 +14,18 @@ Browser → Next.js BFF `GET|POST /api/los/inspections` → Laravel:
 
 Result codes use `mst_appl_options` group **38**: `1` Positive, `2` Negative, `3` Re-Inspection.
 
+### Inspection storage deployment
+
+The updated Laravel contract writes new inspection uploads under `storage/app/public/.loan-inspection/loan/inspection/`, while the database retains relative `loan/inspection/...` paths. Authenticated downloads check the new location first and fall back to `storage/app/private` for older files. Provision the new directory for the PHP worker with group access and setgid (`2770`); files use `0660`.
+
+The web server must deny direct requests to `/storage/.loan-inspection/`, including when `public/storage` is linked to the public storage disk. Verify the deny rule with a synthetic file on every host before uploading evidence. Serve files only through `LoanInspectionPhotoGet` or the authenticated portal proxy. Confirm worker access, directory traversal, storage capacity and mount permissions on each Laravel instance.
+
+Storage failures should return HTTP 500 with a safe message, log the cause privately, roll back the inspection and attempt cleanup. Reload visit history before retrying.
+
+### Scheduled visit date
+
+Setting #19 supplies `field_verification_max_offset_days` and `default_schedule_visit_date` on quotes, applications and inspection rows. On the first inspection, an omitted schedule uses the application's saved tentative date, falling back to the calculated default; subsequent inspections use the calculated default. Editing an existing visit without changing its date preserves it, even after the setting changes. Explicitly clearing an inspection date resets it to the current default. If the setting is absent there is no calculated default or upper bound. The actual inspection date must still be between the application date and today.
+
 ---
 
 ## 1. List query parameters

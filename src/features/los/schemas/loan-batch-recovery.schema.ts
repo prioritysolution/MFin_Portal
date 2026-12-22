@@ -24,6 +24,8 @@ export const loanBatchRecoverySchema = z.object({
     application_id: positiveId,
     application_no: z.string().nullable(),
     member_id: positiveId,
+    ecs_mode: z.union([z.boolean(), z.literal(0), z.literal(1), z.literal("0"), z.literal("1")]).nullish(),
+    tentative_visit_date: z.string().nullish(),
     member_name: z.string().nullable(),
     scheme_id: positiveId.nullable(),
     scheme_name: z.string().nullable(),

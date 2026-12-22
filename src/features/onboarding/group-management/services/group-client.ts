@@ -1,5 +1,6 @@
 import { endpoints } from "@/lib/api/endpoints";
 import { dedupeRequest } from "@/lib/client/request-dedupe";
+import { bffGet } from "@/lib/client";
 import type {
   Group,
   GroupListQuery,
@@ -7,7 +8,14 @@ import type {
   GroupSaveInput,
   GroupStatus,
   GroupTabCounts,
+  GroupAdmissionFeeOptions,
 } from "@/features/onboarding/group-management/types/group.types";
+
+export function fetchGroupAdmissionFeeOptions(signal?: AbortSignal): Promise<GroupAdmissionFeeOptions> {
+  return bffGet<GroupAdmissionFeeOptions>(`${endpoints.bff.groupManagement}/admission-fee-options`, {
+    signal, dedupeKey: "group-admission-fee-options", ttlMs: 0, scope: "auth",
+  });
+}
 
 type Envelope<T> = { success?: boolean; message?: string; data?: T; meta?: GroupListResult["meta"] };
 

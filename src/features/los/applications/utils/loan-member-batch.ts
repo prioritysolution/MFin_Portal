@@ -1,5 +1,6 @@
 import type { LoanMemberBatchInput, LoanMemberBatchMember } from "../../types/los.types";
-export type LoanMemberBatchDraftMember = LoanMemberBatchMember & { payment_mode_cd?: 1 | 3 | 4; bank_name?: string; prev_account_id?: number };
+import { isoDateToApi } from "@/lib/date-format";
+export type LoanMemberBatchDraftMember = LoanMemberBatchMember;
 
 /** Construct only documented member-batch fields. No inferred destination. */
 export function buildMemberBatchInput(header: Omit<LoanMemberBatchInput, "member_terms_mode" | "members">, members: readonly LoanMemberBatchDraftMember[]): LoanMemberBatchInput {
@@ -8,21 +9,37 @@ export function buildMemberBatchInput(header: Omit<LoanMemberBatchInput, "member
   if (!members.length || new Set(members.map((member) => member.customer_id)).size !== members.length) throw new Error("Invalid batch members");
   const items = members.map((member): LoanMemberBatchMember => {
     if (!Number.isInteger(member.customer_id) || member.customer_id <= 0 || [member.scheme_id ?? header.scheme_id, member.appl_tenure ?? header.appl_tenure, member.repay_duration_cd ?? header.repay_duration_cd].some((value) => !Number.isInteger(value) || (value ?? 0) <= 0) || !Number.isFinite(member.requested_amount) || member.requested_amount <= 0) throw new Error("Invalid member terms");
-    const base = { customer_id: member.customer_id, requested_amount: member.requested_amount, scheme_id: member.scheme_id, purpose_id: member.purpose_id, appl_tenure: member.appl_tenure, repay_duration_cd: member.repay_duration_cd, cust_id_joint1: member.cust_id_joint1, cust_id_joint2: member.cust_id_joint2, guarantors: member.guarantors, mortgages: member.mortgages, project: member.project, deposit_freezes: member.deposit_freezes, ...(member.household ? { household: member.household } : {}), ...(member.prev_outs_amt != null ? { prev_outs_amt: member.prev_outs_amt } : {}), remarks: member.remarks || undefined };
-    if (member.payment_mode_cd == null) return { ...base, ...(member.beneficiary_name ? { beneficiary_name: member.beneficiary_name } : {}), ...(member.bank_account_no ? { bank_account_no: member.bank_account_no } : {}), ...(member.ifsc_code ? { ifsc_code: member.ifsc_code } : {}), ...(member.sb_account_id != null ? { sb_account_id: member.sb_account_id } : {}) };
-    if (member.payment_mode_cd === 1) return base;
-    if (member.payment_mode_cd === 3) {
-      const beneficiary = member.beneficiary_name?.trim();
-      const account = member.bank_account_no?.trim();
-      const ifsc = member.ifsc_code?.trim();
-      if (!account && !ifsc) return { ...base, ...(beneficiary ? { beneficiary_name: beneficiary } : {}) };
-      if (!account || account.includes("*") || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc ?? "")) throw new Error("Invalid bank destination");
-      return { ...base, ...(beneficiary ? { beneficiary_name: beneficiary } : {}), bank_account_no: account, ifsc_code: ifsc };
+    const account = member.bank_account_no?.trim() || undefined;
+    const ifsc = member.ifsc_code?.trim().toUpperCase() || undefined;
+    if (account?.includes("*") || Boolean(account) !== Boolean(ifsc) || (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc))) {
+      throw new Error("Enter a valid bank account number and IFSC together");
     }
-    if (member.payment_mode_cd === 4 && Number.isInteger(member.sb_account_id) && (member.sb_account_id ?? 0) > 0) return { ...base, sb_account_id: member.sb_account_id };
-    throw new Error("Invalid payment destination");
+    return {
+      customer_id: member.customer_id,
+      ecs_mode: member.ecs_mode ?? false,
+      tentative_visit_date: member.tentative_visit_date ? isoDateToApi(member.tentative_visit_date) : undefined,
+      requested_amount: member.requested_amount,
+      scheme_id: member.scheme_id,
+      purpose_id: member.purpose_id,
+      appl_tenure: member.appl_tenure,
+      repay_duration_cd: member.repay_duration_cd,
+      cust_id_joint1: member.cust_id_joint1,
+      cust_id_joint2: member.cust_id_joint2,
+      guarantors: member.guarantors,
+      mortgages: member.mortgages,
+      project: member.project,
+      deposit_freezes: member.deposit_freezes,
+      household: member.household,
+      prev_outs_amt: member.prev_outs_amt,
+      remarks: member.remarks?.trim() || undefined,
+      beneficiary_name: member.beneficiary_name?.trim() || undefined,
+      bank_account_no: account,
+      ifsc_code: ifsc,
+      sb_account_id: member.sb_account_id,
+      application_charge_payment: member.application_charge_payment,
+    };
   });
-  return { request_id: header.request_id, group_id: header.group_id, application_date: header.application_date, scheme_id: header.scheme_id, branch_id: header.branch_id, fo_id: header.fo_id, purpose_id: header.purpose_id, remarks: header.remarks, appl_tenure: header.appl_tenure, repay_duration_cd: header.repay_duration_cd, members: items };
+  return { request_id: header.request_id, group_id: header.group_id, application_date: isoDateToApi(header.application_date) ?? undefined, scheme_id: header.scheme_id, branch_id: header.branch_id, fo_id: header.fo_id, purpose_id: header.purpose_id, remarks: header.remarks, appl_tenure: header.appl_tenure, repay_duration_cd: header.repay_duration_cd, members: items };
 }
 
 /** Store an immutable serialized request for identical retries within the current draft. */

@@ -10,12 +10,7 @@ const MAX_PAISE_SAFE_DIGITS = 14;
 const B0 = BigInt(0);
 const B1 = BigInt(1);
 const B2 = BigInt(2);
-const B3 = BigInt(3);
-const B6 = BigInt(6);
 const B12 = BigInt(12);
-const B26 = BigInt(26);
-const B30 = BigInt(30);
-const B52 = BigInt(52);
 const B100 = BigInt(100);
 const B10000 = BigInt(10000);
 const B100000 = BigInt(100000);
@@ -66,8 +61,9 @@ export type RepaymentFrequencyMeta = {
   periodsPerYear: number;
   stepDays: number | null;
   stepMonths: number | null;
-  monthlyFactorNum: bigint;
-  monthlyFactorDen: bigint;
+  // Quote metadata is serialized as JSON. Convert these integer ratios to bigint only for paise arithmetic.
+  monthlyFactorNum: number;
+  monthlyFactorDen: number;
 };
 
 export function getRepaymentFrequencyMeta(
@@ -85,8 +81,8 @@ export function getRepaymentFrequencyMeta(
       periodsPerYear: 365,
       stepDays: 1,
       stepMonths: null,
-      monthlyFactorNum: B30,
-      monthlyFactorDen: B1,
+      monthlyFactorNum: 30,
+      monthlyFactorDen: 1,
     };
   }
   if (lower.includes("fortnight") || lower.includes("biweek") || lower.includes("bi-week")) {
@@ -97,8 +93,8 @@ export function getRepaymentFrequencyMeta(
       periodsPerYear: 26,
       stepDays: 14,
       stepMonths: null,
-      monthlyFactorNum: B26,
-      monthlyFactorDen: B12,
+      monthlyFactorNum: 26,
+      monthlyFactorDen: 12,
     };
   }
   if (lower.includes("week")) {
@@ -109,8 +105,8 @@ export function getRepaymentFrequencyMeta(
       periodsPerYear: 52,
       stepDays: 7,
       stepMonths: null,
-      monthlyFactorNum: B52,
-      monthlyFactorDen: B12,
+      monthlyFactorNum: 52,
+      monthlyFactorDen: 12,
     };
   }
   if (lower.includes("quarter")) {
@@ -121,8 +117,8 @@ export function getRepaymentFrequencyMeta(
       periodsPerYear: 4,
       stepDays: null,
       stepMonths: 3,
-      monthlyFactorNum: B1,
-      monthlyFactorDen: B3,
+      monthlyFactorNum: 1,
+      monthlyFactorDen: 3,
     };
   }
   if (lower.includes("half")) {
@@ -133,8 +129,8 @@ export function getRepaymentFrequencyMeta(
       periodsPerYear: 2,
       stepDays: null,
       stepMonths: 6,
-      monthlyFactorNum: B1,
-      monthlyFactorDen: B6,
+      monthlyFactorNum: 1,
+      monthlyFactorDen: 6,
     };
   }
   if (lower.includes("year") || lower.includes("annual")) {
@@ -145,8 +141,8 @@ export function getRepaymentFrequencyMeta(
       periodsPerYear: 1,
       stepDays: null,
       stepMonths: 12,
-      monthlyFactorNum: B1,
-      monthlyFactorDen: B12,
+      monthlyFactorNum: 1,
+      monthlyFactorDen: 12,
     };
   }
   if (lower.includes("month")) {
@@ -157,8 +153,8 @@ export function getRepaymentFrequencyMeta(
       periodsPerYear: 12,
       stepDays: null,
       stepMonths: 1,
-      monthlyFactorNum: B1,
-      monthlyFactorDen: B1,
+      monthlyFactorNum: 1,
+      monthlyFactorDen: 1,
     };
   }
 
@@ -172,8 +168,8 @@ export function getRepaymentFrequencyMeta(
         periodsPerYear: 365,
         stepDays: 1,
         stepMonths: null,
-        monthlyFactorNum: B30,
-        monthlyFactorDen: B1,
+        monthlyFactorNum: 30,
+        monthlyFactorDen: 1,
       };
     case 2:
       return {
@@ -183,8 +179,8 @@ export function getRepaymentFrequencyMeta(
         periodsPerYear: 52,
         stepDays: 7,
         stepMonths: null,
-        monthlyFactorNum: B52,
-        monthlyFactorDen: B12,
+        monthlyFactorNum: 52,
+        monthlyFactorDen: 12,
       };
     case 3:
       return {
@@ -194,8 +190,8 @@ export function getRepaymentFrequencyMeta(
         periodsPerYear: 26,
         stepDays: 14,
         stepMonths: null,
-        monthlyFactorNum: B26,
-        monthlyFactorDen: B12,
+        monthlyFactorNum: 26,
+        monthlyFactorDen: 12,
       };
     case 4:
       return {
@@ -205,8 +201,8 @@ export function getRepaymentFrequencyMeta(
         periodsPerYear: 12,
         stepDays: null,
         stepMonths: 1,
-        monthlyFactorNum: B1,
-        monthlyFactorDen: B1,
+        monthlyFactorNum: 1,
+        monthlyFactorDen: 1,
       };
     case 5:
       return {
@@ -216,8 +212,8 @@ export function getRepaymentFrequencyMeta(
         periodsPerYear: 4,
         stepDays: null,
         stepMonths: 3,
-        monthlyFactorNum: B1,
-        monthlyFactorDen: B3,
+        monthlyFactorNum: 1,
+        monthlyFactorDen: 3,
       };
     default:
       return {
@@ -227,8 +223,8 @@ export function getRepaymentFrequencyMeta(
         periodsPerYear: 12,
         stepDays: null,
         stepMonths: 1,
-        monthlyFactorNum: B1,
-        monthlyFactorDen: B1,
+        monthlyFactorNum: 1,
+        monthlyFactorDen: 1,
       };
   }
 }
@@ -409,8 +405,8 @@ export function computeMonthlyEquivalent(
 ): number {
   const instPaise = parseRupeesToPaise(installmentAmount);
   const eqPaise = roundDivHalfUp(
-    instPaise * frequency.monthlyFactorNum,
-    frequency.monthlyFactorDen,
+    instPaise * BigInt(frequency.monthlyFactorNum),
+    BigInt(frequency.monthlyFactorDen),
   );
   return paiseToRupees(eqPaise);
 }

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { Check, ChevronLeft, ChevronRight, Search, Users, X } from "lucide-react";
+import { Check, ChevronRight, Search, Users, X } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -34,7 +34,7 @@ export type SavingsAccountPickerModalProps = {
   onSelect: (account: SavingsCustomerAccount) => void;
 };
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 50;
 const MIN_CHARS = 2;
 
 function isExactAccountToken(term: string): boolean {
@@ -52,20 +52,25 @@ export function SavingsAccountPickerModal({
 }: SavingsAccountPickerModalProps) {
   const t = useTranslations("deposits.savingsTransaction");
   const tUi = useTranslations("ui");
+  const tCommon = useTranslations("common");
   const format = useFormatter();
 
   const trimmedInitial = initialKeyword.trim();
   const [draft, setDraft] = useState(trimmedInitial);
   const [page, setPage] = useState(1);
+  const [retryCount, setRetryCount] = useState(0);
+  const pagePendingRef = useRef(false);
   const [explicitKeyword, setExplicitKeyword] = useState<string | null>(null);
   const [holder, setHolder] = useState<SavingsCustomer | null>(null);
   const [seenOpen, setSeenOpen] = useState(open);
   const [resultState, setResultState] = useState<{
     key: string;
+    query: string;
     customers: SavingsCustomer[];
     total: number;
+    lastPage: number;
     error: string | null;
-  }>({ key: "", customers: [], total: 0, error: null });
+  }>({ key: "", query: "", customers: [], total: 0, lastPage: 1, error: null });
 
   const { abort, run } = useAbortableRequest();
 
@@ -107,7 +112,7 @@ export function SavingsAccountPickerModal({
       ? meetsSearchThreshold(effectiveKeyword, MIN_CHARS, isExactAccountToken)
       : explicitKeyword === "");
 
-  const requestKey = canQuery ? `${effectiveKeyword}#${page}` : "";
+  const requestKey = canQuery ? `${effectiveKeyword}#${page}#${retryCount}` : "";
 
   useEffect(() => {
     if (!open || !requestKey) {
@@ -128,26 +133,38 @@ export function SavingsAccountPickerModal({
     )
       .then((outcome) => {
         if (!active || outcome.status === "aborted") return;
-        setResultState({
-          key: requestKey,
-          customers: outcome.data.items,
-          total: outcome.data.meta?.total ?? outcome.data.items.length,
-          error: null,
+        pagePendingRef.current = false;
+        setResultState((previous) => {
+          const existing = new Set(previous.customers.map((customer) => `${customer.custTypeCd}-${customer.custId}`));
+          return {
+            key: requestKey,
+            query: effectiveKeyword,
+            customers: page > 1 && previous.query === effectiveKeyword
+              ? [...previous.customers, ...outcome.data.items.filter((customer) => !existing.has(`${customer.custTypeCd}-${customer.custId}`))]
+              : outcome.data.items,
+            total: outcome.data.meta?.total ?? outcome.data.items.length,
+            lastPage: outcome.data.meta?.lastPage ?? Math.max(1, Math.ceil((outcome.data.meta?.total ?? outcome.data.items.length) / PAGE_SIZE)),
+            error: null,
+          };
         });
       })
       .catch((err: unknown) => {
         if (!active || isAbortError(err)) return;
-        setResultState({
+        pagePendingRef.current = false;
+        setResultState((previous) => ({
           key: requestKey,
-          customers: [],
-          total: 0,
+          query: effectiveKeyword,
+          customers: page > 1 && previous.query === effectiveKeyword ? previous.customers : [],
+          total: page > 1 && previous.query === effectiveKeyword ? previous.total : 0,
+          lastPage: page > 1 && previous.query === effectiveKeyword ? previous.lastPage : 1,
           error: isSavingsTransactionClientError(err) ? err.message : t("picker.loadError"),
-        });
+        }));
       });
 
     return () => {
       active = false;
       abort();
+      pagePendingRef.current = false;
     };
   }, [abort, effectiveKeyword, open, page, requestKey, run, t]);
 
@@ -173,16 +190,21 @@ export function SavingsAccountPickerModal({
 
   const loading = Boolean(requestKey) && resultState.key !== requestKey;
   const hasLoaded = Boolean(requestKey) && resultState.key === requestKey;
-  const customers = requestKey ? resultState.customers : [];
-  const total = requestKey ? resultState.total : 0;
+  const customers = requestKey && resultState.query === effectiveKeyword ? resultState.customers : [];
+  const total = requestKey && resultState.query === effectiveKeyword ? resultState.total : 0;
   const error = hasLoaded ? resultState.error : null;
 
   const money = (value: number | null) =>
     value == null ? "—" : format.number(value, { style: "currency", currency: "INR" });
 
-  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(total, (page - 1) * PAGE_SIZE + customers.length);
-  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const from = total === 0 ? 0 : 1;
+  const to = Math.min(total, customers.length);
+  const lastPage = requestKey && resultState.query === effectiveKeyword ? resultState.lastPage : 1;
+  function loadNextPage() {
+    if (pagePendingRef.current || loading || error || page >= lastPage) return;
+    pagePendingRef.current = true;
+    setPage((current) => current + 1);
+  }
 
   return (
     <Modal
@@ -301,7 +323,7 @@ export function SavingsAccountPickerModal({
               </p>
             ) : null}
 
-            {error ? <Alert tone="error">{error}</Alert> : null}
+            {error ? <Alert tone="error"><span>{error}</span> <Button type="button" size="sm" variant="secondary" onClick={() => setRetryCount((value) => value + 1)}>{tCommon("retry")}</Button></Alert> : null}
 
             {!canQuery && !hasLoaded && !loading ? (
               <EmptyState
@@ -324,9 +346,12 @@ export function SavingsAccountPickerModal({
                 message={t("picker.emptyHint")}
               />
             ) : customers.length > 0 ? (
-              <div className="overflow-x-auto rounded-xl border border-border">
+              <div className="max-h-[min(55vh,32rem)] overflow-auto rounded-xl border border-border" onScroll={(event) => {
+                const target = event.currentTarget;
+                if (target.scrollHeight - target.scrollTop - target.clientHeight < 80) loadNextPage();
+              }}>
                 <table className="w-full min-w-[40rem] text-sm">
-                  <thead className="bg-surface-muted text-start text-xs font-semibold uppercase tracking-wide text-muted">
+                  <thead className="sticky top-0 z-10 bg-surface-muted text-start text-xs font-semibold uppercase tracking-wide text-muted">
                     <tr>
                       <th scope="col" className="px-3.5 py-2.5 text-start">{t("picker.columns.code")}</th>
                       <th scope="col" className="px-3.5 py-2.5 text-start">{t("picker.columns.account")}</th>
@@ -423,21 +448,11 @@ export function SavingsAccountPickerModal({
                     type="button"
                     size="sm"
                     variant="secondary"
-                    icon={ChevronLeft}
-                    disabled={loading || page <= 1}
-                    onClick={() => setPage((current) => current - 1)}
-                  >
-                    {t("picker.previous")}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
                     icon={ChevronRight}
-                    disabled={loading || page >= lastPage}
-                    onClick={() => setPage((current) => current + 1)}
+                    disabled={loading || (!error && page >= lastPage)}
+                    onClick={() => { if (error) setRetryCount((value) => value + 1); else loadNextPage(); }}
                   >
-                    {t("picker.next")}
+                    {error ? tCommon("retry") : t("picker.next")}
                   </Button>
                 </div>
               </div>

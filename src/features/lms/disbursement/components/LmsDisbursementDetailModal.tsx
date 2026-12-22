@@ -7,6 +7,7 @@ import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import type { LoanDisbursementRow } from "../types/disbursement.types";
+import { requiresAnotherDisbursementChecker } from "../utils/checker-restriction";
 
 function approvalTone(status: string): BadgeTone {
   const s = status.toLowerCase();
@@ -21,6 +22,7 @@ type LmsDisbursementDetailModalProps = {
   open: boolean;
   onClose: () => void;
   onAuthorize?: (row: LoanDisbursementRow) => void;
+  currentUserId?: number | null;
 };
 
 export function LmsDisbursementDetailModal({
@@ -28,8 +30,10 @@ export function LmsDisbursementDetailModal({
   open,
   onClose,
   onAuthorize,
+  currentUserId,
 }: LmsDisbursementDetailModalProps) {
   const t = useTranslations("loanModule.screens.disbursement");
+  const tContract = useTranslations("disbursementContractUpdate");
   const tCommon = useTranslations("common");
   const format = useFormatter();
 
@@ -43,6 +47,7 @@ export function LmsDisbursementDetailModal({
   const deductions =
     (disbursement.charge_deduction || 0) + (disbursement.other_deduction || 0);
   const isPending = disbursement.approval_status?.toLowerCase() === "pending";
+  const separateChecker = isPending && requiresAnotherDisbursementChecker(disbursement, currentUserId);
 
   return (
     <Modal
@@ -62,6 +67,7 @@ export function LmsDisbursementDetailModal({
           {isPending && onAuthorize ? (
             <Button
               icon={ShieldAlert}
+              disabled={separateChecker}
               onClick={() => {
                 onAuthorize(disbursement);
                 onClose();
@@ -74,6 +80,7 @@ export function LmsDisbursementDetailModal({
       }
     >
       <div className="space-y-4">
+        {separateChecker ? <Alert tone="warning">{tContract("awaitingSeparateChecker")}</Alert> : null}
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={approvalTone(disbursement.approval_status)} caps>
             {disbursement.approval_status}
@@ -148,6 +155,10 @@ export function LmsDisbursementDetailModal({
             value={disbursement.voucher_no || t("detail.dash")}
             mono
           />
+          {disbursement.approved_at ? <DetailRow label={tContract("approvedAt")} value={disbursement.approved_at} /> : null}
+          {disbursement.savings_trans_id != null ? <DetailRow label={tContract("savingsTransaction")} value={`#${disbursement.savings_trans_id}`} mono /> : null}
+          {disbursement.savings_post_status ? <DetailRow label={tContract("savingsStatus")} value={tContract(disbursement.savings_post_status)} /> : null}
+          {disbursement.savings_voucher_id != null ? <DetailRow label={tContract("savingsVoucher")} value={`#${disbursement.savings_voucher_id}`} mono /> : null}
           {disbursement.reference_no ? (
             <DetailRow
               label={t("detail.reference")}

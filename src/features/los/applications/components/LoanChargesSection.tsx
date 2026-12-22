@@ -11,6 +11,7 @@ import type { LoanSchemeCharge } from "@/features/master/loan-schemes/types/loan
 import type { LoanApplicationCharge } from "../../types/los.types";
 import { paiseToRupees, parseRupeesToPaise } from "../utils/loan-calculations";
 import type { LoanApplicationQuote } from "../../types/los.types";
+import { canModifyLoanFee } from "../../utils/loan-fees";
 
 export type PendingChargeDraft = {
   localId: string;
@@ -57,6 +58,7 @@ export function LoanChargesSection({
   savingChild: boolean;
 }) {
   const t = useTranslations("los.applications.workspace.charges");
+  const tFees = useTranslations("loanFees");
   const format = useFormatter();
 
   const [selectedChargeId, setSelectedChargeId] = useState("");
@@ -240,11 +242,11 @@ export function LoanChargesSection({
                     <td className="p-2.5 text-end font-semibold">{money(c.net_amount)}</td>
                     <td className="p-2.5 text-center">
                       <Badge tone={c.tr_status_cd === 2 ? "success" : "warning"}>
-                        {c.tr_status_cd === 1 ? t("pendingStatus") : c.tr_status_cd === 2 ? t("collectedStatus") : c.tr_status}
+                        {c.payment_status ? tFees(`status.${c.payment_status}`) : c.tr_status_cd === 1 ? t("pendingStatus") : c.tr_status_cd === 2 ? t("collectedStatus") : c.tr_status}
                       </Badge>
                     </td>
                     <td className="p-2.5 text-end">
-                      {c.tr_status_cd === 1 ? (
+                      {canModifyLoanFee(c) ? (
                         <Button
                           type="button"
                           size="sm"

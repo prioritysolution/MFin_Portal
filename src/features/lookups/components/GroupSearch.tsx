@@ -8,7 +8,6 @@ import {
   AsyncSearchField,
   SearchPickerModal,
   type SearchFilterDef,
-  type SearchResultItem,
 } from "@/components/shared/search";
 import {
   exactLookupGroup,
@@ -27,6 +26,7 @@ export type GroupPickerModalProps = {
   excludeIds?: number[];
   branchId?: number;
   centerId?: number;
+  groupTypeCd?: number;
   statusCd?: GroupStatus;
   includeInactiveGroups?: boolean;
   showBranchFilter?: boolean;
@@ -44,11 +44,12 @@ export function GroupPickerModal({
   excludeIds,
   branchId: lockedBranchId,
   centerId: lockedCenterId,
+  groupTypeCd,
   statusCd,
   includeInactiveGroups = false,
   showBranchFilter = false,
   showCenterFilter = false,
-  autoLoadOnOpen = false,
+  autoLoadOnOpen = true,
   onSelect,
 }: GroupPickerModalProps) {
   const t = useTranslations("onboarding.groupMemberMapping");
@@ -133,12 +134,13 @@ export function GroupPickerModal({
     () => ({
       branchId: lockedBranchId ?? (branchFilter ? Number(branchFilter) : undefined),
       centerId: lockedCenterId ?? (centerFilter ? Number(centerFilter) : undefined),
+      groupTypeCd,
       statusCd: statusCd ?? (includeInactiveGroups ? undefined : 1),
     }),
-    [branchFilter, centerFilter, lockedBranchId, lockedCenterId, statusCd, includeInactiveGroups],
+    [branchFilter, centerFilter, groupTypeCd, lockedBranchId, lockedCenterId, statusCd, includeInactiveGroups],
   );
 
-  const filterKey = `${effectiveFilters.branchId ?? ""}:${effectiveFilters.centerId ?? ""}:${effectiveFilters.statusCd ?? ""}`;
+  const filterKey = `${effectiveFilters.branchId ?? ""}:${effectiveFilters.centerId ?? ""}:${effectiveFilters.groupTypeCd ?? ""}:${effectiveFilters.statusCd ?? ""}`;
 
   const fetchPage = useCallback(
     (params: { keyword: string; page: number; perPage: number }, signal: AbortSignal) =>
@@ -172,6 +174,7 @@ export function GroupPickerModal({
       emptyMessage={tPicker("picker.emptyHint")}
       loadErrorMessage={tPicker("picker.loadError")}
       autoLoadOnOpen={autoLoadOnOpen}
+      perPage={50}
       onSelectSingle={(item) => onSelect(item.raw)}
     />
   );
@@ -232,17 +235,16 @@ export function GroupSearch({
   }
 
   const searchItems = useCallback(
-    async (term: string, signal: AbortSignal): Promise<SearchResultItem<Group>[]> => {
-      const result = await searchGroupsPage(
+    async (term: string, page: number, signal: AbortSignal) => {
+      return searchGroupsPage(
         {
           keyword: term,
-          page: 1,
-          perPage: 10,
+          page,
+          perPage: 50,
           filters: { statusCd: includeInactiveGroups ? undefined : 1, ...filters },
         },
         signal,
       );
-      return result.items;
     },
     [filters, includeInactiveGroups],
   );
@@ -280,7 +282,10 @@ export function GroupSearch({
         selectedItem={selectedItem}
         clearOnSelect={clearOnSelect}
         excludeIds={excludeIds}
-        searchItems={searchItems}
+        searchPage={searchItems}
+        searchScopeKey={JSON.stringify([filters?.branchId, filters?.centerId, filters?.groupTypeCd, filters?.statusCd, includeInactiveGroups])}
+        allowEmptySearch
+        replacePageResults
         exactLookup={exactLookup}
         onSelect={(item) => {
           onSelect(item.raw);
@@ -309,9 +314,11 @@ export function GroupSearch({
           excludeIds={excludeIds}
           branchId={filters?.branchId}
           centerId={filters?.centerId}
+          groupTypeCd={filters?.groupTypeCd}
           statusCd={filters?.statusCd}
           includeInactiveGroups={includeInactiveGroups}
           showBranchFilter
+          autoLoadOnOpen
           onSelect={(group) => {
             onSelect(group);
             if (!clearOnSelect) {

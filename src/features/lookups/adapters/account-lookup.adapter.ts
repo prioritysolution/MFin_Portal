@@ -109,6 +109,22 @@ export async function searchSavingsCustomerAccounts(
   );
 }
 
+export async function searchSavingsCustomerAccountsPage(
+  keyword: string,
+  page: number,
+  signal: AbortSignal,
+): Promise<SearchPageResult<SavingsCustomerAccount>> {
+  const result = await fetchSavingsCustomers({ keyword: keyword.trim() || undefined, page, perPage: 50 }, signal);
+  signal.throwIfAborted();
+  return {
+    items: result.items.flatMap((customer) => customer.accounts.map((account) => savingsCustomerAccountToSearchItem(account, customer))),
+    total: result.meta?.total ?? result.items.length,
+    page: result.meta?.page ?? page,
+    perPage: result.meta?.perPage ?? 50,
+    lastPage: result.meta?.lastPage ?? page,
+  };
+}
+
 export async function exactLookupSavingsCustomerAccount(
   keyword: string,
   signal: AbortSignal,

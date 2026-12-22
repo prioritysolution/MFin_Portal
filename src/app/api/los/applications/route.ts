@@ -10,8 +10,10 @@ import {
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { ApiError } from "@/lib/api/errors";
 import { loanMemberBatchSchema } from "@/features/los/schemas/loan-member-batch.schema";
+import { loanFeePaymentSchema } from "@/features/los/schemas/loan-fee-payment.schema";
 import { loanHouseholdSchema } from "@/features/los/schemas/loan-household.schema";
 import { individualChildrenSchema } from "@/features/los/schemas/loan-individual-children.schema";
+import { ecsPreferenceSchema, tentativeVisitDateSchema } from "@/features/los/schemas/loan-visit-preferences.schema";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
 import type { LoanMemberBatchInput, LoanApplicationAddInput, LoanApplicationEditInput, LoanApplicationStatusInput } from "@/features/los/types/los.types";
 
@@ -100,6 +102,15 @@ export async function POST(request: Request) {
     const action = body.action;
     delete body.action;
 
+    if (action !== "bulk_create" && action !== "status") {
+      for (const [key, schema] of [["ecs_mode", ecsPreferenceSchema], ["tentative_visit_date", tentativeVisitDateSchema]] as const) {
+        if (!(key in body)) continue;
+        const parsed = schema.safeParse(body[key]);
+        if (!parsed.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid loan preference", details: { fieldErrors: { [key]: parsed.error.issues.map((issue) => issue.message) } } });
+        body[key] = parsed.data;
+      }
+    }
+
     if (action === "bulk_create") {
       if ("household" in body) throw new ApiError({ status: 422, code: "VALIDATION", message: "Household is not supported on a group header" });
       assertNoProhibitedPaymentFields(body);
@@ -111,6 +122,7 @@ export async function POST(request: Request) {
 
     if (action === "edit") {
       assertNoProhibitedPaymentFields(body, true);
+      if ("application_charge_payment" in body) throw new ApiError({ status: 422, code: "VALIDATION", message: "Collect fees separately for a saved application" });
       if (individualChildKeys.some((key) => key in body)) throw new ApiError({ status: 422, code: "VALIDATION", message: "Nested children are supported only during individual creation" });
       if (body.cust_id_primary != null && body.cust_type_cd == null) {
         throw new ApiError({ status: 422, code: "VALIDATION", message: "Customer type is required when primary borrower is specified" });
@@ -132,6 +144,14 @@ export async function POST(request: Request) {
     }
 
     if (action === "status") {
+      const { application_id, appl_status_cd, remarks } = body;
+      if (typeof application_id !== "number" || !Number.isInteger(application_id) || application_id <= 0 ||
+          (appl_status_cd !== 1 && appl_status_cd !== 3 && appl_status_cd !== 4)) {
+        throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid application status change" });
+      }
+      if ((appl_status_cd === 3 || appl_status_cd === 4) && (typeof remarks !== "string" || !remarks.trim())) {
+        throw new ApiError({ status: 422, code: "VALIDATION", message: "Remarks are required for rejection or resubmission" });
+      }
       const item = await changeLoanApplicationStatus(body as LoanApplicationStatusInput);
       return NextResponse.json({
         success: true,
@@ -141,25 +161,37 @@ export async function POST(request: Request) {
     }
 
     assertNoProhibitedPaymentFields(body, true);
+    if (body.cust_type_cd !== 2) throw new ApiError({ status: 422, code: "VALIDATION", message: "Select an individual borrower for this application" });
+    if ("application_charge_payment" in body) {
+      const payment = loanFeePaymentSchema.safeParse(body.application_charge_payment);
+      if (!payment.success) throw new ApiError({
+        status: 422, code: "VALIDATION", message: "Check the application fee payment",
+        details: batchValidationDetails(payment.error.issues.map((issue) => ({ ...issue, path: ["application_charge_payment", ...issue.path] }))),
+      });
+      body.application_charge_payment = payment.data;
+    }
+    if (Boolean(body.bank_account_no) !== Boolean(body.ifsc_code)) {
+      throw new ApiError({ status: 422, code: "VALIDATION", message: "Bank account number and IFSC are required together" });
+    }
     if (individualChildKeys.some((key) => key in body)) {
-      if (body.cust_type_cd !== 2) throw new ApiError({ status: 422, code: "VALIDATION", message: "Nested children require an individual application" });
       const children = individualChildrenSchema.safeParse(Object.fromEntries(individualChildKeys.filter((key) => key in body).map((key) => [key, body[key]])));
       if (!children.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid application details", details: batchValidationDetails(children.error.issues) });
+      if (children.data.project) delete children.data.project.expected_monthly_net_income;
       Object.assign(body, children.data);
     }
     if ("household" in body) {
       const household = loanHouseholdSchema.safeParse(body.household);
-      if (body.cust_type_cd !== 2 || !household.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid household assessment" });
+      if (!household.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid household assessment", details: batchValidationDetails(household.error.issues) });
       body.household = household.data;
     }
-    const item = await createLoanApplication(body as LoanApplicationAddInput);
+    const result = await createLoanApplication(body as LoanApplicationAddInput, request.signal);
     return NextResponse.json(
       {
         success: true,
         message: "Loan application submitted successfully",
-        data: item,
+        data: result.data,
       },
-      { status: 201 },
+      { status: result.status },
     );
   } catch (error) {
     return toBffErrorResponse(error);

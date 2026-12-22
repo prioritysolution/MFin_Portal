@@ -78,12 +78,13 @@ export function LoanBorrowerSection({
     }, signal);
     const items: SearchResultItem<BorrowerIdentity>[] = result.items.map((item) => ({
       id: item.member_id, label: item.member_name, code: item.ref_code,
-      subtitle: [item.mobile_no, item.branch_name].filter(Boolean).join(" · "), raw: { memberId: item.member_id, branchId: item.branch_id },
+      subtitle: [item.mobile_no, item.branch_name, item.center_name].filter(Boolean).join(" · "), group: item.group_name,
+      raw: { memberId: item.member_id, branchId: item.branch_id },
     }));
     return { items, total: result.total, page, perPage, lastPage: Math.max(1, Math.ceil(result.total / perPage)) };
   }, [branchId]);
-  const searchItems = useCallback(async (keyword: string, signal: AbortSignal) =>
-    (await searchPage({ keyword, page: 1, perPage: 8 }, signal)).items, [searchPage]);
+  const searchItems = useCallback((keyword: string, page: number, signal: AbortSignal) =>
+    searchPage({ keyword, page, perPage: 50 }, signal), [searchPage]);
 
   const selectBorrower = async (item: SearchResultItem<BorrowerIdentity>) => {
     profileRequest.current?.abort();
@@ -147,7 +148,10 @@ export function LoanBorrowerSection({
         excludeIds={excludeIds}
         error={profileError ?? error}
         hint={t("searchHint")}
-        searchItems={searchItems}
+        searchPage={searchItems}
+        searchScopeKey={String(branchId ?? "")}
+        allowEmptySearch
+        replacePageResults
         onSelect={(item) => void selectBorrower(item)}
         onClear={() => { setProfileError(null); setKeyword(""); onClearMember(); }}
         onOpenPicker={() => setPickerOpen(true)}
@@ -160,6 +164,8 @@ export function LoanBorrowerSection({
         excludeIds={excludeIds}
         filterKey={String(branchId ?? "")}
         fetchPage={searchPage}
+        autoLoadOnOpen
+        perPage={50}
         onSelectSingle={(item) => void selectBorrower(item)}
       /> : null}
 

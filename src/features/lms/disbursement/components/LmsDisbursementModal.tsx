@@ -10,6 +10,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { loanFeeStage } from "@/features/los/utils/loan-fees";
 import { Alert } from "@/components/ui/Alert";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { Badge } from "@/components/ui/Badge";
@@ -17,11 +18,6 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
 import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
-import {
-  SAVINGS_DEPOSIT_TYPE,
-  STATUS_ACTIVE,
-} from "@/features/deposits/savings/deposit-account.constants";
-import { fetchDepositAccounts } from "@/features/deposits/savings/services/deposit-account-client";
 import { fetchLoanAccountDetail } from "@/features/lms/loan-book/services/loan-book-client";
 import type { LoanAccountDetail } from "@/features/lms/loan-book/types/loan-book.types";
 import { fetchLoanAccounts } from "@/features/lms/loan-accounts/services/loan-account-client";
@@ -45,12 +41,14 @@ import {
 import type {
   LoanDisbursementAddResult,
   LoanDisbursementPreviewResult,
+  LoanDisbursementRow,
 } from "../types/disbursement.types";
 import {
   filterSupportedDisbursementModes,
   getDisbursementChargeRowKey,
-  isEligibleBorrowerSavingsAccount,
   reconcileDisbursementPreview,
+  previewSavingsDestinations,
+  disbursementReviewSnapshot,
   toPaise,
   validateDisbursementDateBounds,
 } from "../utils/disbursement-reconciliation";
@@ -69,7 +67,9 @@ export function LmsDisbursementModal({
   onSuccess,
 }: LmsDisbursementModalProps) {
   const t = useTranslations("loanModule.screens.disbursement");
+  const tContract = useTranslations("disbursementContractUpdate");
   const tCommon = useTranslations("common");
+  const tDefaults = useTranslations("disbursementDefaults");
   const format = useFormatter();
   const { businessDate } = useBusinessDay();
 
@@ -96,19 +96,22 @@ export function LmsDisbursementModal({
   const [paymentModes, setPaymentModes] = useState<{ value: string; label: string }[]>([]);
   const [referenceNo, setReferenceNo] = useState("");
   const [sbAccountId, setSbAccountId] = useState("");
-  const [sbAccounts, setSbAccounts] = useState<{ value: string; label: string }[]>([]);
-  const [loadingSbAccounts, setLoadingSbAccounts] = useState(false);
+  const [savingsRoute, setSavingsRoute] = useState<1 | 2 | null>(null);
+  const initializedAccountRef = useRef<number | null>(null);
+  const paymentTouchedRef = useRef(false);
   const [isFinal, setIsFinal] = useState(false);
   const [confirmEarlyFinal, setConfirmEarlyFinal] = useState(false);
   const [remarks, setRemarks] = useState("");
 
   const [preview, setPreview] = useState<LoanDisbursementPreviewResult | null>(null);
+  const trancheFees = preview?.charges.filter((fee) => loanFeeStage(fee.deduct_during_cd) === "disbursement") ?? [];
   const [previewSignature, setPreviewSignature] = useState("");
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [uncertainSubmission, setUncertainSubmission] = useState(false);
+  const [recoveryRows, setRecoveryRows] = useState<LoanDisbursementRow[] | null>(null);
   const [submitError, setSubmitError] = useToastText();
   const submitPendingRef = useRef(false);
 
@@ -164,7 +167,9 @@ export function LmsDisbursementModal({
     setPaymentModeCd(String(PAY_MODE_CASH));
     setReferenceNo("");
     setSbAccountId("");
-    setSbAccounts([]);
+    setSavingsRoute(null);
+    initializedAccountRef.current = null;
+    paymentTouchedRef.current = false;
     setIsFinal(false);
     setConfirmEarlyFinal(false);
     setRemarks("");
@@ -235,7 +240,7 @@ export function LmsDisbursementModal({
     };
   }, [initialLoanAccountId, open, resetForm]);
 
-  // Hydrate selected account & saved application payment destination
+  // Load loan context for display; payout defaults come from the preview.
   useEffect(() => {
     const accId = Number(selectedAccountId);
     const controller = new AbortController();
@@ -259,15 +264,6 @@ export function LmsDisbursementModal({
           setAccountDetail(accDet);
           setAppDetail(appDet);
 
-          const savedMode =
-            appDet?.payment_mode_cd ?? accDet?.payment_mode_cd ?? null;
-          if (
-            savedMode === PAY_MODE_CASH ||
-            savedMode === PAY_MODE_BANK_TRANSFER ||
-            savedMode === PAY_MODE_SB_ACCOUNT
-          ) {
-            setPaymentModeCd(String(savedMode));
-          }
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoadingContext(false);
@@ -279,109 +275,6 @@ export function LmsDisbursementModal({
       controller.abort();
     };
   }, [open, selectedAccount?.applicationId, selectedAccountId]);
-
-  const primaryBorrowerId =
-    accountDetail?.member_id ??
-    appDetail?.cust_id_primary ??
-    selectedAccount?.custIdPrimary ??
-    null;
-
-  // Fetch candidate accounts; approval is checked by the server during posting.
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      if (
-        !open ||
-        Number(paymentModeCd) !== PAY_MODE_SB_ACCOUNT ||
-        !primaryBorrowerId
-      ) {
-        setSbAccounts([]);
-        return;
-      }
-      setLoadingSbAccounts(true);
-      void fetchDepositAccounts(
-        {
-          memberId: primaryBorrowerId,
-          depositTypeCd: SAVINGS_DEPOSIT_TYPE,
-          statusCd: STATUS_ACTIVE,
-          isClosed: false,
-          page: 1,
-          perPage: 50,
-        },
-        controller.signal,
-      )
-        .then((res) => {
-          if (controller.signal.aborted) return;
-          const expectedCustTypeCd =
-            accountDetail?.cust_type_cd ?? selectedAccount?.custTypeCd ?? 2;
-          const eligibleAccounts = res.items.filter((account) =>
-            isEligibleBorrowerSavingsAccount(
-              account,
-              primaryBorrowerId,
-              expectedCustTypeCd,
-            ),
-          );
-          const options = eligibleAccounts.map((account) => {
-            const accountNo =
-              account.refAcNo ||
-              account.cbsAcNo ||
-              account.applNo ||
-              String(account.accountId);
-            const balance = account.availableBalance ?? account.currentBalance;
-            return {
-              value: String(account.accountId),
-              label: [
-                accountNo,
-                account.schemeName,
-                balance != null
-                  ? format.number(balance, {
-                      style: "currency",
-                      currency: "INR",
-                    })
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(" · "),
-            };
-          });
-          setSbAccounts(options);
-
-          const savedSbId = appDetail?.sb_account_id ?? accountDetail?.sb_account_id;
-          if (
-            savedSbId != null &&
-            options.some((opt) => opt.value === String(savedSbId))
-          ) {
-            setSbAccountId(String(savedSbId));
-          } else if (options.length === 1) {
-            setSbAccountId(options[0].value);
-          } else {
-            setSbAccountId((prev) =>
-              options.some((opt) => opt.value === prev) ? prev : "",
-            );
-          }
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) setSbAccounts([]);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoadingSbAccounts(false);
-        });
-    }, 0);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [
-    accountDetail?.cust_type_cd,
-    accountDetail?.sb_account_id,
-    appDetail?.sb_account_id,
-    format,
-    open,
-    paymentModeCd,
-    primaryBorrowerId,
-    selectedAccount?.custTypeCd,
-  ]);
 
   const runPreview = useCallback(
     async (signal: AbortSignal, expectedSig: string) => {
@@ -403,6 +296,20 @@ export function LmsDisbursementModal({
           signal,
         );
         if (signal.aborted) return;
+        if (res.loan_account_id !== accId) throw new Error(t("modal.previewError"));
+
+        if (initializedAccountRef.current !== accId) {
+          initializedAccountRef.current = accId;
+          if (!paymentTouchedRef.current) {
+            const defaultMode = res.default_payment_mode_cd;
+            setPaymentModeCd(String(defaultMode === 4 || defaultMode === 3 || defaultMode === 1 ? defaultMode : PAY_MODE_CASH));
+          }
+          const route = res.default_savings_route_cd === 1 ? 1 : 2;
+          setSavingsRoute(route);
+          const defaultAccount = res.default_sb_account_id;
+          const eligibleDefault = previewSavingsDestinations(res).some((account) => account.sb_account_id === defaultAccount && account.savings_route_cd === route);
+          setSbAccountId(defaultAccount != null && eligibleDefault ? String(defaultAccount) : "");
+        }
 
         const appliedGross = grossAmount.trim()
           ? grossAmount.trim()
@@ -459,6 +366,11 @@ export function LmsDisbursementModal({
     };
   }, [currentSignature, open, runPreview, selectedAccountId]);
 
+  useEffect(() => {
+    if (!preview || !previewIsCurrent || !savingsRoute) return;
+    setSbAccountId((current) => current && !previewSavingsDestinations(preview).some((account) => String(account.sb_account_id) === current && account.savings_route_cd === savingsRoute) ? "" : current);
+  }, [preview, previewIsCurrent, savingsRoute]);
+
   const previousTrancheDate = useMemo(() => {
     const disbs = accountDetail?.disbursements ?? [];
     if (disbs.length === 0) return null;
@@ -498,10 +410,11 @@ export function LmsDisbursementModal({
     setLoadingPreview(true);
     setSubmitError(null);
     try {
-      await Promise.all([
-        fetchDisbursements({ loan_account_id: accId, page: 1, per_page: 20 }),
+      const [history] = await Promise.all([
+        fetchDisbursements({ loan_account_id: accId, page: 1, per_page: 200 }),
         fetchLoanAccountDetail(accId).then((det) => setAccountDetail(det)),
       ]);
+      if (history.total > history.items.length) throw new Error(tContract("historyIncomplete"));
       const freshPreview = await fetchDisbursementPreview({
         loan_account_id: accId,
         gross_amount: grossAmount ? Number(grossAmount) : undefined,
@@ -509,12 +422,12 @@ export function LmsDisbursementModal({
       });
       setPreview(freshPreview);
       setPreviewSignature(currentSignature);
-      setUncertainSubmission(false);
+      setRecoveryRows(history.items);
     } catch (err) {
       setSubmitError(
         isDisbursementClientError(err)
           ? err.message
-          : t("modal.previewError"),
+          : err instanceof Error ? err.message : t("modal.previewError"),
       );
     } finally {
       setLoadingPreview(false);
@@ -557,6 +470,10 @@ export function LmsDisbursementModal({
       setSubmitError(t("modal.errors.unsupportedMode"));
       return;
     }
+    if (paymentModes.length > 0 && !paymentModes.some((option) => option.value === paymentModeCd)) {
+      setSubmitError(t("modal.errors.unsupportedMode"));
+      return;
+    }
     if (mode === PAY_MODE_BANK_TRANSFER) {
       const ref = referenceNo.trim();
       if (!ref) {
@@ -572,6 +489,10 @@ export function LmsDisbursementModal({
       setSubmitError(t("modal.errors.sbRequired"));
       return;
     }
+    if (mode === PAY_MODE_SB_ACCOUNT && !previewSavingsDestinations(preview).some((account) => String(account.sb_account_id) === sbAccountId && account.savings_route_cd === savingsRoute)) {
+      setSubmitError(tDefaults("destinationChanged"));
+      return;
+    }
     if (remarks.trim().length > 200) {
       setSubmitError(t("modal.errors.remarksTooLong"));
       return;
@@ -583,6 +504,7 @@ export function LmsDisbursementModal({
 
     submitPendingRef.current = true;
     setSubmitting(true);
+    let dispatched = false;
     try {
       // Mandatory fresh preview revalidation immediately before mutation
       const latestPreview = await fetchDisbursementPreview({
@@ -610,7 +532,17 @@ export function LmsDisbursementModal({
         setSubmitError(check.errors.join(" "));
         return;
       }
+      if (mode === PAY_MODE_SB_ACCOUNT && !previewSavingsDestinations(latestPreview).some((account) => String(account.sb_account_id) === sbAccountId && account.savings_route_cd === savingsRoute)) {
+        setSbAccountId("");
+        setSubmitError(tDefaults("destinationChanged"));
+        return;
+      }
+      if (!preview || !previewIsCurrent || disbursementReviewSnapshot(preview) !== disbursementReviewSnapshot(latestPreview)) {
+        setSubmitError(tContract("previewChanged"));
+        return;
+      }
 
+      dispatched = true;
       const res = await submitDisbursementAdd({
         loan_account_id: accountId,
         disbursement_date: disbursementDate || undefined,
@@ -629,11 +561,11 @@ export function LmsDisbursementModal({
       onClose();
     } catch (err: unknown) {
       if (
-        isDisbursementClientError(err) &&
-        (err.code === "TIMEOUT" || err.code === "NETWORK" || err.status === 504)
+        dispatched && (!isDisbursementClientError(err) || err.code === "TIMEOUT" || err.code === "NETWORK" || err.status === 0 || err.status === 408 || err.status >= 500)
       ) {
         // Do NOT auto-retry an uncertain financial mutation
         setUncertainSubmission(true);
+        setRecoveryRows(null);
         setSubmitError(t("modal.errors.uncertainTimeout"));
       } else {
         setSubmitError(
@@ -661,6 +593,11 @@ export function LmsDisbursementModal({
 
   const hasPendingDisbursement = (preview?.pending_disbursements ?? 0) > 0;
   const mode = Number(paymentModeCd);
+  const destinations = previewSavingsDestinations(preview);
+  const sbAccounts = destinations.filter((account) => account.savings_route_cd === savingsRoute).map((account) => ({ value: String(account.sb_account_id), label: [account.account_no, account.holder_name, account.scheme_name].filter(Boolean).join(" · ") }));
+  const hasValidSavingsAccount = sbAccounts.some((account) => account.value === sbAccountId);
+  const showSavingsRoute = Boolean(accountDetail?.batch_id || appDetail?.batch_id) || (destinations.some((account) => account.savings_route_cd === 1) && destinations.some((account) => account.savings_route_cd === 2));
+  const paymentModeAvailable = paymentModes.length === 0 || paymentModes.some((option) => option.value === paymentModeCd);
   const saveDisabled =
     submitting ||
     uncertainSubmission ||
@@ -668,6 +605,8 @@ export function LmsDisbursementModal({
     !selectedAccountId ||
     !previewIsCurrent ||
     !reconciliation?.ok ||
+    !paymentModeAvailable ||
+    (mode === PAY_MODE_SB_ACCOUNT && !hasValidSavingsAccount) ||
     hasPendingDisbursement ||
     (preview?.net_amount ?? 0) <= 0 ||
     dateValidationIssue !== null ||
@@ -681,7 +620,7 @@ export function LmsDisbursementModal({
       size="xl"
       confirmOnSave={false}
       onClose={() => {
-        if (!submitPendingRef.current) onClose();
+        if (!submitPendingRef.current && !uncertainSubmission) onClose();
       }}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
@@ -696,7 +635,7 @@ export function LmsDisbursementModal({
             ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={onClose} disabled={submitting}>
+            <Button variant="secondary" onClick={onClose} disabled={submitting || uncertainSubmission}>
               {tCommon("cancel")}
             </Button>
             <Button
@@ -728,6 +667,7 @@ export function LmsDisbursementModal({
                 {t("modal.reconcileAction")}
               </Button>
             </div>
+            {recoveryRows ? <div className="mt-3 space-y-2 text-sm"><p>{tContract("historyReview")}</p>{recoveryRows.length ? <ul className="list-inside list-disc">{recoveryRows.map((row) => <li key={row.disbursement_id}>{row.disbursement_no} · {row.disbursement_date} · {money(row.gross_amount)} · {row.approval_status}</li>)}</ul> : <p>{tContract("historyEmpty")}</p>}<Button type="button" size="sm" variant="secondary" onClick={() => { if (window.confirm(tContract("confirmReview"))) { setUncertainSubmission(false); setRecoveryRows(null); } }}>{tContract("reviewed")}</Button></div> : null}
           </Alert>
         ) : null}
 
@@ -758,6 +698,7 @@ export function LmsDisbursementModal({
                   label={t("modal.loanAccount")}
                   value={selectedAccountId}
                   required
+                  disabled={uncertainSubmission || submitting}
                   options={[
                     {
                       value: "",
@@ -769,6 +710,10 @@ export function LmsDisbursementModal({
                   ]}
                   onChange={(val) => {
                     setSelectedAccountId(val);
+                    initializedAccountRef.current = null;
+                    paymentTouchedRef.current = false;
+                    setSavingsRoute(null);
+                    setPaymentModeCd(String(PAY_MODE_CASH));
                     setGrossAmount("");
                     setSbAccountId("");
                     setReferenceNo("");
@@ -937,9 +882,10 @@ export function LmsDisbursementModal({
                   label={t("modal.paymentMode")}
                   value={paymentModeCd}
                   required
+                  disabled={submitting || uncertainSubmission}
                   options={
                     paymentModes.length > 0
-                      ? paymentModes
+                      ? [...(!paymentModeAvailable ? [{ value: paymentModeCd, label: t("modal.errors.unsupportedMode"), disabled: true }] : []), ...paymentModes]
                       : [
                           { value: "1", label: t("modal.modes.cash") },
                           { value: "3", label: t("modal.modes.transfer") },
@@ -947,9 +893,9 @@ export function LmsDisbursementModal({
                         ]
                   }
                   onChange={(val) => {
+                    paymentTouchedRef.current = true;
                     setPaymentModeCd(val);
                     setReferenceNo("");
-                    setSbAccountId("");
                   }}
                 />
 
@@ -966,31 +912,33 @@ export function LmsDisbursementModal({
 
                 {mode === PAY_MODE_SB_ACCOUNT ? (
                   <>
-                  <Alert tone="info">{t("modal.savingsCandidateNotice")}</Alert>
+                  {showSavingsRoute ? <SelectField label={tDefaults("route")} value={savingsRoute == null ? "" : String(savingsRoute)} required clearable={false} disabled={submitting || uncertainSubmission} options={[{ value: "1", label: tDefaults("group") }, { value: "2", label: tDefaults("member") }]} onChange={(value) => { setSavingsRoute(value === "1" ? 1 : 2); setSbAccountId(""); }} /> : null}
                   <SelectField
                     label={t("modal.sbAccount")}
                     value={sbAccountId}
                     required
                     placeholder={
-                      loadingSbAccounts
+                      loadingPreview
                         ? t("modal.loadingSb")
                         : t("modal.sbAccountPlaceholder")
                     }
                     options={[
                       {
                         value: "",
-                        label: loadingSbAccounts
+                        label: loadingPreview
                           ? t("modal.loadingSb")
                           : t("modal.sbAccountPlaceholder"),
                       },
                       ...sbAccounts,
                     ]}
-                    disabled={loadingSbAccounts || sbAccounts.length === 0}
+                    disabled={submitting || uncertainSubmission || loadingPreview || !previewIsCurrent || sbAccounts.length === 0}
                     onChange={setSbAccountId}
                   />
                   </>
                 ) : null}
               </div>
+
+              {!paymentModeAvailable ? <Alert tone="warning">{t("modal.errors.unsupportedMode")}</Alert> : null}
 
               {mode === PAY_MODE_BANK_TRANSFER &&
               (appDetail?.bank_account_no || appDetail?.ifsc_code || appDetail?.bank_name) ? (
@@ -1013,8 +961,8 @@ export function LmsDisbursementModal({
               ) : null}
 
               {mode === PAY_MODE_SB_ACCOUNT &&
-              !loadingSbAccounts &&
-              selectedAccount &&
+              !loadingPreview && previewIsCurrent &&
+              selectedAccountId &&
               sbAccounts.length === 0 ? (
                 <Alert tone="warning">{t("modal.noSbAccounts")}</Alert>
               ) : null}
@@ -1071,6 +1019,7 @@ export function LmsDisbursementModal({
                       emphasize
                     />
                   </div>
+                  {preview.previously_collected_charges_total != null ? <div className="flex justify-between text-xs"><span className="text-muted">{tContract("previousFees")}</span><strong>{money(preview.previously_collected_charges_total)}</strong></div> : null}
 
                   <div className="space-y-1.5 rounded-lg border border-border bg-surface-muted/30 p-3 text-xs">
                     <div className="flex justify-between">
@@ -1107,7 +1056,7 @@ export function LmsDisbursementModal({
                     </div>
                   </div>
 
-                  {preview.charges.length > 0 ? (
+                  {trancheFees.length > 0 ? (
                     <div className="overflow-hidden rounded-lg border border-border">
                       <div className="flex justify-between bg-surface-muted px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-foreground">
                         <span>{t("modal.chargesTitle")}</span>
@@ -1130,21 +1079,22 @@ export function LmsDisbursementModal({
                               <th className="px-2.5 py-1.5 text-end">
                                 {t("modal.chargeTax")}
                               </th>
+                              <th className="px-2.5 py-1.5 text-end">{tContract("waiver")}</th>
                               <th className="px-2.5 py-1.5 text-end">
                                 {t("modal.chargeNet")}
                               </th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border bg-surface">
-                            {preview.charges.map((ch, idx) => (
+                            {trancheFees.map((ch, idx) => (
                               <tr key={getDisbursementChargeRowKey(ch, idx)}>
                                 <td className="px-2.5 py-1.5 font-medium text-foreground">
                                   {ch.charge_name}
                                   <span className="block text-[10px] text-muted">
                                     {ch.deduct_during || `Stage ${ch.deduct_during_cd}`} ·{" "}
                                     {ch.source}
-                                    {ch.member_id != null ? ` · Member #${ch.member_id}` : ""}
-                                    {ch.slab_id != null ? ` · Slab #${ch.slab_id}` : ""}
+                                    {ch.member_id != null ? ` · ${tContract("member")} #${ch.member_id}` : ""}
+                                    {ch.slab_id != null ? ` · ${tContract("slab")} #${ch.slab_id}` : ""}
                                   </span>
                                 </td>
                                 <td className="px-2.5 py-1.5 text-end text-muted">
@@ -1153,6 +1103,7 @@ export function LmsDisbursementModal({
                                 <td className="px-2.5 py-1.5 text-end text-muted">
                                   {money(ch.tax_amount)}
                                 </td>
+                                <td className="px-2.5 py-1.5 text-end text-muted">{money(ch.waived_amount)}</td>
                                 <td className="px-2.5 py-1.5 text-end font-bold text-foreground">
                                   {money(ch.net_amount)}
                                 </td>

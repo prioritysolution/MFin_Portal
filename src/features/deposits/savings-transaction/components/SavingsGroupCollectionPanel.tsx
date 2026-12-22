@@ -8,6 +8,9 @@ import { CollapsibleCard } from "@/components/shared/CollapsibleCard";
 import { DataTable, type DataTableColumn } from "@/components/shared/DataTable";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
+import { WithdrawalMedia } from "./WithdrawalAccountDetails";
+import { withdrawalMediaSource } from "../utils/withdrawal-media";
 import { DateField, SelectField, TextField } from "@/components/ui/Form";
 import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
@@ -63,6 +66,7 @@ export function SavingsGroupCollectionPanel({
   onSaved: (batch: GroupCollectionBatch, message: string) => void;
 }) {
   const t = useTranslations("deposits.savingsTransaction");
+  const w = useTranslations("withdrawalDashboard");
   const ui = useTranslations("ui");
   const format = useFormatter();
   const money = (value: number) => format.number(value, { style: "currency", currency: "INR" });
@@ -70,7 +74,7 @@ export function SavingsGroupCollectionPanel({
   const withdrawal = transactionType === 2;
   const submitLabel = t(withdrawal ? "bulk.postWithdrawal" : "bulk.postDeposit");
   const groupId = group?.groupId;
-  const [localExpanded, setLocalExpanded] = useState(false);
+  const [localExpanded, setLocalExpanded] = useState(true);
   const expanded = controlledExpanded ?? localExpanded;
   const setExpanded = (next: boolean) => {
     if (controlledExpanded == null) setLocalExpanded(next);
@@ -83,6 +87,8 @@ export function SavingsGroupCollectionPanel({
   const [memberError, setMemberError] = useState("");
   const [memberReload, setMemberReload] = useState(0);
   const [entries, setEntries] = useState<Record<number, Entry>>({});
+  const [verification, setVerification] = useState<{ name: string; account: GroupCollectionMember["accounts"][number] } | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
   const [mode, setMode] = useState<Draft["mode"]>("CA");
   const [utrNo, setUtrNo] = useState("");
@@ -112,10 +118,7 @@ export function SavingsGroupCollectionPanel({
   const entryLocked = busy || unconfirmed != null;
   const groupModeOptions = withdrawal
     ? TRANS_MODES.map((value) => ({ value, label: t(`modes.${value}`) }))
-    : (depositModeOptions ?? [
-        { value: "CA" as const, label: t("modes.CA") },
-        { value: "OL" as const, label: t("modes.OL") },
-      ]);
+    : (depositModeOptions ?? []);
   const selectedModeValid = groupModeOptions.some((option) => option.value === mode);
 
   useEffect(() => {
@@ -243,7 +246,7 @@ export function SavingsGroupCollectionPanel({
 
   function prepare(event: FormEvent) {
     event.preventDefault();
-    if (!writesEnabled || !groupId || entryLocked || loadingMembers || memberError) return;
+    if (!writesEnabled || !groupId || entryLocked || loadingMembers || memberError || !selectedModeValid) return;
     setError("");
     setUtrError("");
     if (entered.length < 1 || entered.length > MAX_ROWS) {
@@ -314,7 +317,6 @@ export function SavingsGroupCollectionPanel({
       setUtrError("");
       setTransDate(today);
       setEffectDate(today);
-      setExpanded(false);
       setMemberReload((value) => value + 1);
       onSaved(result.batch, result.message);
     } catch (err) {
@@ -362,6 +364,10 @@ export function SavingsGroupCollectionPanel({
       const account = accountFor(member);
       return account ? money(account.availableBalance) : "—";
     } },
+    ...(withdrawal ? [{ id: "verification", header: w("verification"), cell: (member: GroupCollectionMember) => {
+      const account = accountFor(member);
+      return <Button type="button" size="sm" variant="secondary" disabled={!account} onClick={() => { if (account) setVerification({ name: member.name, account }); }}>{w("verification")}</Button>;
+    } }] : []),
     { id: "amount", header: t("form.amount"), className: "min-w-44", cell: (member) => (
       <TextField label={t("bulk.amountFor", { member: member.name })} className="[&>span:first-child]:sr-only"
         placeholder="0.00" value={entries[member.memberId]?.amount ?? ""} error={rowErrors[member.memberId]}
@@ -492,6 +498,10 @@ export function SavingsGroupCollectionPanel({
                 .join(" · ")
             : undefined
         } />
+      <Modal open={verification != null} onClose={() => setVerification(null)} title={w("verification")} subtitle={verification?.name}>
+        {verification ? <div className="grid grid-cols-2 gap-3"><WithdrawalMedia key={`${verification.account.accountId}-photo`} source={withdrawalMediaSource(verification.account.photoUrl, verification.account.accountId, "photo")} label={w("photoUnavailable")} onExpand={setPreview} /><WithdrawalMedia key={`${verification.account.accountId}-signature`} source={withdrawalMediaSource(verification.account.signatureUrl, verification.account.accountId, "signature")} label={w("signatureUnavailable")} onExpand={setPreview} /></div> : null}
+      </Modal>
+      <Modal open={preview != null} onClose={() => setPreview(null)} title={w("preview")}>{preview ? <img src={preview} alt={w("preview")} className="max-h-[65vh] w-full object-contain" /> : null}</Modal>
     </div>
   );
 }

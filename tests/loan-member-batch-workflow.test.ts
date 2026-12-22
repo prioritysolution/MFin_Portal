@@ -9,8 +9,8 @@ import type { LoanSchemeSlab } from "../src/features/master/loan-roi-slabs/types
 import type { LoanMemberBatchInput, LoanMemberBatchResult } from "../src/features/los/types/los.types";
 
 const request = buildMemberBatchInput({ request_id: "550e8400-e29b-41d4-a716-446655440001", group_id: 3, application_date: "2026-10-15", scheme_id: 5, branch_id: 1, fo_id: 2, appl_tenure: 30, repay_duration_cd: 2 }, [
-  { customer_id: 10, requested_amount: 10000, purpose_id: 1, appl_tenure: 30, repay_duration_cd: 2, payment_mode_cd: 3, beneficiary_name: "Member A", bank_account_no: "000000001234", ifsc_code: "ABCD0123456" },
-  { customer_id: 11, requested_amount: 20000, purpose_id: 2, appl_tenure: 40, repay_duration_cd: 2, payment_mode_cd: 4, sb_account_id: 90 },
+  { customer_id: 10, requested_amount: 10000, purpose_id: 1, appl_tenure: 30, repay_duration_cd: 2, beneficiary_name: "Member A", bank_account_no: "000000001234", ifsc_code: "ABCD0123456" },
+  { customer_id: 11, requested_amount: 20000, purpose_id: 2, appl_tenure: 40, repay_duration_cd: 2, sb_account_id: 90 },
 ]);
 const batch: LoanMemberBatchResult = { batch_id: 7, request_id: request.request_id, replayed: false, applications: [{ application_id: 102 }, { application_id: 101 }] };
 const read = async (id: number) => ({ application_id: id, batch_id: 7, cust_id_primary: id === 101 ? 10 : 11 });
@@ -92,7 +92,7 @@ describe("member batch orchestration used by the workspace", () => {
     assert.match(workspace, /await persistMemberBatch\(attempt\)/);
     assert.match(workspace, /batchMapping\?\.get\(selectedBatchMember\)/);
     assert.match(workspace, /<LoanBatchChildren key=\{chosenApp\} applicationId=\{chosenApp\}/);
-    assert.match(workspace, /await submitLoanApplicationBulk\(/);
+    assert.doesNotMatch(workspace, /await submitLoanApplicationBulk\(/);
     const child = readFileSync("src/features/los/applications/components/LoanBatchChildren.tsx", "utf8");
     assert.match(child, /saveCharge\(\{ \.\.\.input, application_id: applicationId \}/);
     assert.match(child, /saveGuarantor\(\{ \.\.\.input, application_id: applicationId \}/);

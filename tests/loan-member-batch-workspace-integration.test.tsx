@@ -241,7 +241,8 @@ describe("connected workspace member-batch submission path", () => {
       }
       if (url === "/api/los/applications" && method === "POST") {
         assert.equal(parsedBody?.action, "bulk_create");
-        assert.equal(parsedBody?.member_terms_mode, "member");
+        assert.equal(parsedBody?.member_terms_mode, undefined);
+        assert.equal(parsedBody?.application_date, "15/10/2026");
         submittedRequestId = String(parsedBody?.request_id);
         return jsonResponse(
           {
@@ -528,18 +529,13 @@ describe("connected workspace member-batch submission path", () => {
           formatMoney={(v) => `₹${v}`}
         />,
       );
-      assert.doesNotMatch(setupHtml, /id="loan-group-purpose"/);
+      assert.match(setupHtml, /id="loan-group-purpose"/);
       assert.doesNotMatch(setupHtml, /<input[^>]*name="tenure"/);
 
       const tableHtml = wrap(
         <LoanGroupMembersTable
           members={members}
           memberTermsMode={true}
-          paymentModes={[
-            { code: 1, label: "Cash" },
-            { code: 3, label: "Bank Transfer" },
-            { code: 4, label: "S/B Account" },
-          ]}
           submissionErrors={{ 11: ["Invalid SB account"] }}
           headerComplete={true}
           applicationDate="2026-10-15"
@@ -578,11 +574,7 @@ describe("connected workspace member-batch submission path", () => {
           disbursement={emptyDisbursementDraft()}
           paymentModeLabel=""
           memberTermsMode={true}
-          paymentModes={[
-            { code: 1, label: "Cash" },
-            { code: 3, label: "Bank Transfer" },
-            { code: 4, label: "S/B Account" },
-          ]}
+          memberErrors={{}}
           groupMembers={members}
           chargesCount={0}
           guarantorsCount={0}

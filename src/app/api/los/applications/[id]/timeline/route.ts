@@ -11,7 +11,7 @@ export async function GET(
     await requireSessionUser();
     const { id } = await params;
     const applicationId = Number(id);
-    if (!Number.isFinite(applicationId) || applicationId <= 0) {
+    if (!Number.isSafeInteger(applicationId) || applicationId <= 0) {
       return NextResponse.json(
         { success: false, message: "Invalid application ID", data: null },
         { status: 400 },
@@ -23,7 +23,7 @@ export async function GET(
       success: true,
       message: "Application timeline retrieved successfully",
       data: events,
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return toBffErrorResponse(error);
   }

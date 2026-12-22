@@ -6,6 +6,17 @@ import { endpoints } from "@/lib/api/endpoints";
 
 type FinancialCapability = "savings_transaction_writes" | "td_settlement_writes" | "rd_si_collections";
 
+/** Basundhara savings writes rely on Laravel's authenticated action and authorization checks. */
+export function usesDirectSavingsWrites(orgSchema: string | null | undefined): boolean {
+  return orgSchema === "priomicro_basundhara";
+}
+
+export async function requireSavingsTransactionWrites(signal?: AbortSignal): Promise<void> {
+  const session = await requireAuthSession();
+  if (usesDirectSavingsWrites(session.user.orgSchema)) return;
+  await requireVerifiedFinancialWrites("savings_transaction_writes", signal);
+}
+
 export async function getFinancialCapabilities(signal?: AbortSignal): Promise<Record<FinancialCapability, boolean>> {
   const session = await requireAuthSession();
   const response = await api.get<unknown>(endpoints.auth.financialCapabilities, {

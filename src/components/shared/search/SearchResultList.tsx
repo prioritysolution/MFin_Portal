@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Check, RefreshCw } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/Badge";
@@ -27,6 +27,12 @@ type SearchResultListProps<T> = {
   skeletonCount?: number;
   className?: string;
   renderItem?: SearchItemRenderer<T>;
+  onLoadMore?: () => void;
+  onLoadPrevious?: () => void;
+  loadingMore?: boolean;
+  loadMoreError?: string | null;
+  scrollResetKey?: string | number;
+  scrollResetToEnd?: boolean;
 };
 
 export function SearchResultList<T>({
@@ -47,15 +53,42 @@ export function SearchResultList<T>({
   skeletonCount = 4,
   className = "",
   renderItem,
+  onLoadMore,
+  onLoadPrevious,
+  loadingMore = false,
+  loadMoreError,
+  scrollResetKey,
+  scrollResetToEnd = false,
 }: SearchResultListProps<T>) {
   const tCommon = useTranslations("common");
   const tUi = useTranslations("ui");
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const previousScrollTop = useRef(0);
+  const resettingScroll = useRef(false);
+  const touchStartY = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (scrollResetKey != null && listRef.current) {
+      const list = listRef.current;
+      resettingScroll.current = true;
+      list.scrollTop = scrollResetToEnd ? list.scrollHeight : 0;
+      previousScrollTop.current = list.scrollTop;
+      const frame = requestAnimationFrame(() => { resettingScroll.current = false; });
+      return () => { cancelAnimationFrame(frame); resettingScroll.current = false; };
+    }
+  }, [scrollResetKey, scrollResetToEnd]);
 
   useEffect(() => {
     if (activeIndex < 0 || activeIndex >= items.length) return;
-    itemRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
-  }, [activeIndex, items.length]);
+    const list = listRef.current;
+    const item = itemRefs.current[activeIndex];
+    if (!list || !item) return;
+    const listBounds = list.getBoundingClientRect();
+    const itemBounds = item.getBoundingClientRect();
+    if (itemBounds.top < listBounds.top) list.scrollTop -= listBounds.top - itemBounds.top;
+    else if (itemBounds.bottom > listBounds.bottom) list.scrollTop += itemBounds.bottom - listBounds.bottom;
+  }, [activeIndex]);
 
   if (error) {
     return (
@@ -96,9 +129,10 @@ export function SearchResultList<T>({
   if (!loading && items.length === 0) {
     if (compact) {
       return (
-        <p className={`px-4 py-3 text-sm text-muted ${className}`.trim()} role="status">
-          {emptyMessage ?? tUi("emptyMessage")}
-        </p>
+        <div className={`px-4 py-3 text-sm text-muted ${className}`.trim()}>
+          <p role="status">{emptyMessage ?? tUi("emptyMessage")}</p>
+          {onLoadMore ? <Button type="button" size="sm" variant="secondary" loading={loadingMore} disabled={loadingMore} onMouseDown={(event) => event.preventDefault()} onClick={onLoadMore}>{loadMoreError ? tCommon("retry") : tCommon("next")}</Button> : null}
+        </div>
       );
     }
     return (
@@ -114,15 +148,35 @@ export function SearchResultList<T>({
   return (
     <ul
       id={id}
+      ref={listRef}
       role="listbox"
       aria-label={ariaLabel}
-      aria-busy={loading || undefined}
-      className={`${compact ? "max-h-80 overflow-y-auto py-1" : "space-y-2"} scrollbar-thin ${className}`.trim()}
+      aria-busy={loading || loadingMore || undefined}
+      onScroll={(event) => {
+        const target = event.currentTarget;
+        const previous = previousScrollTop.current;
+        previousScrollTop.current = target.scrollTop;
+        if (resettingScroll.current || loadingMore || loadMoreError) return;
+        if (onLoadPrevious && target.scrollTop < previous && target.scrollTop <= 1) onLoadPrevious();
+        else if (onLoadMore && target.scrollTop > previous && target.scrollHeight - target.scrollTop - target.clientHeight < 80) onLoadMore();
+      }}
+      onWheel={(event) => {
+        if (onLoadPrevious && !loadingMore && !loadMoreError && event.deltaY < 0 && event.currentTarget.scrollTop <= 1) onLoadPrevious();
+      }}
+      onTouchStart={(event) => { touchStartY.current = event.touches[0]?.clientY ?? null; }}
+      onTouchMove={(event) => {
+        const currentY = event.touches[0]?.clientY;
+        if (onLoadPrevious && !loadingMore && !loadMoreError && touchStartY.current != null && currentY != null && currentY - touchStartY.current > 15 && event.currentTarget.scrollTop <= 1) {
+          touchStartY.current = null;
+          onLoadPrevious();
+        }
+      }}
+      className={`${compact ? "max-h-80 overflow-y-auto overscroll-contain py-1" : "space-y-2"} scrollbar-thin ${className}`.trim()}
     >
       {items.map((item, index) => {
         const isActive = index === activeIndex;
         const isSelected = Boolean(selectedIds?.has(item.id));
-        const isDisabled = Boolean(item.disabled);
+        const isDisabled = Boolean(item.disabled || loadingMore);
         const optionId = `${id}-opt-${String(item.id)}`;
 
         return (
@@ -182,6 +236,11 @@ export function SearchResultList<T>({
                         {item.subtitle}
                       </span>
                     ) : null}
+                    {item.group ? (
+                      <span className="mt-0.5 block truncate text-xs text-muted-soft">
+                        {item.group}
+                      </span>
+                    ) : null}
                     {item.meta ? (
                       <span className="mt-0.5 block truncate text-xs text-muted-soft">
                         {item.meta}
@@ -209,6 +268,10 @@ export function SearchResultList<T>({
           </li>
         );
       })}
+      {onLoadMore ? <li className="px-4 py-2 text-center" role="presentation">
+        {loadMoreError ? <span role="alert" className="block text-xs text-danger">{loadMoreError}</span> : null}
+        <Button type="button" size="sm" variant="secondary" loading={loadingMore} disabled={loadingMore} onMouseDown={(event) => event.preventDefault()} onClick={onLoadMore}>{loadMoreError ? tCommon("retry") : tCommon("next")}</Button>
+      </li> : null}
     </ul>
   );
 }

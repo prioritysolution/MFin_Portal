@@ -261,6 +261,8 @@ export const endpoints = {
     add: "/api/LoanApplicationChargeAdd",
     edit: "/api/LoanApplicationChargeEdit",
     status: "/api/LoanApplicationChargeStatus",
+    collectApplication: "/api/LoanApplicationChargeCollect",
+    collectSanction: "/api/LoanSanctionChargeCollect",
   },
   loanApplicationGuarantor: {
     list: "/api/LoanApplicationGuarantorList",
@@ -367,7 +369,7 @@ export const endpoints = {
     get: "/api/WhatsAppSettingsGet",
     update: "/api/WhatsAppSettingsUpdate",
   },
-  /** `mst_settings_global` IDs 1–9. */
+  /** Tenant-wide `mst_settings_global` list, languages and permitted updates. */
   globalSettings: {
     list: "/api/GlobalSettingsList",
     languages: "/api/GlobalSettingsLanguages",
@@ -427,11 +429,13 @@ export const endpoints = {
   },
   group: {
     list: "/api/GroupList",
+    admissionFeeOptions: "/api/GroupAdmissionFeeOptions",
     add: "/api/GroupAdd",
     edit: "/api/GroupEdit",
     status: "/api/GroupStatus",
   },
   member: {
+    admissionFeeOptions: "/api/MemberAdmissionFeeOptions",
     list: "/api/MemberList",
     add: "/api/MemberAdd",
     edit: "/api/MemberEdit",
@@ -480,6 +484,7 @@ export const endpoints = {
     exit: "/api/MemberGroupExit",
   },
   savingsTransaction: {
+    entryOptions: "/api/SavingsEntryOptions",
     list: "/api/SavingsTransactionList",
     add: "/api/SavingsTransactionAdd",
     approve: "/api/SavingsTransactionApprove",

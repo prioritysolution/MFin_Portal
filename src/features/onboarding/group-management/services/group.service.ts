@@ -11,6 +11,7 @@ import type {
   GroupListResult,
   GroupSaveInput,
   GroupStatus,
+  GroupAdmissionFeeOptions,
 } from "@/features/onboarding/group-management/types/group.types";
 
 type RawGroup = Record<string, unknown>;
@@ -108,6 +109,9 @@ function mapGroup(row: unknown): Group | null {
     foCode: text(raw, "fo_code", "foCode", "Fo_Code"),
     foName: text(raw, "fo_name", "foName", "Fo_Name"),
     admFees: numberValue(raw, "adm_fees", "admFees", "Adm_Fees"),
+    admFeePayModeCd: numberValue(raw, "adm_fee_pay_mode_cd", "admFeePayModeCd"),
+    admFeeVoucherId: numberValue(raw, "adm_fee_voucher_id", "admFeeVoucherId"),
+    admFeeVoucherNo: text(raw, "adm_fee_voucher_no", "admFeeVoucherNo"),
     remarks: text(raw, "remarks", "Remarks"),
     kycCount: numberValue(raw, "kyc_count", "kycCount", "Kyc_Count") ?? 0,
     kycVerifiedCount: numberValue(raw, "kyc_verified_count", "kycVerifiedCount", "Kyc_Verified_Count") ?? 0,
@@ -120,6 +124,18 @@ function mapGroup(row: unknown): Group | null {
     updatedBy: (getField(raw, "updated_by", "updatedBy", "Updated_By") as number | string | null) ?? null,
     updatedAt: text(raw, "updated_at", "updatedAt", "Updated_At"),
   };
+}
+
+export async function fetchGroupAdmissionFeeOptions(signal?: AbortSignal): Promise<GroupAdmissionFeeOptions> {
+  return run(async (accessToken) => {
+    const payload = await api.get<LaravelResponse<{ default_amount: number | string; payment_modes: { code: number | string; label: string }[] }>>(endpoints.group.admissionFeeOptions, { accessToken, expectEnvelope: false, signal });
+    if (!payload?.success || !payload.data || !Array.isArray(payload.data.payment_modes)) {
+      throw new ApiError({ message: "Unable to load group admission fee options", status: 502, code: "UNEXPECTED" });
+    }
+    const defaultAmount = Number(payload.data.default_amount);
+    if (!Number.isFinite(defaultAmount) || defaultAmount < 0 || defaultAmount > 9999.99) throw new ApiError({ message: "Invalid group admission fee default", status: 502, code: "UNEXPECTED" });
+    return { defaultAmount, paymentModes: payload.data.payment_modes.map((mode) => ({ code: Number(mode.code), label: String(mode.label) })).filter((mode) => [1, 3].includes(mode.code)) };
+  });
 }
 
 async function token(): Promise<string> {
@@ -243,6 +259,7 @@ export async function saveGroup(
       ["grade", body.grade ? body.grade.toUpperCase() : body.grade],
       ["grade_date", body.gradeDate],
       ["adm_fees", body.admFees],
+      ["adm_fee_pay_mode_cd", body.admFeePayModeCd],
       ["remarks", body.remarks],
     ];
 

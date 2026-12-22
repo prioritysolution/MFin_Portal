@@ -5,6 +5,7 @@ import { useId } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { FormField, SelectField, TextField } from "@/components/ui/Form";
 import { Textarea } from "@/components/ui/Textarea";
@@ -24,6 +25,7 @@ export function LoanRequirementSection({
   foId,
   onChangeFoId,
   applicationDate,
+  onOpenProject,
   onChangeApplicationDate,
   schemes,
   schemesLoading,
@@ -34,6 +36,7 @@ export function LoanRequirementSection({
   purposeDisplayLabel,
   purposes = [],
   purposesLoading = false,
+  projectRequired,
   onChangePurposeId,
   requestedAmount,
   onChangeRequestedAmount,
@@ -53,6 +56,7 @@ export function LoanRequirementSection({
   foId: string;
   onChangeFoId: (v: string) => void;
   applicationDate: string;
+  onOpenProject: () => void;
   onChangeApplicationDate: (v: string) => void;
   schemes: LoanSchemeSetup[];
   schemesLoading: boolean;
@@ -63,6 +67,7 @@ export function LoanRequirementSection({
   purposeDisplayLabel?: string | null;
   purposes?: LoanPurpose[];
   purposesLoading?: boolean;
+  projectRequired?: boolean | null;
   onChangePurposeId: (v: string) => void;
   requestedAmount?: string;
   onChangeRequestedAmount?: (v: string) => void;
@@ -76,6 +81,7 @@ export function LoanRequirementSection({
   const t = useTranslations("los.applications.workspace.requirement");
   const dateId = useId();
   const tRoot = useTranslations("los.applications");
+  const tProject = useTranslations("los.applications.workspace.projects");
   const format = useFormatter();
 
   const money = (v: number) =>
@@ -139,6 +145,8 @@ export function LoanRequirementSection({
         />
       </div>
 
+      <Button type="button" size="sm" variant="secondary" onClick={onOpenProject}>{tProject("openAddress")}</Button>
+
       {/* Scheme Selection */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <SelectField
@@ -163,7 +171,7 @@ export function LoanRequirementSection({
           placeholder={
             purposesLoading ? t("loadingPurposes") : t("purposeSelectPlaceholder")
           }
-          hint={t("purposeCatalogueHint")}
+          hint={projectRequired === true ? tRoot("workspace.releaseUpdate.purposePolicy") : undefined}
           error={errors.purposeId}
           options={[
             ...(purposeId && !purposes.some((p) => String(p.id) === purposeId)

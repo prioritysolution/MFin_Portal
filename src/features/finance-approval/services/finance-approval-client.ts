@@ -1,5 +1,6 @@
 import { financeApprovalBffPath } from "@/lib/api/finance-approval-endpoints";
 import { bffGet, clearDedupe } from "@/lib/client";
+import { LOAN_FEE_READ_KEYS } from "@/features/los/utils/loan-fees";
 import { mapFinanceApprovalItem, mapFinanceApprovalMeta } from "../mappers/finance-approval.mapper";
 import { mapVoucherApprovalDetails } from "../mappers/voucher-approval.mapper";
 import {
@@ -142,6 +143,9 @@ export async function submitFinanceApprovalAction(
     body: JSON.stringify(body),
   });
   const payload = await readApprovalEnvelope<unknown>(response);
+  if (itemType === "savings_transaction") {
+    LOAN_FEE_READ_KEYS.forEach(clearDedupe);
+  }
   return {
     message: payload.message || "Finance approval updated successfully",
     data: payload.data,

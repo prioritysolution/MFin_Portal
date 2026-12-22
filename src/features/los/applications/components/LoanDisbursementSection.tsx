@@ -50,6 +50,7 @@ function modeIcon(code: number) {
 export function LoanDisbursementSection({
   isGroupMode,
   destinationOnly = false,
+  memberInstructions = false,
   memberId,
   registeredBank,
   draft,
@@ -65,6 +66,7 @@ export function LoanDisbursementSection({
 }: {
   isGroupMode: boolean;
   destinationOnly?: boolean;
+  memberInstructions?: boolean;
   memberId: number | null;
   registeredBank: MemberRegisteredBankDetails | null;
   draft: DisbursementDraft;
@@ -111,7 +113,7 @@ export function LoanDisbursementSection({
       </div>
 
       {/* Mode Pills */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-1">
+      {!memberInstructions ? <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-1">
         {paymentModes.map((option) => {
           const Icon = modeIcon(option.code);
           const selected = modeNum === option.code;
@@ -138,7 +140,7 @@ export function LoanDisbursementSection({
             </button>
           );
         })}
-      </div>
+      </div> : null}
 
       {errors.paymentModeCd ? (
         <Alert tone="error">{tLegacyDisb(`errors.${errors.paymentModeCd}`)}</Alert>
@@ -146,7 +148,7 @@ export function LoanDisbursementSection({
 
       {/* Conditional Mode Fields */}
       <div className="space-y-3 border-t border-border pt-3">
-        {modeNum === PAY_MODE_CASH ? (
+        {!memberInstructions && modeNum === PAY_MODE_CASH ? (
           <>
             <p className="text-xs text-muted">{tLegacyDisb("notes.cash")}</p>
             <TextField
@@ -164,7 +166,7 @@ export function LoanDisbursementSection({
           </>
         ) : null}
 
-        {modeNum === PAY_MODE_CHEQUE ? (
+        {!memberInstructions && modeNum === PAY_MODE_CHEQUE ? (
           <>
             <p className="text-xs text-muted">{tLegacyDisb("notes.cheque")}</p>
             <TextField
@@ -184,11 +186,11 @@ export function LoanDisbursementSection({
           </>
         ) : null}
 
-        {modeNum === PAY_MODE_BANK_TRANSFER ? (
+        {memberInstructions || modeNum === PAY_MODE_BANK_TRANSFER ? (
           <div className="space-y-2.5">
-            <p className="text-xs text-muted">
+            {!memberInstructions ? <p className="text-xs text-muted">
               {isGroupMode ? t("groupBankNote") : tLegacyDisb("notes.bankTransfer")}
-            </p>
+            </p> : null}
 
             {!isGroupMode && hasRegisteredBank ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-muted/40 px-2.5 py-2 text-[11px]">
@@ -339,8 +341,8 @@ export function LoanDisbursementSection({
           </div>
         ) : null}
 
-        {modeNum === PAY_MODE_SB_ACCOUNT && sbUnverified ? <Alert tone="warning">{t("savingsUnverified")}</Alert> : null}
-        {modeNum === PAY_MODE_SB_ACCOUNT ? (
+        {(memberInstructions || modeNum === PAY_MODE_SB_ACCOUNT) && sbUnverified ? <Alert tone="warning">{t("savingsUnverified")}</Alert> : null}
+        {memberInstructions || modeNum === PAY_MODE_SB_ACCOUNT ? (
           isGroupMode ? (
             <Alert tone="info">{tLegacyDisb("notes.sbGroup")}</Alert>
           ) : !memberId ? (
@@ -349,13 +351,14 @@ export function LoanDisbursementSection({
             <p className="text-xs text-muted">{tLegacyDisb("loadingSbAccounts")}</p>
           ) : sbError ? (
             <Alert tone="error">{sbError}</Alert>
-          ) : sbAccounts.length === 0 ? (
+          ) : sbAccounts.length === 0 && !memberInstructions ? (
             <Alert tone="error">{tLegacyDisb("noSbAccount")}</Alert>
           ) : (
             <div className="space-y-2">
               <SelectField
                 label={tLegacyDisb("sbAccount")}
-                required
+                required={!memberInstructions}
+                clearable={memberInstructions}
                 value={draft.sbAccountId}
                 placeholder={tLegacyDisb("sbAccountPlaceholder")}
                 error={
@@ -365,13 +368,13 @@ export function LoanDisbursementSection({
                 }
                 options={sbAccounts.map((acct) => ({
                   value: String(acct.accountId),
-                  label: `${acct.fullAccountNo || `#${acct.accountId}`} · ${acct.schemeName} (${acct.statusDesc}) · ${tLegacyDisb("sbBalance", { amount: money(acct.availableBalance ?? acct.currentBalance) })}`,
+                  label: memberInstructions ? `${acct.fullAccountNo || `#${acct.accountId}`} · ${acct.schemeName}` : `${acct.fullAccountNo || `#${acct.accountId}`} · ${acct.schemeName} (${acct.statusDesc}) · ${tLegacyDisb("sbBalance", { amount: money(acct.availableBalance ?? acct.currentBalance) })}`,
                 }))}
                 onChange={(v) =>
                   onChangeDraft((prev) => ({ ...prev, sbAccountId: v }))
                 }
               />
-              {sbAccounts.length === 1 ? (
+              {memberInstructions ? null : sbAccounts.length === 1 ? (
                 <p className="text-[11px] text-emerald-700 dark:text-emerald-300">
                   {t("singleSbAutoSelected")}
                 </p>
@@ -384,7 +387,7 @@ export function LoanDisbursementSection({
           )
         ) : null}
 
-        {modeNum === PAY_MODE_ADJUSTMENT ? (
+        {!memberInstructions && modeNum === PAY_MODE_ADJUSTMENT ? (
           <div className="space-y-2">
             <p className="text-xs text-muted">{tLegacyDisb("notes.adjustment")}</p>
             <TextField

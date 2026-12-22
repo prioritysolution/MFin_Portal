@@ -8,7 +8,6 @@ import {
   AsyncSearchField,
   SearchPickerModal,
   type SearchFilterDef,
-  type SearchResultItem,
 } from "@/components/shared/search";
 import type { DepositCustomer } from "@/features/deposits/savings/types/deposit-account.types";
 import type { OpeningCustomer } from "@/features/legacy-opening/services/opening-deposit.schemas";
@@ -125,6 +124,8 @@ export function SubscriberPickerModal({
       emptyTitle={t("picker.empty")}
       emptyMessage={t("picker.emptyHint")}
       loadErrorMessage={t("picker.loadError")}
+      autoLoadOnOpen
+      perPage={50}
       closeLabel={t("picker.close")}
       onSelectSingle={(item) => onSelect(item.raw)}
     />
@@ -184,6 +185,8 @@ function DepositCustomerPickerModal({
       searchPlaceholder={t("form.customerSearchPlaceholder")}
       emptyMessage={tUi("selectEmpty")}
       loadErrorMessage={t("form.customerSearchError")}
+      autoLoadOnOpen
+      perPage={50}
       onSelectSingle={(item) => {
         onSelect(item.raw);
         onClose();
@@ -254,18 +257,17 @@ export function DepositCustomerField({
   }
 
   const searchItems = useCallback(
-    async (term: string, signal: AbortSignal): Promise<SearchResultItem<DepositCustomer>[]> => {
-      const result = await searchDepositCustomersPage(
+    async (term: string, page: number, signal: AbortSignal) => {
+      return searchDepositCustomersPage(
         {
           kind,
           keyword: term,
           branchId,
-          page: 1,
-          perPage: 15,
+          page,
+          perPage: 50,
         },
         signal,
       );
-      return result.items;
     },
     [branchId, kind],
   );
@@ -306,7 +308,10 @@ export function DepositCustomerField({
         }}
         selectedItem={selectedSearchItem}
         excludeIds={excludeIds}
-        searchItems={searchItems}
+        searchPage={searchItems}
+        searchScopeKey={`${kind}:${branchId ?? ""}`}
+        allowEmptySearch
+        replacePageResults
         exactLookup={exactLookup}
         autoExactLookup
         onSelect={(item) => {
@@ -397,6 +402,7 @@ function OpeningCustomerPickerModal({
       searchPlaceholder={t("searchByNameOrCode")}
       emptyMessage={t("noMatch")}
       loadErrorMessage={t("loadError")}
+      autoLoadOnOpen
       closeLabel={tAct("close")}
       onSelectSingle={(item) => {
         onSelect(item.raw);
@@ -446,17 +452,16 @@ export function OpeningCustomerSearchField({
   }
 
   const searchItems = useCallback(
-    async (term: string, signal: AbortSignal): Promise<SearchResultItem<OpeningCustomer>[]> => {
-      const result = await searchOpeningCustomersPage(
+    async (term: string, page: number, signal: AbortSignal) => {
+      return searchOpeningCustomersPage(
         {
           type,
           keyword: term,
-          page: 1,
+          page,
           branchId,
         },
         signal,
       );
-      return result.items;
     },
     [branchId, type],
   );
@@ -487,7 +492,10 @@ export function OpeningCustomerSearchField({
               })
             : null
         }
-        searchItems={searchItems}
+        searchPage={searchItems}
+        searchScopeKey={`${type}:${branchId ?? ""}`}
+        allowEmptySearch
+        replacePageResults
         exactLookup={exactLookup}
         autoExactLookup={typed !== null}
         onSelect={(item) => {

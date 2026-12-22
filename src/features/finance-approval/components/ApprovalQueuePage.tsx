@@ -3,7 +3,7 @@ import "server-only";
 import { getTranslations } from "next-intl/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { isHeadOfficeUser } from "@/lib/permissions";
-import { financialCapabilitiesForPage } from "@/lib/api/verified-financial-writes";
+import { financialCapabilitiesForPage, usesDirectSavingsWrites } from "@/lib/api/verified-financial-writes";
 import { FinanceApprovalView } from "./FinanceApprovalView";
 import type { FinanceApprovalPage } from "../types/finance-approval.types";
 
@@ -21,7 +21,7 @@ export async function ApprovalQueuePage({ page }: { page: FinanceApprovalPage })
       isHead={user ? isHeadOfficeUser(user) : false}
       branchId={user?.branchId ?? null}
       branchName={user?.branchName ?? ""}
-      savingsWritesEnabled={capabilities?.savings_transaction_writes === true}
+      savingsWritesEnabled={Boolean(user && usesDirectSavingsWrites(user.orgSchema)) || capabilities?.savings_transaction_writes === true}
       settlementWritesEnabled={capabilities?.td_settlement_writes === true}
     />
   );

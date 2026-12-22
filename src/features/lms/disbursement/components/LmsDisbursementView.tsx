@@ -30,9 +30,11 @@ import {
 } from "../services/disbursement-client";
 import type {
   LoanDisbursementAddResult,
+  LoanDisbursementReadyRow,
   LoanDisbursementRow,
 } from "../types/disbursement.types";
 import { getDisbursementChargeRowKey } from "../utils/disbursement-reconciliation";
+import { requiresAnotherDisbursementChecker } from "../utils/checker-restriction";
 import {
   emptyLmsDisbursementFilters,
   LmsDisbursementFilters,
@@ -71,16 +73,20 @@ type LmsDisbursementViewProps = {
   isHead?: boolean;
   branchId?: number | null;
   branchName?: string;
+  currentUserId?: number | null;
 };
 
 export function LmsDisbursementView({
   isHead = false,
   branchId = null,
   branchName = "",
+  currentUserId = null,
 }: LmsDisbursementViewProps) {
   const t = useTranslations("loanModule.screens.disbursement");
+  const tContract = useTranslations("disbursementContractUpdate");
   const tModule = useTranslations("loanModule");
   const tCommon = useTranslations("common");
+  const tReady = useTranslations("disbursementReadyQueue");
   const format = useFormatter();
   const searchParams = useSearchParams();
 
@@ -107,6 +113,13 @@ export function LmsDisbursementView({
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [readyRows, setReadyRows] = useState<LoanDisbursementReadyRow[]>([]);
+  const [readyTotal, setReadyTotal] = useState(0);
+  const [readyPage, setReadyPage] = useState(1);
+  const [readyLoading, setReadyLoading] = useState(true);
+  const [readyError, setReadyError] = useState<string | null>(null);
+  const [readyRefresh, setReadyRefresh] = useState(0);
+  const [modalAccountId, setModalAccountId] = useState<number | null>(null);
 
   const [selectedDisbursement, setSelectedDisbursement] =
     useState<LoanDisbursementRow | null>(null);
@@ -114,6 +127,12 @@ export function LmsDisbursementView({
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalOpenEver, setAddModalOpenEver] = useState(false);
   const openAddModal = useCallback(() => {
+    setModalAccountId(null);
+    setAddModalOpenEver(true);
+    setAddModalOpen(true);
+  }, []);
+  const openReadyAccount = useCallback((id: number) => {
+    setModalAccountId(id);
     setAddModalOpenEver(true);
     setAddModalOpen(true);
   }, []);
@@ -215,6 +234,7 @@ export function LmsDisbursementView({
   useEffect(() => {
     const timer = setTimeout(() => {
       setPage(1);
+      setReadyPage(1);
       setApplied(filters);
     }, 350);
     return () => clearTimeout(timer);
@@ -229,6 +249,29 @@ export function LmsDisbursementView({
       loadAbortRef.current?.abort();
     };
   }, [load]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const accountId = Number(applied.loanAccountId);
+    setReadyLoading(true);
+    setReadyError(null);
+    void fetchDisbursements<LoanDisbursementReadyRow>({
+      approval: "ready", page: readyPage, per_page: 20,
+      loan_account_id: Number.isInteger(accountId) && accountId > 0 ? accountId : undefined,
+      branch_id: isHead ? (applied.branchId ? Number(applied.branchId) : undefined) : (branchId ?? undefined),
+      keyword: applied.search || undefined,
+      from_date: applied.fromDate || undefined,
+      to_date: applied.toDate || undefined,
+    }, controller.signal).then((result) => {
+      if (!controller.signal.aborted) { setReadyRows(result.items); setReadyTotal(result.total); }
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) {
+        setReadyRows([]); setReadyTotal(0);
+        setReadyError(isDisbursementClientError(error) ? error.message : tModule("loadError"));
+      }
+    }).finally(() => { if (!controller.signal.aborted) setReadyLoading(false); });
+    return () => controller.abort();
+  }, [applied, branchId, isHead, readyPage, readyRefresh, tModule]);
 
   const money = useCallback(
     (val: number | null | undefined) => {
@@ -355,6 +398,7 @@ export function LmsDisbursementView({
             <Badge tone={approvalTone(row.approval_status)} caps>
               {row.approval_status}
             </Badge>
+            {row.savings_post_status ? <span className="block text-xs text-muted">{tContract(row.savings_post_status)}</span> : null}
             {row.voucher_no ? (
               <span className="mt-0.5 block font-mono text-[11px] text-muted">
                 {row.voucher_no}
@@ -369,7 +413,7 @@ export function LmsDisbursementView({
         ),
       },
     ],
-    [money, t],
+    [money, t, tContract],
   );
 
   return (
@@ -465,6 +509,27 @@ export function LmsDisbursementView({
       />
 
       <DataTable
+        title={tReady("title")}
+        description={tReady("description")}
+        data={readyRows}
+        columns={[
+          { id: "account", header: t("columns.loanAccount"), cell: (row) => <div><span className="block font-semibold">{row.loan_account_no}</span><span className="text-xs text-muted">{row.application_no}</span></div> },
+          { id: "borrower", header: t("columns.borrower"), cell: (row) => <div><span className="block font-semibold">{row.member_name}</span><span className="text-xs text-muted">{[row.borrower_code, row.group_name, row.branch_name].filter(Boolean).join(" · ")}</span></div> },
+          { id: "scheme", header: tReady("scheme"), cell: (row) => row.scheme_name || "—" },
+          { id: "sanctioned", header: tReady("sanctioned"), align: "end", cell: (row) => money(Number(row.loan_amount)) },
+          { id: "disbursed", header: tReady("disbursed"), align: "end", cell: (row) => money(Number(row.disbursed_amount)) },
+          { id: "remaining", header: tReady("remaining"), align: "end", cell: (row) => money(Number(row.undisbursed_amount)) },
+        ]}
+        getRowKey={(row) => String(row.loan_account_id)}
+        loading={readyLoading} error={readyError != null} errorMessage={readyError ?? undefined}
+        onRetry={() => setReadyRefresh((value) => value + 1)}
+        emptyTitle={tReady("emptyTitle")} emptyMessage={tReady("emptyMessage")}
+        minWidth="850px"
+        pagination={{ page: readyPage, pageSize: 20, total: readyTotal, onPageChange: setReadyPage }}
+        rowActions={{ header: tModule("actions"), render: (row) => <Button type="button" size="sm" icon={Plus} onClick={() => openReadyAccount(row.loan_account_id)}>{t("disburse")}</Button> }}
+      />
+
+      <DataTable
         title={t("title")}
         description={t("description")}
         actions={
@@ -473,7 +538,7 @@ export function LmsDisbursementView({
               type="button"
               variant="secondary"
               icon={RotateCw}
-              onClick={() => void load()}
+              onClick={() => { void load(); setReadyRefresh((value) => value + 1); }}
             >
               {tCommon("retry")}
             </Button>
@@ -511,6 +576,7 @@ export function LmsDisbursementView({
           header: tModule("actions"),
           render: (row) => {
             const isPending = row.approval_status?.toLowerCase() === "pending";
+            const separateChecker = isPending && requiresAnotherDisbursementChecker(row, currentUserId);
             return (
               <div className="inline-flex flex-wrap items-center gap-1">
                 <Button
@@ -529,12 +595,14 @@ export function LmsDisbursementView({
                     size="sm"
                     variant="primary"
                     icon={ShieldAlert}
-                    tooltip={t("actions.authorizeTooltip")}
+                    disabled={separateChecker}
+                    tooltip={separateChecker ? tContract("awaitingSeparateChecker") : t("actions.authorizeTooltip")}
                     onClick={() => openApproveModal(row)}
                   >
                     {t("actions.authorize")}
                   </Button>
                 ) : null}
+                {separateChecker ? <span className="text-xs text-muted">{tContract("awaitingSeparateChecker")}</span> : null}
               </div>
             );
           },
@@ -545,7 +613,7 @@ export function LmsDisbursementView({
         <LmsDisbursementModal
           open={addModalOpen}
           initialLoanAccountId={
-            applied.loanAccountId ? Number(applied.loanAccountId) : urlLoanAccountId
+            modalAccountId ?? (applied.loanAccountId ? Number(applied.loanAccountId) : urlLoanAccountId)
           }
           onClose={() => setAddModalOpen(false)}
           onSuccess={(res: LoanDisbursementAddResult, accountId: number) => {
@@ -559,6 +627,7 @@ export function LmsDisbursementView({
               setPostingResult(res);
             }
             void load();
+            setReadyRefresh((value) => value + 1);
             if (res.reschedule_status === "rescheduled") void refreshRescheduled(accountId);
             setToastMessage(
               res.approval_status?.toLowerCase() === "pending"
@@ -575,6 +644,7 @@ export function LmsDisbursementView({
           open={detailModalOpen}
           onClose={() => setDetailModalOpen(false)}
           onAuthorize={openApproveModal}
+          currentUserId={currentUserId}
         />
       )}
 
@@ -583,6 +653,7 @@ export function LmsDisbursementView({
           disbursement={selectedDisbursement}
           open={approveModalOpen}
           onClose={() => setApproveModalOpen(false)}
+          currentUserId={currentUserId}
           onSuccess={(res) => {
             if (
               res.approval_status?.toLowerCase() !== "rejected" &&
@@ -595,6 +666,7 @@ export function LmsDisbursementView({
               setPostingResult(res);
             }
             void load();
+            setReadyRefresh((value) => value + 1);
             if (res.reschedule_status === "rescheduled" && selectedDisbursement?.loan_account_id) void refreshRescheduled(selectedDisbursement.loan_account_id);
             setToastMessage(
               res.approval_status?.toLowerCase() === "rejected"
@@ -689,8 +761,10 @@ export function LmsDisbursementView({
                     <span>
                       {charge.charge_name}
                       {charge.member_id != null
-                        ? ` · Member #${charge.member_id}`
+                        ? ` · ${tContract("member")} #${charge.member_id}`
                         : ""}
+                      {charge.slab_id != null ? ` · ${tContract("slab")} #${charge.slab_id}` : ""}
+                      <span className="block text-muted">{charge.source} · {tContract("fee")} {money(charge.charge_amount)} · {tContract("tax")} {money(charge.tax_amount)} · {tContract("waiver")} {money(charge.waived_amount)}</span>
                     </span>
                     <span className="font-semibold">{money(charge.net_amount)}</span>
                   </div>

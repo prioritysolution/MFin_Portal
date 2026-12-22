@@ -39,15 +39,15 @@ export async function GET(request: Request) {
 
     const result = await fetchDisbursementList(
       {
-        disbursement_id: readOptionalNumber(searchParams.get("disbursement_id")),
+        disbursement_id: approval === "ready" ? undefined : readOptionalNumber(searchParams.get("disbursement_id")),
         loan_account_id: readOptionalNumber(searchParams.get("loan_account_id")),
         branch_id: resolveBranchFilter(
           user,
           readOptionalNumber(searchParams.get("branch_id")),
         ),
-        approval: approval === "pending" || approval === "approved" ? approval : undefined,
-        is_final: isFinal,
-        payment_mode_cd: readOptionalNumber(searchParams.get("payment_mode_cd")),
+        approval: approval === "ready" || approval === "pending" || approval === "approved" ? approval : undefined,
+        is_final: approval === "ready" ? undefined : isFinal,
+        payment_mode_cd: approval === "ready" ? undefined : readOptionalNumber(searchParams.get("payment_mode_cd")),
         from_date: readOptionalText(searchParams.get("from_date")),
         to_date: readOptionalText(searchParams.get("to_date")),
         keyword: search,
@@ -61,7 +61,7 @@ export async function GET(request: Request) {
       success: true,
       message: "Disbursements retrieved successfully",
       data: result,
-      meta: { total: result.total },
+      meta: result.meta,
     });
   } catch (error) {
     return toBffErrorResponse(error);
@@ -78,6 +78,7 @@ export async function POST(request: Request) {
     const loanAccountId = Number(body.loan_account_id);
     const grossAmount = Number(body.gross_amount);
     const paymentModeCd = Number(body.payment_mode_cd);
+    const validMoney = (value: unknown) => (typeof value === "number" || typeof value === "string") && /^\d+(?:\.\d{1,2})?$/.test(String(value).trim()) && Number.isFinite(Number(value));
 
     if (!Number.isInteger(loanAccountId) || loanAccountId < 1) {
       return NextResponse.json(
@@ -85,11 +86,17 @@ export async function POST(request: Request) {
         { status: 422 },
       );
     }
-    if (!Number.isFinite(grossAmount) || grossAmount <= 0) {
+    if (!validMoney(body.gross_amount) || grossAmount <= 0) {
       return NextResponse.json(
         { success: false, message: "gross_amount must be greater than zero" },
         { status: 422 },
       );
+    }
+    if (body.other_deduction != null && !validMoney(body.other_deduction)) {
+      return NextResponse.json({ success: false, message: "other_deduction must be non-negative with up to two decimal places" }, { status: 422 });
+    }
+    if (body.is_final != null && typeof body.is_final !== "boolean") {
+      return NextResponse.json({ success: false, message: "is_final must be a boolean" }, { status: 422 });
     }
     if (body.cheque_no != null && String(body.cheque_no).trim() !== "") {
       return NextResponse.json(

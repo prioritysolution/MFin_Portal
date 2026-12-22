@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { fetchCreditAssessmentHistory } from "../services/los-client";
-import type { CreditAssessmentPage } from "../schemas/credit-assessment.schema";
+import { creditAssessmentIdentity, type CreditAssessmentPage } from "../schemas/credit-assessment.schema";
 
 export function CreditAssessmentHistory({ applicationId, revision = 0 }: { applicationId: number; revision?: number }) {
   const t = useTranslations("loanModule.screens.creditAssessment.recommendation");
@@ -26,8 +26,8 @@ export function CreditAssessmentHistory({ applicationId, revision = 0 }: { appli
     {loading ? <p role="status">{t("loading")}</p> : null}
     {error ? <Alert tone="warning">{t("historyError")}</Alert> : null}
     {result?.items.length === 0 ? <p>{t("empty")}</p> : null}
-    {result?.items.map((row) => <article key={row.audit_id} className="rounded-lg border border-border p-3 space-y-1">
-      <p className="font-semibold">#{row.audit_id} · {row.recommendation_cd ?? "—"}</p>
+    {result?.items.map((row) => <article key={creditAssessmentIdentity(row)} className="rounded-lg border border-border p-3 space-y-1">
+      <p className="font-semibold">{row.assessment_ref ?? `#${row.audit_id}`} · {row.recommendation_cd ?? "—"}</p>
       <p>{t("officerId")}: {row.assessed_by ?? row.user_id ?? "—"} · {t("time")}: {row.assessed_at ?? row.created_at ?? "—"}</p>
       <p>{t("amount")}: {row.recommended_amount ?? "—"} · {t("tenure")}: {row.recommended_tenure ?? "—"}</p>
       <p>{t("notes")}: {row.assessment_notes ?? "—"}</p>

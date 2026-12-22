@@ -20,6 +20,8 @@ export function LoanTenureField({
   slab,
   error,
   disabled = false,
+  required = true,
+  placeholder,
   formatMoney,
 }: {
   value: string;
@@ -28,6 +30,8 @@ export function LoanTenureField({
   slab: LoanSchemeSlab | null;
   error?: string;
   disabled?: boolean;
+  required?: boolean;
+  placeholder?: string;
   formatMoney: (n: number) => string;
 }) {
   const t = useTranslations("los.applications.workspace.tenure");
@@ -50,7 +54,7 @@ export function LoanTenureField({
     <FormField
       label={t("label")}
       inputId={inputId}
-      required
+      required={required}
       error={
         error ||
         (exceedsMax && maxDuration != null
@@ -80,7 +84,7 @@ export function LoanTenureField({
             inputMode="numeric"
             value={value}
             disabled={disabled || !scheme}
-            placeholder={maxDuration != null ? String(maxDuration) : t("placeholder")}
+            placeholder={placeholder ?? (maxDuration != null ? String(maxDuration) : t("placeholder"))}
             aria-invalid={Boolean(error || exceedsMax)}
             onChange={(e) => {
               const cleaned = e.target.value.replace(/[^\d]/g, "");

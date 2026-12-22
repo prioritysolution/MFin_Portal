@@ -103,7 +103,7 @@ export function useSavingsTransactionList(options: {
       transTypeCd: transactionType,
       transMode: applied.transMode || undefined,
       statusCd: applied.statusCd ? Number(applied.statusCd) : undefined,
-      depositTypeCd: groupView
+      depositTypeCd: groupView || (transactionType === 2 && scopeAccountId != null)
         ? SAVINGS_DEPOSIT_TYPE
         : applied.depositTypeCd
           ? Number(applied.depositTypeCd)

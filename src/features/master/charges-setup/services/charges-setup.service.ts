@@ -179,6 +179,14 @@ function requireSavedRow(kind: ChargeKind, data: unknown, action: string): Charg
   return item;
 }
 
+function requirePricingPair(kind: ChargeKind, input: { chargeRate?: number; figureCd?: number; maxAmount?: number | null; taxPercent?: number }) {
+  const hasPricing = kind === "deposit" || input.chargeRate !== undefined || input.figureCd !== undefined ||
+    input.maxAmount !== undefined || input.taxPercent !== undefined;
+  if (hasPricing && (input.chargeRate == null || input.figureCd == null)) {
+    throw new ApiError({ message: "Charge rate and figure are required together", status: 422, code: "VALIDATION" });
+  }
+}
+
 /** Laravel: POST /api/DepositChargesAdd or /api/LoanChargesAdd */
 export async function createCharge(
   kind: ChargeKind,
@@ -194,9 +202,7 @@ export async function createCharge(
     });
   }
 
-  if (kind === "deposit" && (validated.data.chargeRate == null || validated.data.figureCd == null)) {
-    throw new ApiError({ message: "Charge rate and figure are required", status: 422, code: "VALIDATION" });
-  }
+  requirePricingPair(kind, validated.data);
 
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -237,9 +243,7 @@ export async function updateCharge(
       code: "VALIDATION",
     });
   }
-  if (kind === "deposit" && (validated.data.chargeRate == null || validated.data.figureCd == null)) {
-    throw new ApiError({ message: "Charge rate and figure are required", status: 422, code: "VALIDATION" });
-  }
+  requirePricingPair(kind, validated.data);
 
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();

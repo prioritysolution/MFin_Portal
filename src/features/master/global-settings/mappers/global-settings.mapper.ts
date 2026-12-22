@@ -22,5 +22,6 @@ export function mapGlobalSettingUpdateToDto(
   return {
     id: input.id,
     value: input.value,
+    ...(input.default_entry_tab != null ? { default_entry_tab: input.default_entry_tab } : {}),
   };
 }

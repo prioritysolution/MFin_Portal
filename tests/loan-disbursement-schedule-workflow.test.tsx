@@ -302,9 +302,9 @@ describe("disbursement preview reconciliation, payment modes, and BFF client", (
       undisbursed_amount: 38000,
       pending_disbursements: 0,
       gross_amount: 20000,
-      charge_deduction: 2561.21,
+      charge_deduction: 2553.6,
       other_deduction: 100,
-      net_amount: 17338.79,
+      net_amount: 17346.4,
       will_be_final: false,
       charges: [
         {
@@ -345,7 +345,7 @@ describe("disbursement preview reconciliation, payment modes, and BFF client", (
     });
     assert.equal(ok.ok, true);
     assert.equal(reconcileDisbursementPreview({ ...validPreview, application_charges_total: 0, sanction_charges_total: 7.61, disbursement_charges_total: 2553.6, previously_collected_charges_total: 50 }).ok, true);
-    assert.equal(reconcileDisbursementPreview({ ...validPreview, sanction_charges_total: 8 }).ok, false);
+    assert.equal(reconcileDisbursementPreview({ ...validPreview, charge_deduction: 2561.21, net_amount: 17338.79 }).ok, false);
 
     // Same charge_id across two members/slabs still gets distinct React keys
     const key1 = getDisbursementChargeRowKey(validPreview.charges[0]!, 0);

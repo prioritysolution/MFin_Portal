@@ -3,6 +3,8 @@ import "server-only";
 import { api } from "@/lib/api/client";
 import { endpoints, joinApiUrl } from "@/lib/api/endpoints";
 import { financeApprovalEndpoints } from "@/lib/api/finance-approval-endpoints";
+import { loanFeePaymentResultSchema, type LoanFeePaymentInput, type LoanFeePaymentResult } from "../schemas/loan-fee-payment.schema";
+import type { PayableLoanFeeStage } from "../utils/loan-fees";
 import {
   ApiError,
   mapStatusToApiErrorCode,
@@ -12,7 +14,7 @@ import {
 import { env } from "@/lib/config/env";
 import { loanQuoteResponseSchema } from "../schemas/loan-quote.schema";
 import { depositCandidateSchema, type DepositCandidate, type DepositCandidateQuery } from "../schemas/loan-deposit-freeze.schema";
-import { loanMemberBatchSchema } from "../schemas/loan-member-batch.schema";
+import { loanMemberBatchResultSchema, loanMemberBatchSchema } from "../schemas/loan-member-batch.schema";
 import { loanBatchRecoverySchema, type LoanBatchLookup } from "../schemas/loan-batch-recovery.schema";
 import { creditAssessmentHistoryRowSchema, creditAssessmentPageSchema, type CreditAssessmentRequest } from "../schemas/credit-assessment.schema";
 import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
@@ -23,7 +25,6 @@ import type {
   LoanApplicationQuote,
   LoanMemberBatchInput,
   LoanMemberBatchResult,
-  LoanApplicationBulkAddInput,
   LoanApplicationCharge,
   LoanApplicationDepositFreeze,
   LoanApplicationDetail,
@@ -40,6 +41,7 @@ import type {
   LoanApprovalAddInput,
   LoanApprovalAddResult,
   LoanApprovalListQuery,
+  LoanApprovalListResult,
   LoanApprovalRow,
   LoanBorrowerLookupItem,
   LoanBorrowerLookupQuery,
@@ -208,31 +210,15 @@ export async function getLoanApplication(
 
 export async function createLoanApplication(
   input: LoanApplicationAddInput,
-): Promise<LoanApplicationDetail> {
+  signal?: AbortSignal,
+): Promise<{ data: LoanApplicationDetail; status: number }> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
-    const payload = await api.post<LaravelResponse<LoanApplicationDetail>>(
+    return api.post<{ data: LoanApplicationDetail; status: number }>(
       endpoints.loanApplication.add,
       input,
-      { accessToken: token, expectEnvelope: false },
+      { accessToken: token, signal, includeStatus: true },
     );
-    assertSuccess(payload, "Failed to submit loan application");
-    return payload.data;
-  });
-}
-
-export async function createLoanApplicationBulk(
-  input: LoanApplicationBulkAddInput,
-): Promise<LoanApplicationDetail> {
-  return withUnauthorizedClear(async () => {
-    const token = await requireAccessToken();
-    const payload = await api.post<LaravelResponse<LoanApplicationDetail>>(
-      endpoints.loanApplication.bulkAdd,
-      input,
-      { accessToken: token, expectEnvelope: false },
-    );
-    assertSuccess(payload, "Failed to submit bulk group loan application");
-    return payload.data;
   });
 }
 
@@ -241,17 +227,21 @@ export async function createLoanMemberBatch(input: LoanMemberBatchInput, signal?
     const validated = loanMemberBatchSchema.safeParse(input);
     if (!validated.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid member batch", details: validated.error.flatten() });
     const accessToken = await requireAccessToken();
-    let response: { status: number; data: LoanMemberBatchResult };
+    let response: { status: number; data: unknown };
     try {
-      response = await api.post<{ status: number; data: LoanMemberBatchResult }>(endpoints.loanApplication.bulkAdd, validated.data, { accessToken, signal, includeStatus: true });
+      response = await api.post<{ status: number; data: unknown }>(endpoints.loanApplication.bulkAdd, validated.data, { accessToken, signal, includeStatus: true });
     } catch (error) {
       if (error instanceof ApiError && error.status === 422 && error.details && typeof error.details === "object" && "errors" in error.details) {
         throw new ApiError({ message: error.message, status: error.status, code: error.code, details: error.details.errors, upstream: error.upstream });
       }
       throw error;
     }
-    if ((response.status !== 200 && response.status !== 201) || !response.data || !Array.isArray(response.data.applications) || typeof response.data.replayed !== "boolean" || response.data.request_id !== input.request_id) throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Unexpected member batch response" });
-    return response;
+    const result = loanMemberBatchResultSchema.safeParse(response.data);
+    if ((response.status !== 200 && response.status !== 201) || !result.success ||
+        result.data.request_id !== input.request_id || result.data.replayed !== (response.status === 200)) {
+      throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Unexpected member batch response" });
+    }
+    return { status: response.status, data: result.data };
   });
 }
 
@@ -301,7 +291,8 @@ export async function getLoanApplicationTimeline(
       },
     );
     assertSuccess(payload, "Failed to load application timeline");
-    return Array.isArray(payload.data) ? payload.data : [];
+    if (!Array.isArray(payload.data)) throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Unexpected loan timeline response" });
+    return payload.data;
   });
 }
 
@@ -332,14 +323,19 @@ export async function createCreditAssessment(input: CreditAssessmentRequest, sig
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     let payload: LaravelResponse<unknown>;
-    try { payload = await api.post<LaravelResponse<unknown>>(endpoints.loanApplication.creditAssessmentAdd, input, { accessToken: token, expectEnvelope: false, signal }); }
+    try {
+      const body = { ...input, recommended_amount: input.recommended_amount?.toFixed(2) ?? input.recommended_amount };
+      payload = await api.post<LaravelResponse<unknown>>(endpoints.loanApplication.creditAssessmentAdd, body, { accessToken: token, expectEnvelope: false, signal });
+    }
     catch (error) {
       if (error instanceof ApiError && error.status === 422 && error.details && typeof error.details === "object" && "errors" in error.details) throw new ApiError({ message: error.message, status: error.status, code: error.code, details: error.details.errors, upstream: error.upstream });
       throw error;
     }
     assertSuccess(payload, "Failed to save credit assessment");
-    const parsed = creditAssessmentHistoryRowSchema.safeParse(payload.data);
-    if (!parsed.success) throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Unexpected credit assessment response" });
+    const row = payload.data && typeof payload.data === "object" && !Array.isArray(payload.data)
+      ? { application_id: input.application_id, ...payload.data } : payload.data;
+    const parsed = creditAssessmentHistoryRowSchema.safeParse(row);
+    if (!parsed.success || parsed.data.application_id !== input.application_id) throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Unexpected credit assessment response" });
     return parsed.data;
   });
 }
@@ -382,7 +378,28 @@ export async function listLoanApplicationCharges(
       },
     );
     assertSuccess(payload, "Failed to load application charges");
-    return Array.isArray(payload.data) ? payload.data : [];
+    if (!Array.isArray(payload.data)) throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Invalid application fee history" });
+    return payload.data;
+  });
+}
+
+export async function collectLoanFee(
+  stage: PayableLoanFeeStage,
+  input: LoanFeePaymentInput & { application_id: number },
+  signal?: AbortSignal,
+): Promise<LoanFeePaymentResult> {
+  return withUnauthorizedClear(async () => {
+    const endpoint = stage === "application" ? endpoints.loanApplicationCharge.collectApplication : endpoints.loanApplicationCharge.collectSanction;
+    const payload = await api.post<LaravelResponse<unknown>>(endpoint, input, {
+      accessToken: await requireAccessToken(), expectEnvelope: false, signal,
+    });
+    if (typeof payload?.success !== "boolean") throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Fee payment response could not be confirmed" });
+    assertSuccess(payload, "Could not record the fee payment");
+    const parsed = loanFeePaymentResultSchema.safeParse(payload.data);
+    if (!parsed.success || (parsed.data.application_id != null && parsed.data.application_id !== input.application_id)) {
+      throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Fee payment response could not be confirmed" });
+    }
+    return parsed.data;
   });
 }
 
@@ -748,20 +765,26 @@ export async function editLoanApplicationDepositFreeze(input: {
 
 /* ─── Field Verification & Inspections ────────────────────────────────── */
 
+type InspectionDto = LoanInspectionRow & { application_id?: number };
+
+function normalizeInspection(row: InspectionDto): LoanInspectionRow {
+  return { ...row, loan_application_id: row.loan_application_id ?? row.application_id ?? 0 };
+}
+
 export async function listLoanInspections(
   query: LoanInspectionListQuery = {},
   signal?: AbortSignal,
-): Promise<{ items: LoanInspectionRow[]; total: number }> {
+): Promise<{ items: LoanInspectionRow[]; total: number; meta: { total: number; page: number; per_page: number; last_page: number; has_more: boolean } }> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
-    const payload = await api.get<LaravelResponse<LoanInspectionRow[]>>(
+    const payload = await api.get<LaravelResponse<InspectionDto[] | InspectionDto>>(
       endpoints.loanInspection.list,
       {
         accessToken: token,
         expectEnvelope: false,
         signal,
         searchParams: {
-          pending_only: query.pending_only ? 1 : undefined,
+          pending_only: query.pending_only === undefined ? undefined : Number(query.pending_only),
           application_id: query.application_id,
           inspection_id: query.inspection_id,
           fo_id: query.fo_id,
@@ -776,10 +799,19 @@ export async function listLoanInspections(
       },
     );
     assertSuccess(payload, "Failed to load loan inspections");
-    const rows = Array.isArray(payload.data) ? payload.data : [];
+    const rows = Array.isArray(payload.data)
+      ? payload.data.map(normalizeInspection)
+      : query.inspection_id && payload.data?.inspection_id === query.inspection_id
+        ? [normalizeInspection(payload.data)]
+        : [];
+    const total = payload.meta?.total ?? rows.length;
+    const page = payload.meta?.page ?? query.page ?? 1;
+    const perPage = payload.meta?.per_page ?? query.per_page ?? 50;
+    const lastPage = payload.meta?.last_page ?? Math.max(1, Math.ceil(total / perPage));
     return {
       items: rows,
-      total: payload.meta?.total ?? rows.length,
+      total,
+      meta: { total, page, per_page: perPage, last_page: lastPage, has_more: payload.meta?.has_more ?? page < lastPage },
     };
   });
 }
@@ -794,6 +826,7 @@ const ALLOWED_INSPECTION_PHOTO_TYPES = new Set([
 export async function getLoanInspectionPhoto(
   inspectionId: number,
   signal?: AbortSignal,
+  evidenceIndex?: number,
 ): Promise<{
   body: ReadableStream<Uint8Array> | ArrayBuffer;
   contentType: string;
@@ -803,6 +836,7 @@ export async function getLoanInspectionPhoto(
     const endpoint = endpoints.loanInspection.photoGet;
     const url = new URL(joinApiUrl(env.NEXT_PUBLIC_API_BASE_URL, endpoint));
     url.searchParams.set("inspection_id", String(inspectionId));
+    if (evidenceIndex !== undefined) url.searchParams.set("evidence_index", String(evidenceIndex));
 
     const timeoutSignal = AbortSignal.timeout(20_000);
     const requestSignal = signal
@@ -815,7 +849,7 @@ export async function getLoanInspectionPhoto(
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,
-          Accept: "image/jpeg,image/png,image/webp,*/*",
+          Accept: evidenceIndex === undefined ? "image/jpeg,image/png,image/webp" : "image/jpeg,image/png,image/webp,application/pdf",
         },
         credentials: "omit",
         cache: "no-store",
@@ -868,9 +902,9 @@ export async function getLoanInspectionPhoto(
     const contentType =
       rawType === "image/jpg"
         ? "image/jpeg"
-        : ALLOWED_INSPECTION_PHOTO_TYPES.has(rawType)
+        : ALLOWED_INSPECTION_PHOTO_TYPES.has(rawType) || (evidenceIndex !== undefined && rawType === "application/pdf")
           ? rawType
-          : rawType === "application/octet-stream" || rawType === ""
+          : evidenceIndex === undefined && (rawType === "application/octet-stream" || rawType === "")
             ? "image/jpeg"
             : "";
 
@@ -892,32 +926,30 @@ export async function getLoanInspectionPhoto(
 export async function createLoanInspection(
   body: Record<string, unknown> | FormData,
   signal?: AbortSignal,
-): Promise<LoanInspectionRow> {
+): Promise<{ data: LoanInspectionRow; status: number }> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
-    const payload = await api.post<LaravelResponse<LoanInspectionRow>>(
+    const result = await api.post<{ data: InspectionDto; status: number }>(
       endpoints.loanInspection.add,
       body,
-      { accessToken: token, expectEnvelope: false, signal },
+      { accessToken: token, includeStatus: true, signal },
     );
-    assertSuccess(payload, "Failed to save field verification");
-    return payload.data;
+    return { ...result, data: normalizeInspection(result.data) };
   });
 }
 
 export async function editLoanInspection(
   body: Record<string, unknown> | FormData,
   signal?: AbortSignal,
-): Promise<LoanInspectionRow> {
+): Promise<{ data: LoanInspectionRow; status: number }> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
-    const payload = await api.post<LaravelResponse<LoanInspectionRow>>(
+    const result = await api.post<{ data: InspectionDto; status: number }>(
       endpoints.loanInspection.edit,
       body,
-      { accessToken: token, expectEnvelope: false, signal },
+      { accessToken: token, includeStatus: true, signal },
     );
-    assertSuccess(payload, "Failed to edit field verification");
-    return payload.data;
+    return { ...result, data: normalizeInspection(result.data) };
   });
 }
 
@@ -948,6 +980,14 @@ export async function previewLoanSanction(
       },
     );
     assertSuccess(payload, "Failed to generate sanction preview");
+    if (!payload.data || Number(payload.data.application_id) !== query.application_id ||
+        (payload.data.sanction_blockers != null && !Array.isArray(payload.data.sanction_blockers)) ||
+        (payload.data.sanction_blocker_details != null && !Array.isArray(payload.data.sanction_blocker_details)) ||
+        (payload.data.eligibility_checks != null && !Array.isArray(payload.data.eligibility_checks)) ||
+        (payload.data.schedule_preview != null && !Array.isArray(payload.data.schedule_preview)) ||
+        (payload.data.upfront_deductions != null && !Array.isArray(payload.data.upfront_deductions))) {
+      throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Invalid loan sanction preview" });
+    }
     return payload.data;
   });
 }
@@ -956,7 +996,7 @@ export async function listLoanApprovals(
   query: LoanApprovalListQuery = {},
   approval = false,
   signal?: AbortSignal,
-): Promise<{ items: LoanApprovalRow[]; total: number }> {
+): Promise<LoanApprovalListResult> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const payload = await api.get<LaravelResponse<LoanApprovalRow[]>>(
@@ -966,7 +1006,7 @@ export async function listLoanApprovals(
         expectEnvelope: false,
         signal,
         searchParams: {
-          pending_only: query.pending_only ? 1 : undefined,
+          pending_only: approval ? 1 : query.pending_only === undefined ? undefined : Number(query.pending_only),
           approval_status_cd: query.approval_status_cd,
           application_id: query.application_id,
           loan_approval_id: query.loan_approval_id,
@@ -980,10 +1020,23 @@ export async function listLoanApprovals(
       },
     );
     assertSuccess(payload, "Failed to load loan approvals");
-    const rows = Array.isArray(payload.data) ? payload.data : [];
+    if (!Array.isArray(payload.data)) {
+      throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Invalid loan approval list" });
+    }
+    const items = payload.data.map((row) => ({
+      ...row,
+      loan_application_id: Number(row.loan_application_id ?? row.application_id),
+      loan_approval_id: row.loan_approval_id == null ? null : Number(row.loan_approval_id),
+      approval_status_cd: row.approval_status_cd == null ? null : Number(row.approval_status_cd),
+    }));
+    const total = Number(payload.meta?.total ?? items.length);
+    const page = Number(payload.meta?.page ?? query.page ?? 1);
+    const perPage = Number(payload.meta?.per_page ?? query.per_page ?? 50);
+    const lastPage = Number(payload.meta?.last_page ?? Math.max(1, Math.ceil(total / perPage)));
     return {
-      items: rows,
-      total: payload.meta?.total ?? rows.length,
+      items,
+      total,
+      meta: { total, page, per_page: perPage, last_page: lastPage, has_more: payload.meta?.has_more ?? page < lastPage },
     };
   });
 }
@@ -1000,7 +1053,20 @@ export async function createLoanApproval(
       input,
       { accessToken: token, expectEnvelope: false, signal },
     );
+    if (typeof payload?.success !== "boolean") {
+      throw new ApiError({ status: 502, code: "UNEXPECTED", message: "The loan decision response could not be confirmed" });
+    }
     assertSuccess(payload, "Failed to record loan approval");
-    return payload.data;
+    if (!payload.data || Number(payload.data.loan_approval_id) <= 0 || !Number.isSafeInteger(Number(payload.data.loan_approval_id)) ||
+        Number(payload.data.approval_status_cd) !== input.approval_status_cd ||
+        Number(payload.data.loan_application_id ?? payload.data.application_id ?? input.loan_application_id) !== input.loan_application_id) {
+      throw new ApiError({ status: 502, code: "UNEXPECTED", message: "The loan decision response could not be confirmed" });
+    }
+    return {
+      ...payload.data,
+      loan_approval_id: Number(payload.data.loan_approval_id),
+      loan_application_id: input.loan_application_id,
+      approval_status_cd: input.approval_status_cd,
+    };
   });
 }

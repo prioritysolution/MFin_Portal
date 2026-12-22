@@ -21,9 +21,11 @@ export const loanQuoteResponseSchema = z.object({
   total_interest: number, total_repayable: number,
   application_charges_total: number, sanction_charges_total: number,
   disbursement_charges_total: number, total_charges: number, net_disbursal_amount: number,
+  upfront_payment_total: number.optional(), apr_net_amount: number.optional(),
   apr_percent: number.nullable(),
   purpose_id: id.nullable().optional(), purpose_name: z.string().nullable().optional(),
   project_required: z.boolean().nullable().optional(), verification_required: z.boolean().optional(),
+  default_schedule_visit_date: z.string().nullable().optional(), field_verification_max_offset_days: number.int().nonnegative().nullable().optional(),
   is_guarantor_reqd: z.boolean().optional(), is_mortgage_reqd: z.boolean().optional(),
   is_savings_linked_cr: z.boolean().optional(), chk_cibil_enabled: z.boolean().optional(),
   savings_balance: number.nullable(), required_savings: number.nullable(),
@@ -36,6 +38,7 @@ export const loanQuoteResponseSchema = z.object({
   fee_reconciliation_basis: z.string().nullable().optional(),
   first_due_date: z.string().nullable().optional(),
   final_due_date: z.string().nullable().optional(),
-  fees: z.array(z.object({ charge_id: id, charge_name: z.string(), deduct_during_cd: id, deduct_during: z.string().nullable().optional(), charge_source: z.string().nullable().optional(), charge_amount: number, tax_amount: number, total_charge: number })),
+  fees: z.array(z.object({ charge_id: id, charge_name: z.string(), deduct_during_cd: id, deduct_during: z.string().nullable().optional(), charge_source: z.string().nullable().optional(), charge_amount: number, tax_amount: number, waived_amount: number.optional(), total_charge: number.optional(), net_amount: number.optional() }).refine((fee) => fee.total_charge != null || fee.net_amount != null)
+    .transform(({ net_amount, ...fee }) => ({ ...fee, total_charge: net_amount ?? fee.total_charge! }))),
   schedule_preview: z.array(z.object({ installment_no: id, due_date: z.string(), opening_principal: number, principal_due: number, interest_due: number, total_due: number, closing_principal: number })),
 });

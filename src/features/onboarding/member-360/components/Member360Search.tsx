@@ -5,7 +5,7 @@ import { MemberSearch } from "@/features/lookups";
 import type { Member } from "@/features/onboarding/member-registration/types/member.types";
 
 const MIN_CHARS = 2;
-const RESULT_LIMIT = 8;
+const RESULT_LIMIT = 50;
 
 type Member360SearchProps = {
   onSelect: (member: Member) => void;

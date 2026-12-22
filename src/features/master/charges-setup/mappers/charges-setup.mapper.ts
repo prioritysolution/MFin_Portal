@@ -92,7 +92,7 @@ export function mapChargeSetupSaveToDto(
     }
   } else {
     body.deduct_during_cd = input.duringCd;
-    body.is_refundable = input.isRefundable === true;
+    if (input.isRefundable !== undefined) body.is_refundable = input.isRefundable;
     if (input.isAdjustable !== undefined) body.is_adjustable = input.isAdjustable;
   }
 
@@ -101,7 +101,6 @@ export function mapChargeSetupSaveToDto(
     body.charges_gl = input.chargesGl ?? null;
     if (input.isActive != null) body.is_active = input.isActive;
   } else {
-    if (kind === "loan" && input.maxAmount != null) body.max_amount = input.maxAmount;
     if (input.chargesGl != null) body.charges_gl = input.chargesGl;
     if (input.isActive != null) body.is_active = input.isActive;
   }

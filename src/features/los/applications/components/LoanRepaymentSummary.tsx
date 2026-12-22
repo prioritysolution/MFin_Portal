@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { Calculator, Calendar, ChevronDown, ChevronUp } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
+import { loanFeeStage } from "../../utils/loan-fees";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import type { LoanQuotationResult } from "../utils/loan-calculations";
+import { apiDateToIso } from "@/lib/date-format";
 
 export function LoanRepaymentSummary({
   quotation,
@@ -22,6 +24,7 @@ export function LoanRepaymentSummary({
 }) {
   const t = useTranslations("los.applications.workspace.quotation");
   const format = useFormatter();
+  const tFees = useTranslations("loanFees");
   const [scheduleExpanded, setScheduleExpanded] = useState(false);
 
   const money = (v: number | null | undefined) =>
@@ -99,10 +102,13 @@ export function LoanRepaymentSummary({
       {/* Detailed Terms List */}
       <dl className="divide-y divide-border text-xs">
         {quotation.serverDetails ? <>
+          {quotation.serverDetails.default_schedule_visit_date ? <div className="flex justify-between gap-3 py-1.5"><dt>{t("defaultVisit")}</dt><dd>{apiDateToIso(quotation.serverDetails.default_schedule_visit_date)?.slice(0, 10).split("-").reverse().join("/") ?? quotation.serverDetails.default_schedule_visit_date}</dd></div> : null}
           <div className="flex justify-between py-1.5"><dt>{t("finalInstallment")}</dt><dd>{money(quotation.serverDetails.final_installment_amount)}</dd></div>
           <div className="flex justify-between py-1.5"><dt>{t("applicationCharges")}</dt><dd>{money(quotation.serverDetails.application_charges_total)}</dd></div>
           <div className="flex justify-between py-1.5"><dt>{t("sanctionCharges")}</dt><dd>{money(quotation.serverDetails.sanction_charges_total)}</dd></div>
           <div className="flex justify-between py-1.5"><dt>{t("disbursementCharges")}</dt><dd>{money(quotation.serverDetails.disbursement_charges_total)}</dd></div>
+          {quotation.serverDetails.upfront_payment_total != null ? <div className="flex justify-between gap-3 py-1.5"><dt>{tFees("upfront")}</dt><dd className="font-semibold tabular-nums">{money(quotation.serverDetails.upfront_payment_total)}</dd></div> : null}
+          {quotation.serverDetails.apr_net_amount != null ? <div className="flex justify-between gap-3 py-1.5"><dt>{tFees("aprNet")}</dt><dd className="tabular-nums">{money(quotation.serverDetails.apr_net_amount)}</dd></div> : null}
           <div className="flex justify-between py-1.5"><dt>{t("savingsRequirement")}</dt><dd>{money(quotation.serverDetails.savings_balance)} / {money(quotation.serverDetails.required_savings)}</dd></div>
         </> : null}
         <div className="flex items-center justify-between py-1.5">
@@ -170,7 +176,20 @@ export function LoanRepaymentSummary({
 
       {/* Expandable Repayment Schedule Preview */}
       <p className="text-xs text-muted">{t(quotation.scheduleState === "complete" ? "scheduleComplete" : quotation.scheduleState === "partial" ? "schedulePartial" : "scheduleUnverified")}</p>
-      {quotation.serverDetails?.fees.length ? <details className="rounded-lg border border-border p-3 text-xs"><summary className="cursor-pointer font-semibold">{t("quotedFees")}</summary><dl className="mt-2 divide-y divide-border">{quotation.serverDetails.fees.map((fee, index) => <div key={`${fee.charge_id}-${index}`} className="flex justify-between gap-2 py-1.5"><dt>{fee.charge_name}{fee.deduct_during ? ` · ${fee.deduct_during}` : ""}</dt><dd className="tabular-nums">{money(fee.total_charge)}</dd></div>)}</dl></details> : null}
+      {quotation.serverDetails?.fees.length ? <details className="rounded-lg border border-border p-3 text-xs">
+        <summary className="cursor-pointer font-semibold">{t("quotedFees")}</summary>
+        <dl className="mt-2 divide-y divide-border">{quotation.serverDetails.fees.map((fee, index) => {
+          const stage = loanFeeStage(fee.deduct_during_cd);
+          return <div key={`${fee.charge_id}-${index}`} className="flex justify-between gap-2 py-2">
+            <dt className="min-w-0 break-words">
+              <span className="block font-medium">{fee.charge_name}</span>
+              <span className="text-muted">{stage ? tFees(`stage.${stage}`) : fee.deduct_during} · {tFees("tax")} {money(fee.tax_amount)}
+                {fee.waived_amount ? ` · ${tFees("waived")} ${money(fee.waived_amount)}` : ""}</span>
+            </dt>
+            <dd className="shrink-0 font-semibold tabular-nums">{money(fee.total_charge)}</dd>
+          </div>;
+        })}</dl>
+      </details> : null}
       {quotation.serverDetails?.schedule_kind ? <p className="text-xs text-muted">{[quotation.serverDetails.repay_type, quotation.serverDetails.schedule_kind.replace(/_/g, " "), quotation.serverDetails.schedule_frequency_basis?.replace(/_/g, " "), quotation.serverDetails.holiday_shift_policy?.replace(/_/g, " ")].filter(Boolean).join(" · ")}</p> : null}
       {quotation.serverDetails?.fee_reconciliation_basis ? <p className="text-[11px] text-muted">{quotation.serverDetails.fee_reconciliation_basis}</p> : null}
       {quotation.schedulePreview.length > 0 ? (

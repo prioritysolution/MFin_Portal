@@ -1,5 +1,5 @@
-import { proxyFinanceApproval } from "@/features/finance-approval/services/finance-approval-proxy.service";
+import { getLoanSanctionPreview } from "@/features/los/services/loan-approval-route";
 
 export function GET(request: Request) {
-  return proxyFinanceApproval(request, "loan/preview");
+  return getLoanSanctionPreview(request, true);
 }

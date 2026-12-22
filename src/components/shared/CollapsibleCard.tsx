@@ -6,16 +6,17 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 
-export function CollapsibleCard({ title, actions, children, expanded: controlledExpanded, onExpandedChange }: {
+export function CollapsibleCard({ title, actions, children, defaultExpanded = false, expanded: controlledExpanded, onExpandedChange }: {
   title: string;
   actions?: ReactNode;
   children: ReactNode;
+  defaultExpanded?: boolean;
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
 }) {
   const t = useTranslations("ui");
   const panelId = useId();
-  const [localExpanded, setExpanded] = useState(false);
+  const [localExpanded, setExpanded] = useState(defaultExpanded);
   const expanded = controlledExpanded ?? localExpanded;
 
   return (

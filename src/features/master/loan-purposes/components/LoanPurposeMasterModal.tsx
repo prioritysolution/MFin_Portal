@@ -67,6 +67,7 @@ export function LoanPurposeMasterModal({
   const tErrors = useTranslations("errors");
   const tSections = useTranslations("los.applications.workspace.sections");
   const tRequirement = useTranslations("los.applications.workspace.guarantor");
+  const tPolicy = useTranslations("loanPurposePolicy");
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -429,6 +430,7 @@ export function LoanPurposeMasterModal({
                   }
                 />
               </div>
+              <p className="text-xs text-muted">{tPolicy("verification")}</p>
 
               <div className="flex justify-end gap-2">
                 <Button

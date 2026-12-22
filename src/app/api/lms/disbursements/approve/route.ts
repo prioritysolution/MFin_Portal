@@ -18,6 +18,9 @@ export async function POST(request: Request) {
         );
       }
 
+      if (body.approve != null && typeof body.approve !== "boolean") {
+        return NextResponse.json({ success: false, message: "approve must be a boolean" }, { status: 422 });
+      }
       const approve = body.approve !== false;
       const remarks = typeof body.remarks === "string" ? body.remarks.trim() : "";
 

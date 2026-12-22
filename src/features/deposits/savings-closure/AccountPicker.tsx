@@ -10,5 +10,5 @@ export function AccountPicker({ open, onClose, onSelect, initialKeyword, selecte
   const t = useTranslations("savingsClosurePreview");
   const fetchPage = useCallback((params: { keyword: string; page: number; perPage: number }, signal: AbortSignal) =>
     searchDepositAccountsPage({ ...params, depositTypeCd: SAVINGS_DEPOSIT_TYPE }, signal), []);
-  return <SearchPickerModal<DepositAccount> open={open} onClose={onClose} title={t("selectAccount")} initialKeyword={initialKeyword} selectedIds={selectedId == null ? [] : [selectedId]} fetchPage={fetchPage} autoLoadOnOpen onSelectSingle={(item) => onSelect(item.raw)} />;
+  return <SearchPickerModal<DepositAccount> open={open} onClose={onClose} title={t("selectAccount")} initialKeyword={initialKeyword} selectedIds={selectedId == null ? [] : [selectedId]} fetchPage={fetchPage} autoLoadOnOpen perPage={50} onSelectSingle={(item) => onSelect(item.raw)} />;
 }

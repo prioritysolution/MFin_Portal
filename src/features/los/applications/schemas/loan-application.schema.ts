@@ -97,6 +97,11 @@ export const emptyDisbursementDraft = (): DisbursementDraft => ({
 });
 
 export type GroupMemberDraft = {
+  ecsMode?: boolean;
+  tentativeVisitDate?: string;
+  applicationFeeChoice?: import("../../utils/loan-fees").LoanFeeChoice | null;
+  inheritScheme?: boolean;
+  inheritTenure?: boolean;
   memberScheme?: import("@/features/master/loan-schemes/types/loan-schemes.types").LoanSchemeSetup;
   memberSlabs?: import("@/features/master/loan-roi-slabs/types/loan-roi-slabs.types").LoanSchemeSlab[];
   jointHolders?: (import("@/features/onboarding/member-registration/types/member.types").Member | null)[];

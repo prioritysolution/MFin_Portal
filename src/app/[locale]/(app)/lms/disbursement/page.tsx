@@ -21,6 +21,7 @@ export default async function Page() {
         isHead={user ? isHeadOfficeUser(user) : false}
         branchId={user?.branchId ?? null}
         branchName={user?.branchName ?? ""}
+        currentUserId={user?.userId ?? null}
       />
     </Suspense>
   );

@@ -8,6 +8,7 @@ import {
 import type { ChargeKind } from "@/features/master/charges-setup/types/charges-setup.types";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { assertHeadOffice, requireSessionUser } from "@/lib/auth/bff-scope";
+import { ApiError } from "@/lib/api/errors";
 import { normalizeChargePostPayload, readChargeId } from "./charges-setup.payload";
 
 export { normalizeChargePostPayload };
@@ -79,16 +80,16 @@ export async function handleChargesPost(kind: ChargeKind, request: Request) {
   try {
     const user = await requireSessionUser();
     assertHeadOffice(user);
-    const body = (await request.json()) as Record<string, unknown>;
+    const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid charge request" });
 
     if (body.action === "status") {
       const chargeId = readChargeId(body);
-      const isActive =
-        typeof body.is_active === "boolean"
-          ? body.is_active
-          : typeof body.isActive === "boolean"
-            ? body.isActive
-            : false;
+      const active = body.is_active ?? body.isActive;
+      if (active !== true && active !== false && active !== 1 && active !== 0) {
+        throw new ApiError({ status: 422, code: "VALIDATION", message: "is_active must be true, false, 1 or 0" });
+      }
+      const isActive = active === true || active === 1;
       if (!chargeId) {
         return NextResponse.json(
           { success: false, message: "charge_id is required" },

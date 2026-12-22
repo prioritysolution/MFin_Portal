@@ -68,11 +68,11 @@ export function normalizeChargePostPayload(
   else if ("chargesGl" in raw) out.chargesGl = raw.chargesGl;
 
   if (kind === "loan") {
-    if ("is_refundable" in raw) out.isRefundable = raw.is_refundable;
-    else if ("isRefundable" in raw) out.isRefundable = raw.isRefundable;
+    const refundable = "is_refundable" in raw ? raw.is_refundable : raw.isRefundable;
+    if (refundable !== undefined) out.isRefundable = refundable === 1 ? true : refundable === 0 ? false : refundable;
 
-    if ("is_adjustable" in raw) out.isAdjustable = raw.is_adjustable;
-    else if ("isAdjustable" in raw) out.isAdjustable = raw.isAdjustable;
+    const adjustable = "is_adjustable" in raw ? raw.is_adjustable : raw.isAdjustable;
+    if (adjustable !== undefined) out.isAdjustable = adjustable === 1 ? true : adjustable === 0 ? false : adjustable;
   }
 
   if ("is_active" in raw) out.isActive = raw.is_active;

@@ -20,7 +20,8 @@ export function memberToSearchItem(
     label: member.memberName,
     code: memberCodeLabel(member),
     subtitle: [member.mobileNo, member.branchName].filter(Boolean).join(" · ") || null,
-    meta: [member.groupName, member.centerName].filter(Boolean).join(" · ") || null,
+    group: member.groupName || null,
+    meta: member.centerName || null,
     badge: member.statusDesc
       ? {
           label: member.statusDesc,

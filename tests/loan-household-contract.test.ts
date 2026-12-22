@@ -50,7 +50,7 @@ test("individual create and edit send exact household through the browser BFF", 
 
 test("member batch keeps each household independent and the frozen retry payload stable", async () => {
  const header = { request_id:"e5125580-f956-40bc-90d2-3c890a8a1111", group_id:1, scheme_id:3, branch_id:1, fo_id:1, application_date:"2026-12-18", appl_tenure:10, repay_duration_cd:2 };
- const input = buildMemberBatchInput(header, [ {customer_id:7,requested_amount:1000,purpose_id:1,appl_tenure:10,repay_duration_cd:2,payment_mode_cd:1,household:{monthly_income:2000}}, {customer_id:8,requested_amount:2000,purpose_id:1,appl_tenure:10,repay_duration_cd:2,payment_mode_cd:1,household:{monthly_income:4000}} ]);
+ const input = buildMemberBatchInput(header, [ {customer_id:7,requested_amount:1000,purpose_id:1,appl_tenure:10,repay_duration_cd:2,household:{monthly_income:2000}}, {customer_id:8,requested_amount:2000,purpose_id:1,appl_tenure:10,repay_duration_cd:2,household:{monthly_income:4000}} ]);
  assert.equal(loanMemberBatchSchema.safeParse(input).success, true);
  assert.equal(loanMemberBatchSchema.safeParse({ ...input, household: { monthly_income:1 } }).success, false);
  const frozen = freezeMemberBatch(input); const sent: unknown[] = [];

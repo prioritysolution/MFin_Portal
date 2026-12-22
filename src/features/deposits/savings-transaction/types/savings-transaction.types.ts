@@ -112,6 +112,9 @@ export type SavingsTransactionResult = {
 
 export type SavingsCustomerAccount = {
   accountId: number;
+  photoUrl?: string | null;
+  signatureUrl?: string | null;
+  startDate?: string | null;
   groupId: number | null;
   groupName: string;
   groupCode: string;

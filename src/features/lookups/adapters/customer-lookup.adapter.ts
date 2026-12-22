@@ -19,6 +19,7 @@ export function depositCustomerToSearchItem(
     label: customer.name,
     code: customer.refCode || String(customer.id),
     subtitle: [customer.mobile, customer.branchName].filter(Boolean).join(" · ") || null,
+    group: customer.groupName || null,
     raw: customer,
   };
 }
@@ -234,7 +235,7 @@ export function openingCustomerToSearchItem(
       ]
         .filter(Boolean)
         .join(" · ") || null,
-    meta: groupInfo,
+    group: groupInfo,
     raw: item,
   };
 }

@@ -1,6 +1,6 @@
 /**
  * Browser-safe LOS and Loan Application helpers — BFF only.
- * Uses `bffGet`, `bffMutate`, `dedupeRequest`, and `AbortSignal` forwarding
+ * Uses shared BFF request deduplication and `AbortSignal` forwarding
  * without caching sensitive application, balance, KYC, or approval payloads.
  */
 
@@ -10,27 +10,25 @@ import { convertApiDates } from "@/lib/api/api-dates";
 import { isoDateToApi } from "@/lib/date-format";
 import type { GeneralSetting } from "@/features/master/general-settings/types/general-settings.types";
 import { loanQuoteResponseSchema } from "../schemas/loan-quote.schema";
+import type { LoanFeePaymentInput, LoanFeePaymentResult } from "../schemas/loan-fee-payment.schema";
+import type { PayableLoanFeeStage } from "../utils/loan-fees";
 import type { DepositCandidate, DepositCandidateQuery } from "../schemas/loan-deposit-freeze.schema";
 import { loanBatchLookupSchema, loanBatchRecoverySchema, type LoanBatchLookup } from "../schemas/loan-batch-recovery.schema";
 import { creditAssessmentHistoryRowSchema, creditAssessmentPageSchema, creditAssessmentRequestSchema, type CreditAssessmentRequest } from "../schemas/credit-assessment.schema";
 import {
   bffGet,
+  bffGetEnvelope,
   bffMutate,
   buildBffSearchParams,
-  dedupeRequest,
   isBffClientError,
+  parsePaginationMeta,
 } from "@/lib/client";
-import {
-  readApprovalData,
-  readApprovalList,
-} from "@/features/finance-approval/services/finance-approval-client";
 import type {
   LoanApplicationAddInput,
   LoanApplicationQuoteInput,
   LoanApplicationQuote,
   LoanMemberBatchInput,
   LoanMemberBatchResult,
-  LoanApplicationBulkAddInput,
   LoanApplicationCharge,
   LoanApplicationDepositFreeze,
   LoanApplicationDetail,
@@ -46,6 +44,7 @@ import type {
   LoanApprovalAddInput,
   LoanApprovalAddResult,
   LoanApprovalListQuery,
+  LoanApprovalListResult,
   LoanApprovalRow,
   LoanBorrowerLookupItem,
   LoanBorrowerLookupQuery,
@@ -81,6 +80,13 @@ const DEPOSIT_LIEN_INVALIDATION_KEYS = [
   "los:deposit-candidates:*",
   "deposits:accounts:*",
   "deposits:view:*",
+];
+const LOAN_FEE_INVALIDATION_KEYS = [
+  ...DEPOSIT_LIEN_INVALIDATION_KEYS,
+  "approval:*",
+  "deposits:savings-transactions:*",
+  "deposits:savings-balance:*",
+  "lms:disbursement-preview:*",
 ];
 
 function toLosClientError(error: unknown): LosClientError {
@@ -284,21 +290,16 @@ export async function submitLoanApplication(
   return losPost<LoanApplicationDetail>(
     { action: "create", ...input },
     endpoints.bff.loanApplications,
-    input.deposit_freezes?.length ? DEPOSIT_LIEN_INVALIDATION_KEYS : LOS_INVALIDATION_KEYS,
+    input.application_charge_payment ? LOAN_FEE_INVALIDATION_KEYS : input.deposit_freezes?.length ? DEPOSIT_LIEN_INVALIDATION_KEYS : LOS_INVALIDATION_KEYS,
   );
-}
-
-export async function submitLoanApplicationBulk(
-  input: LoanApplicationBulkAddInput,
-): Promise<LoanApplicationDetail> {
-  return losPost<LoanApplicationDetail>({ action: "bulk_create", ...input });
 }
 
 export async function submitLoanMemberBatch(input: LoanMemberBatchInput): Promise<{ status: number; batch: LoanMemberBatchResult }> {
   return losPost<{ status: number; batch: LoanMemberBatchResult }>(
     { action: "bulk_create", ...input },
     endpoints.bff.loanApplications,
-    input.members.some((member) => member.deposit_freezes?.length) ? DEPOSIT_LIEN_INVALIDATION_KEYS : LOS_INVALIDATION_KEYS,
+    input.members.some((member) => member.application_charge_payment) ? LOAN_FEE_INVALIDATION_KEYS :
+      input.members.some((member) => member.deposit_freezes?.length) ? DEPOSIT_LIEN_INVALIDATION_KEYS : LOS_INVALIDATION_KEYS,
   );
 }
 
@@ -341,7 +342,7 @@ export async function fetchCreditAssessmentHistory(applicationId: number, page =
 export async function submitCreditAssessment(input: CreditAssessmentRequest) {
   const payload = creditAssessmentRequestSchema.parse(input);
   try {
-    const data = await bffMutate<unknown>(endpoints.bff.loanCreditAssessments, payload, { invalidateKeys: [`los:credit-assessment:${input.application_id}:*`, `los:application:${input.application_id}*`, "los:applications:*"] });
+    const data = await bffMutate<unknown>(endpoints.bff.loanCreditAssessments, payload, { invalidateKeys: [`los:credit-assessment:${input.application_id}:*`, `los:application:${input.application_id}*`, "los:applications:*", "los:approvals:*", "los:sanction-preview:*"] });
     return creditAssessmentHistoryRowSchema.parse(data);
   } catch (error) { throw toLosClientError(error); }
 }
@@ -381,6 +382,13 @@ export async function saveCharge(
     { action, ...data },
     endpoints.bff.loanApplicationCharges,
   );
+}
+
+export function collectLoanFee(applicationId: number, stage: PayableLoanFeeStage, payment: LoanFeePaymentInput) {
+  return losPost<LoanFeePaymentResult>({
+    action: stage === "application" ? "collect_application" : "collect_sanction",
+    application_id: applicationId, ...payment,
+  }, endpoints.bff.loanApplicationCharges, LOAN_FEE_INVALIDATION_KEYS);
 }
 
 /* ─── Guarantors ──────────────────────────────────────────────────────── */
@@ -543,16 +551,17 @@ export async function fetchLosGeneralSettingFlag(
 
 /* ─── Field Verification & Inspections ────────────────────────────────── */
 
-export function getLoanInspectionPhotoUrl(inspectionId: number): string {
-  return `${endpoints.bff.loanInspectionPhoto}?inspection_id=${inspectionId}`;
+export function getLoanInspectionPhotoUrl(inspectionId: number, evidenceIndex?: number): string {
+  const params = buildBffSearchParams({ inspection_id: inspectionId, evidence_index: evidenceIndex });
+  return `${endpoints.bff.loanInspectionPhoto}?${params}`;
 }
 
 export async function fetchLoanInspections(
   query: LoanInspectionListQuery = {},
   signal?: AbortSignal,
-): Promise<{ items: LoanInspectionRow[]; total: number }> {
+) {
   const params = {
-    pending_only: query.pending_only ? 1 : undefined,
+    pending_only: query.pending_only === undefined ? undefined : Number(query.pending_only),
     application_id: query.application_id,
     inspection_id: query.inspection_id,
     fo_id: query.fo_id,
@@ -564,13 +573,12 @@ export async function fetchLoanInspections(
     page: query.page,
     per_page: query.per_page,
   };
-  const data = await losGet<unknown>(
+  return losGet<{ items: LoanInspectionRow[]; total: number; meta: { total: number; page: number; per_page: number; last_page: number; has_more: boolean } }>(
     `los:inspections:${JSON.stringify(params)}`,
     endpoints.bff.loanInspections,
     params,
     signal,
   );
-  return extractItemsAndTotal<LoanInspectionRow>(data);
 }
 
 export async function saveLoanInspection(
@@ -608,6 +616,17 @@ export async function saveLoanInspection(
 
 /* ─── Sanction Preview & Approval ─────────────────────────────────────── */
 
+function readNumericFields<T extends object>(row: T, fields: readonly (keyof T)[]): T {
+  const result = { ...row };
+  for (const field of fields) {
+    const value = row[field];
+    if (typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value.trim())) {
+      Object.assign(result, { [field]: Number(value) });
+    }
+  }
+  return result;
+}
+
 export async function fetchSanctionPreview(
   query: LoanSanctionPreviewQuery,
   approval = false,
@@ -626,46 +645,41 @@ export async function fetchSanctionPreview(
   };
   const key = `los:sanction-preview:${approval ? "approval" : "los"}:${JSON.stringify(params)}`;
 
-  if (!approval) {
-    return losGet<LoanSanctionPreviewResult>(
-      key,
-      endpoints.bff.loanSanctionPreview,
-      params,
-      signal,
-    );
-  }
-
-  const sp = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) {
-    if (v != null && v !== "") sp.set(k, String(v));
-  }
-  return dedupeRequest(
+  const preview = await losGet<LoanSanctionPreviewResult>(
     key,
-    async (upstreamSignal) => {
-      const res = await fetch(
-        `${financeApprovalBffPath}/loan/preview?${sp.toString()}`,
-        {
-          headers: { Accept: "application/json" },
-          cache: "no-store",
-          signal: upstreamSignal,
-        },
-      );
-      return convertApiDates(
-        await readApprovalData<LoanSanctionPreviewResult>(res),
-        "in",
-      ) as LoanSanctionPreviewResult;
-    },
-    { signal, ttlMs: 0, scope: "auth" },
+    approval ? `${financeApprovalBffPath}/loan/preview` : endpoints.bff.loanSanctionPreview,
+    params,
+    signal,
   );
+  if (!preview || Number(preview.application_id) !== query.application_id) {
+    throw { status: 502, message: "Invalid loan sanction preview" } satisfies LosClientError;
+  }
+  const terms = readNumericFields(preview, [
+    "application_id", "sanctioned_amount", "interest_rate", "app_interest_rate", "intt_type_cd",
+    "repay_type_cd", "loan_duration", "repay_schedule_cd", "moratorium_days", "installment_amount",
+    "total_interest", "total_repayable", "apr_percent", "total_deductions", "net_disbursal_amount",
+    "application_charges_total", "sanction_charges_total", "disbursement_charges_total", "waived_charges_total",
+    "already_settled_charges_total", "schedule_installment_count", "schedule_expected_count",
+    "total_charges", "upfront_payment_total", "apr_net_amount",
+  ]);
+  return {
+    ...terms,
+    schedule_preview: preview.schedule_preview?.map((row) => readNumericFields(row, [
+      "installment_no", "principal_due", "interest_due", "total_due", "outs_principal",
+    ])) ?? [],
+    upfront_deductions: preview.upfront_deductions?.map((row) => readNumericFields(row, [
+      "charge_amount", "tax_amount", "waived_amount", "net_amount", "deduct_during_cd",
+    ])) ?? [],
+  };
 }
 
 export async function fetchLoanApprovals(
   query: LoanApprovalListQuery = {},
   approval = false,
   signal?: AbortSignal,
-): Promise<{ items: LoanApprovalRow[]; total: number }> {
+): Promise<LoanApprovalListResult> {
   const params = {
-    pending_only: query.pending_only ? 1 : undefined,
+    pending_only: approval ? 1 : query.pending_only === undefined ? undefined : Number(query.pending_only),
     approval_status_cd: query.approval_status_cd,
     application_id: query.application_id,
     loan_approval_id: query.loan_approval_id,
@@ -682,37 +696,34 @@ export async function fetchLoanApprovals(
   };
   const key = `los:approvals:${approval ? "approval" : "los"}:${JSON.stringify(params)}`;
 
-  if (!approval) {
-    const data = await losGet<unknown>(
-      key,
-      endpoints.bff.loanApprovals,
-      params,
-      signal,
-    );
-    return extractItemsAndTotal<LoanApprovalRow>(data);
-  }
-
-  const sp = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) {
-    if (v != null && v !== "") sp.set(k, String(v));
-  }
-  const url = `${financeApprovalBffPath}/loan${sp.toString() ? `?${sp.toString()}` : ""}`;
-  return dedupeRequest(
-    key,
-    async (upstreamSignal) => {
-      const res = await fetch(url, {
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-        signal: upstreamSignal,
-      });
-      const { items, meta } = await readApprovalList<LoanApprovalRow>(res);
-      return {
-        items: convertApiDates(items, "in") as LoanApprovalRow[],
-        total: meta.total,
-      };
-    },
-    { signal, ttlMs: 0, scope: "auth" },
+  const path = approval ? `${financeApprovalBffPath}/loan` : endpoints.bff.loanApprovals;
+  const search = buildBffSearchParams(params).toString();
+  const { data, meta } = await bffGetEnvelope<LoanApprovalListResult | LoanApprovalRow[]>(
+    search ? `${path}?${search}` : path,
+    { dedupeKey: key, signal, ttlMs: 0, scope: "auth" },
   );
+  if (!data || (!Array.isArray(data) && !Array.isArray(data.items))) {
+    throw { status: 502, message: "Invalid loan approval list" } satisfies LosClientError;
+  }
+  const items = Array.isArray(data) ? data : data.items;
+  const page = query.page ?? 1;
+  const perPage = query.per_page ?? 50;
+  const pagination = parsePaginationMeta(meta ?? (!Array.isArray(data) ? data.meta : null), {
+    total: Array.isArray(data) ? items.length : data.total,
+    page,
+    perPage,
+  });
+  return {
+    items,
+    total: pagination.total,
+    meta: {
+      total: pagination.total,
+      page: pagination.page,
+      per_page: pagination.perPage,
+      last_page: pagination.lastPage,
+      has_more: pagination.hasMore,
+    },
+  };
 }
 
 export async function submitLoanApproval(
@@ -725,12 +736,9 @@ export async function submitLoanApproval(
       ? { first_due_date: isoDateToApi(input.first_due_date) ?? input.first_due_date }
       : {}),
   };
-  if (!approval) {
-    return losPost<LoanApprovalAddResult>(converted, endpoints.bff.loanApprovals);
-  }
-  return bffMutate<LoanApprovalAddResult>(
-    `${financeApprovalBffPath}/loan/action`,
-    convertApiDates(converted, "out"),
-    { invalidateKeys: LOS_INVALIDATION_KEYS },
+  return losPost<LoanApprovalAddResult>(
+    converted,
+    approval ? `${financeApprovalBffPath}/loan/action` : endpoints.bff.loanApprovals,
+    input.sanction_charge_payment ? LOAN_FEE_INVALIDATION_KEYS : input.approval_status_cd === 2 ? DEPOSIT_LIEN_INVALIDATION_KEYS : LOS_INVALIDATION_KEYS,
   );
 }

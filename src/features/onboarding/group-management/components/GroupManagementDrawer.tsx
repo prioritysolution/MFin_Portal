@@ -76,6 +76,7 @@ export function GroupManagementDrawer({
   onRequestStatusChange,
 }: GroupManagementDrawerProps) {
   const t = useTranslations("onboarding.groupManagement");
+  const tFee = useTranslations("groupAdmissionFee");
   const [revealAccount, setRevealAccount] = useState(false);
 
   // Close on Escape key
@@ -442,6 +443,7 @@ export function GroupManagementDrawer({
                       {formatCurrency(group.admFees)}
                     </dd>
                   </div>
+                  {group.admFeeVoucherNo ? <div><dt className="text-muted">{tFee("receipt")}</dt><dd className="mt-0.5 font-medium text-slate-800">{group.admFeeVoucherNo}</dd></div> : null}
                   <div className="col-span-2">
                     <dt className="text-muted">{t("remarks")}</dt>
                     <dd className="mt-0.5 font-medium text-slate-800">

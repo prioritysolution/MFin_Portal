@@ -14,10 +14,12 @@ export async function generateMetadata() {
 
 export default async function Page({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ section?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const applicationId = Number(id);
   if (!Number.isFinite(applicationId) || applicationId <= 0) {
     notFound();
@@ -29,6 +31,7 @@ export default async function Page({
     <LoanApplicationWorkspace
       key={applicationId}
       mode="edit"
+      initialSection={query.section === "projects" ? "projects" : "basic"}
       applicationId={applicationId}
       isHead={user ? isHeadOfficeUser(user) : false}
       defaultBranchId={user?.branchId ?? null}

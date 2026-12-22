@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/Badge";
-import type { Member360KycDocument } from "@/features/onboarding/member-360/types/member-360.types";
+import { formatTimelineDate, latestTimelineEvent } from "../utils/loan-timeline";
 import type {
   LoanApplicationDetail,
   LoanApplicationRow,
@@ -45,7 +45,7 @@ type LifecycleStageSpec = {
 const LIFECYCLE_STAGES: LifecycleStageSpec[] = [
   { id: "created", labelKey: "created", exactStages: ["created", "draft"], matchKeywords: ["create", "draft"] },
   { id: "submitted", labelKey: "submitted", exactStages: ["submitted"], matchKeywords: ["submit"] },
-  { id: "kyc", labelKey: "kyc", exactStages: ["kyc"], matchKeywords: ["kyc", "document"] },
+  { id: "kyc", labelKey: "kyc", exactStages: ["kyc_verification", "kyc"], matchKeywords: [] },
   {
     id: "field_verification",
     labelKey: "fieldVerification",
@@ -55,7 +55,7 @@ const LIFECYCLE_STAGES: LifecycleStageSpec[] = [
   {
     id: "assessment",
     labelKey: "creditAssessment",
-    exactStages: ["assessment", "credit_assessment"],
+    exactStages: ["credit_assessment", "assessment"],
     matchKeywords: ["assess", "credit", "eligib", "foir"],
   },
   {
@@ -67,7 +67,7 @@ const LIFECYCLE_STAGES: LifecycleStageSpec[] = [
   {
     id: "approval",
     labelKey: "approval",
-    exactStages: ["approval_pending", "sanctioned", "rejected", "revision"],
+    exactStages: ["approval_pending", "approval", "loan_approval", "approved", "sanctioned", "rejected", "revision"],
     matchKeywords: ["approv", "sanction", "reject", "revision"],
   },
   {
@@ -92,6 +92,9 @@ const LIFECYCLE_STAGES: LifecycleStageSpec[] = [
 
 export function classifyTimelineEventStatus(evt: LoanApplicationTimelineEvent): StageVisualStatus {
   const stage = evt.stage.trim().toLowerCase();
+  if (stage === "kyc_verification" && evt.details?.status) {
+    return evt.details.status === "verified" ? "completed" : "in_progress";
+  }
   const res = `${evt.result ?? ""} ${evt.remarks ?? ""} ${stage}`.toLowerCase();
   if (stage === "rejected" || res.includes("reject") || res.includes("declin") || res.includes("cancel") || res.includes("negative")) {
     return "rejected";
@@ -122,29 +125,33 @@ function findMatchingEvent(
   spec: LifecycleStageSpec,
   events: LoanApplicationTimelineEvent[],
 ): LoanApplicationTimelineEvent | null {
-  const exact = events.filter((e) => spec.exactStages.includes(e.stage.trim().toLowerCase()));
-  if (exact.length > 0) return exact[exact.length - 1]!;
-  const matches = events.filter((e) => {
-    const s = e.stage.toLowerCase();
-    return spec.matchKeywords.some((kw) => s.includes(kw));
-  });
-  return matches.length > 0 ? matches[matches.length - 1]! : null;
+  if (spec.id === "kyc") return latestTimelineEvent(events, (stage) => stage === "kyc_verification") ??
+    latestTimelineEvent(events, (stage) => stage === "kyc");
+  if (spec.id === "field_verification") return latestTimelineEvent(events, (stage) => stage === "field_verification") ??
+    latestTimelineEvent(events, (stage) => /inspect|field|visit/.test(stage));
+  if (spec.id === "assessment" || spec.id === "recommendation") {
+    const assessment = latestTimelineEvent(events, (stage) => stage === "credit_assessment");
+    if (assessment) return assessment;
+  }
+  return latestTimelineEvent(events, (stage) => spec.exactStages.includes(stage)) ??
+    latestTimelineEvent(events, (stage) => !stage.startsWith("kyc") && spec.matchKeywords.some((keyword) => stage.includes(keyword)));
 }
 
 export function LoanLifecycleTimeline({
   application,
   detail,
   events,
-  kycDocs,
   loading,
 }: {
   application?: LoanApplicationRow | null;
   detail?: LoanApplicationDetail | null;
   events: LoanApplicationTimelineEvent[];
-  kycDocs?: Member360KycDocument[];
   loading: boolean;
 }) {
   const t = useTranslations("loanModule.screens.tracking.lifecycle");
+  const tTimeline = useTranslations("loanTimeline");
+  const kycEvent = useMemo(() => latestTimelineEvent(events, (stage) => stage === "kyc_verification"), [events]);
+  const kycDetails = kycEvent?.details;
   const format = useFormatter();
 
   const money = (v: number | null | undefined) =>
@@ -172,10 +179,17 @@ export function LoanLifecycleTimeline({
       let outcome: string | null = null;
       let amount: number | null = null;
 
-      if (matchedEvent) {
-        status = classifyTimelineEventStatus(matchedEvent);
+      if (spec.id === "assessment" && (currentStage === "assessment" || currentStage === "credit_assessment")) {
+        status = "in_progress";
+        officer = appRow?.current_owner || null;
+      } else if (spec.id === "approval" && currentStage === "approval") {
+        status = "in_progress";
+        officer = appRow?.current_owner || null;
+      } else if (matchedEvent) {
+        status = spec.id === "assessment" && matchedEvent.stage.trim().toLowerCase() === "credit_assessment"
+          ? "completed" : classifyTimelineEventStatus(matchedEvent);
         officer = matchedEvent.by || null;
-        timestamp = matchedEvent.date || null;
+        timestamp = formatTimelineDate(matchedEvent.date);
         remarks = matchedEvent.remarks || null;
         refNo = matchedEvent.ref_no || null;
         outcome = matchedEvent.result || null;
@@ -190,10 +204,6 @@ export function LoanLifecycleTimeline({
         officer = appRow.created_by_name || null;
         timestamp = appRow.application_date || null;
         refNo = appRow.application_no;
-      } else if (spec.id === "kyc" && kycDocs && kycDocs.length > 0) {
-        const allVerified = kycDocs.every((k) => k.verifyStatus === 1);
-        const anyRejected = kycDocs.some((k) => k.verifyStatus === 2);
-        status = anyRejected ? "rejected" : allVerified ? "completed" : "in_progress";
       } else if (spec.id === "assessment") {
         status = currentStage === "assessment" ? "in_progress" : "upcoming";
       } else if (spec.id === "recommendation") {
@@ -226,6 +236,13 @@ export function LoanLifecycleTimeline({
           officer = appRow.current_owner || null;
         }
       }
+      if (spec.id === "kyc" && kycDetails?.status) {
+        status = kycDetails.status === "verified" ? "completed" : "in_progress";
+        outcome = null;
+      }
+      const visit = spec.id === "field_verification" ? matchedEvent?.details : null;
+      if (visit?.fo_name) officer = visit.fo_name;
+      if (visit?.recorded_at) timestamp = null;
 
       return {
         spec,
@@ -236,17 +253,11 @@ export function LoanLifecycleTimeline({
         refNo,
         outcome,
         amount,
+        visit,
+        pendingCommittee: spec.id === "approval" && currentStage === "approval",
       };
     });
-  }, [application, detail, events, kycDocs]);
-
-  const docStats = useMemo(() => {
-    const docs = kycDocs ?? [];
-    const verified = docs.filter((d) => d.verifyStatus === 1).length;
-    const rejected = docs.filter((d) => d.verifyStatus === 2).length;
-    const pending = docs.filter((d) => d.verifyStatus === 0).length;
-    return { total: docs.length, verified, rejected, pending };
-  }, [kycDocs]);
+  }, [application, detail, events, kycDetails]);
 
   if (loading) {
     return (
@@ -265,58 +276,29 @@ export function LoanLifecycleTimeline({
             <FileCheck2 className="h-4 w-4 text-teal-600" aria-hidden="true" />
             <span>{t("checklistTitle")}</span>
           </div>
-          {docStats.total > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone="success">
-                {t("docsVerified", {
-                  verified: docStats.verified,
-                  total: docStats.total,
-                })}
-              </Badge>
-              {docStats.pending > 0 ? (
-                <Badge tone="warning">
-                  {t("docsPending", { count: docStats.pending })}
-                </Badge>
-              ) : null}
-              {docStats.rejected > 0 ? (
-                <Badge tone="danger">
-                  {t("docsRejected", { count: docStats.rejected })}
-                </Badge>
-              ) : null}
-            </div>
-          ) : (
-            <span className="text-[11px] text-muted">{t("docsUnavailable")}</span>
-          )}
+          {kycDetails?.status ? <Badge tone={kycDetails.status === "verified" ? "success" : "warning"}>
+            {tTimeline(`kyc.${kycDetails.status}`)}
+          </Badge> : null}
         </div>
-
-        {kycDocs && kycDocs.length > 0 ? (
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {kycDocs.map((d) => (
-              <div
-                key={d.kycId}
-                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-[11px]"
-              >
-                <span className="font-medium text-foreground">{d.docTypeDesc}</span>
-                <span className="font-mono text-muted">{d.kycNoMasked}</span>
-                <Badge
-                  tone={
-                    d.verifyStatus === 1
-                      ? "success"
-                      : d.verifyStatus === 2
-                        ? "danger"
-                        : "warning"
-                  }
-                >
-                  {d.verifyStatus === 1
-                    ? t("statusVerified")
-                    : d.verifyStatus === 2
-                      ? t("statusRejected")
-                      : t("statusPending")}
-                </Badge>
+        {kycDetails?.document_count != null && kycDetails.verified_count != null ? <p className="mt-2 text-muted">
+          {t("docsVerified", { verified: kycDetails.verified_count, total: kycDetails.document_count })}
+        </p> : !kycDetails ? <p className="mt-2 text-muted">{tTimeline("checklistUnavailable")}</p> : null}
+        {kycDetails?.documents?.length ? <ul className="mt-2.5 divide-y divide-border rounded-lg border border-border bg-surface px-3">
+          {kycDetails.documents.map((document, index) => {
+            const status = document.status?.toLowerCase();
+            return <li key={`${document.doc_type}-${document.masked_number ?? ""}-${index}`} className="flex flex-wrap items-start justify-between gap-2 py-2.5">
+              <div className="min-w-0">
+                <p className="break-words font-medium">{document.doc_type} {document.masked_number ? <span className="font-mono text-muted">· {document.masked_number}</span> : null}</p>
+                {document.verified_by_name || document.verified_at || status === "verified" ? <p className="mt-1 text-muted">
+                  {[document.verified_by_name, formatTimelineDate(document.verified_at) ?? (status === "verified" ? tTimeline("dateNotRecorded") : null)].filter(Boolean).join(" · ")}
+                </p> : null}
               </div>
-            ))}
-          </div>
-        ) : null}
+              <Badge tone={status === "verified" ? "success" : status === "rejected" || status === "expired" ? "danger" : "warning"}>
+                {status === "verified" ? t("statusVerified") : status === "rejected" ? t("statusRejected") : status === "pending" ? t("statusPending") : status === "expired" ? tTimeline("expired") : document.status}
+              </Badge>
+            </li>;
+          })}
+        </ul> : null}
       </div>
 
       {/* Vertical Lifecycle Stages */}
@@ -376,12 +358,18 @@ export function LoanLifecycleTimeline({
                       <span className="font-mono text-[11px] text-muted">
                         {item.timestamp}
                       </span>
-                    ) : null}
+                    ) : item.spec.id === "kyc" && kycDetails?.status === "verified" ? <span className="text-muted">{tTimeline("dateNotRecorded")}</span> : null}
                     <Badge tone={badgeTone}>
-                      {t(`stageStatus.${item.status}`)}
+                      {item.pendingCommittee ? tTimeline("committeePending") : item.spec.id === "kyc" && kycDetails?.status
+                        ? tTimeline(`kyc.${kycDetails.status}`) : t(`stageStatus.${item.status}`)}
                     </Badge>
                   </div>
                 </div>
+                {item.visit ? <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                  {item.visit.inspection_date ? <span>{tTimeline("visitDate")} {formatTimelineDate(item.visit.inspection_date)}</span> : null}
+                  {item.visit.recorded_at ? <span>{tTimeline("recordedAt")} {formatTimelineDate(item.visit.recorded_at)}</span> : null}
+                  {item.visit.doc_photo_verified === true ? <Badge tone="success">{tTimeline("documentsAndPhotosChecked")}</Badge> : null}
+                </div> : null}
 
                 {item.officer || item.outcome || item.refNo || item.amount != null ? (
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
@@ -465,7 +453,7 @@ export function LoanLifecycleTimeline({
                       <p className="mt-1 italic text-muted">&ldquo;{evt.remarks}&rdquo;</p>
                     ) : null}
                   </div>
-                  <span className="font-mono text-[11px] text-muted">{evt.date}</span>
+                  <span className="font-mono text-[11px] text-muted">{formatTimelineDate(evt.date)}</span>
                 </div>
               );
             })}

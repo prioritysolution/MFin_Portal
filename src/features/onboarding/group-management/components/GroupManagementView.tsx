@@ -91,6 +91,8 @@ function mapServerErrorsToFields(
     registrationDate: "registrationDate",
     member_no: "memberNo",
     memberNo: "memberNo",
+    adm_fees: "admFees",
+    adm_fee_pay_mode_cd: "admFeePayModeCd",
     grade: "grade",
     grade_date: "gradeDate",
     gradeDate: "gradeDate",

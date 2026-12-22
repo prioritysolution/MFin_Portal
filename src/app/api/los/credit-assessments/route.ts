@@ -35,11 +35,12 @@ export async function POST(request: Request) {
   return withRequestSessionCache(async () => {
     try {
       const user = await requireSessionUser();
-      const parsed = creditAssessmentRequestSchema.safeParse(await request.json());
+      const parsed = creditAssessmentRequestSchema.safeParse(await request.json().catch(() => null));
       if (!parsed.success) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid credit assessment", details: parsed.error.flatten() });
       const detail = await scopedApplication(user, parsed.data.application_id, request.signal);
-      if (typeof detail.appl_amount !== "number" || !Number.isFinite(detail.appl_amount) || (parsed.data.recommended_amount != null && parsed.data.recommended_amount > detail.appl_amount)) throw new ApiError({ status: 422, code: "VALIDATION", message: "Recommended amount exceeds or cannot be compared with the application amount" });
-      // Laravel enforces the documented /los/applications edit permission.
+      const appliedAmount = Number(detail.appl_amount);
+      if (!Number.isFinite(appliedAmount) || appliedAmount <= 0 || (parsed.data.recommended_amount != null && parsed.data.recommended_amount > appliedAmount)) throw new ApiError({ status: 422, code: "VALIDATION", message: "Recommended amount exceeds or cannot be compared with the application amount" });
+      // Laravel checks the assessment edit grant and tenant scope.
       const data = await createCreditAssessment(parsed.data, request.signal);
       return NextResponse.json({ success: true, data }, { status: 201 });
     } catch (error) { return toBffErrorResponse(error); }

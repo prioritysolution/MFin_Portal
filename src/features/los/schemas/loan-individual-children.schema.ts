@@ -28,6 +28,8 @@ export const individualProjectSchema = z.object({
   project_category: optionalText,
   business_activity: optionalText,
   project_address: optionalText,
+  member_loc_id: z.number().int().positive().optional(),
+  add_type_cd: z.number().int().positive().nullable().optional(),
   latitude: z.number().finite().min(-90).max(90).optional(),
   longitude: z.number().finite().min(-180).max(180).optional(),
   project_start_date: optionalText,

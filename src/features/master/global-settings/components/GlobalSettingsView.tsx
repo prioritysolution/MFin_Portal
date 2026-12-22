@@ -84,6 +84,8 @@ export function GlobalSettingsView({
 }: GlobalSettingsViewProps) {
   const t = useTranslations("master.globalSettings");
   const tOrg = useTranslations("master.orgSettings");
+  const tEntry = useTranslations("savingsEntryConfig");
+  const tDisbursement = useTranslations("disbursementDefaults");
 
   const [items, setItems] = useState<GlobalSetting[]>([]);
   const [languages, setLanguages] = useState<GlobalSettingLanguage[]>([]);
@@ -186,7 +188,7 @@ export function GlobalSettingsView({
   const dirtyRows = useMemo(
     () =>
       items
-        .filter((setting) => isEditableGlobalSetting(setting.id))
+        .filter((setting) => isEditableGlobalSetting(setting.id) && (setting.id !== 22 || (drafts[21] ?? String(items.find((row) => row.id === 21)?.value ?? 0)) === "3"))
         .map((setting) => {
           const rawDraft = drafts[setting.id] ?? String(setting.value);
           if (rawDraft.trim() === String(setting.value)) return null;
@@ -222,6 +224,9 @@ export function GlobalSettingsView({
     if (reason === "settlementRate") return t("settlementRateError");
     if (reason === "settlementMethod") return t("settlementMethodError");
     if (reason === "closureInterest") return t("closureInterestError");
+    if (reason === "groupAdmissionFee") return t("groupAdmissionFeeError");
+    if (reason === "entryMode") return tEntry("invalid");
+    if (reason === "disbursementDefault") return tDisbursement("invalid");
     if (reason === "invalidLanguage") {
       return t.has("errors.invalidLanguage")
         ? t("errors.invalidLanguage")
@@ -248,9 +253,13 @@ export function GlobalSettingsView({
     if (id === 5) return t("hints.shareFaceValue");
     if (id === 6 || id === 7) return t("hints.shareHoldingLimit");
     if (id === 8 || id === 9) return t("hints.securityPolicyNote");
+    if (id === 10) return t("loanKycHint");
     if (id === 13 || id === 14) return t("settlementPolicyHint");
     if (id === 15) return t("settlementPenaltyHint");
     if (id === 16) return t("closureInterestHint");
+    if (id === 19) return t("verificationOffsetHint");
+    if (id === 24) return t("groupAdmissionFeeHint");
+    if (id === 23) return tEntry("individualFeeHint");
     return null;
   }
 
@@ -277,9 +286,18 @@ export function GlobalSettingsView({
     setSaving(true);
     let savedCount = 0;
     try {
+      const combinedDefault = queue.find((entry) => entry.setting.id === 22);
+      const combinedMode = queue.find((entry) => entry.setting.id === 21 && entry.value === 3);
       for (const { setting, value } of queue) {
-        const updated = await updateGlobalSetting({ id: setting.id, value });
+        if (setting.id === 22 && combinedMode && combinedDefault) continue;
+        const combined = setting.id === 21 && combinedMode && combinedDefault ? combinedDefault.value : undefined;
+        const updated = await updateGlobalSetting({ id: setting.id, value, ...(combined !== undefined ? { default_entry_tab: combined } : {}) });
         savedCount += 1;
+        if (combined !== undefined) {
+          savedCount += 1;
+          setItems((prev) => prev.map((row) => row.id === 22 ? { ...row, value: combined } : row));
+          setDrafts((prev) => ({ ...prev, 22: String(combined) }));
+        }
         setItems((prev) =>
           prev.map((row) => (row.id === updated.id ? updated : row)),
         );
@@ -288,7 +306,14 @@ export function GlobalSettingsView({
           [updated.id]: String(updated.value),
         }));
       }
-      showToast(t("saveAllSuccess", { count: savedCount }));
+      try {
+        const refreshed = await fetchGlobalSettings();
+        setItems(refreshed);
+        setDrafts(Object.fromEntries(refreshed.map((row) => [row.id, String(row.value)])));
+        showToast(t("saveAllSuccess", { count: savedCount }));
+      } catch {
+        showToast(t("refreshAfterSaveError"), "error");
+      }
     } catch (err: unknown) {
       showToast(
         savedCount > 0
@@ -364,8 +389,10 @@ export function GlobalSettingsView({
               <tbody className="divide-y divide-border bg-surface">
                 {visible.map((setting) => {
                   const rawDraft = drafts[setting.id] ?? String(setting.value);
+                  const entryMode = drafts[21] ?? String(items.find((row) => row.id === 21)?.value ?? 0);
+                  const fixedDefault = setting.id === 22 && (entryMode === "1" || entryMode === "2");
                   const parsed = parseWholeNumber(rawDraft);
-                  const isDirty = rawDraft.trim() !== String(setting.value);
+                  const isDirty = !fixedDefault && rawDraft.trim() !== String(setting.value);
                   const reason =
                     parsed == null
                       ? "invalidInt"
@@ -402,7 +429,11 @@ export function GlobalSettingsView({
                       </td>
                       <td className="px-4 py-2 align-middle">
                         <div className="w-[240px] max-w-full sm:w-[260px]">
-                          {setting.id === 16 ? (
+                          {setting.id === 17 || setting.id === 18 ? (
+                            <Select aria-label={setting.purpose} size="sm" value={rawDraft} searchable={false} clearable={false} disabled={!editable || saving} aria-invalid={rowError ? true : undefined} options={setting.id === 17 ? [{ value: "1", label: tDisbursement("savings") }, { value: "2", label: tDisbursement("cash") }, { value: "3", label: tDisbursement("bank") }] : [{ value: "1", label: tDisbursement("group") }, { value: "2", label: tDisbursement("member") }]} onChange={(value) => setDrafts((prev) => ({ ...prev, [setting.id]: value }))} />
+                          ) : setting.id === 21 || setting.id === 22 ? (
+                            <Select aria-label={setting.purpose} size="sm" value={fixedDefault ? entryMode : rawDraft} searchable={false} clearable={false} disabled={!editable || saving || fixedDefault} options={[{ value: "1", label: tEntry("individual") }, { value: "2", label: tEntry("group") }, ...(setting.id === 21 ? [{ value: "3", label: tEntry("both") }] : [])]} onChange={(value) => setDrafts((prev) => ({ ...prev, [setting.id]: value }))} />
+                          ) : setting.id === 16 ? (
                             <Select aria-label={setting.purpose} size="sm" value={rawDraft} searchable={false} clearable={false} disabled={!editable || saving} aria-invalid={rowError ? true : undefined} options={[{ value: "0", label: t("closureInterestDisabled") }, { value: "1", label: t("closureInterestEnabled") }]} onChange={(value) => setDrafts((prev) => ({ ...prev, [setting.id]: value }))} />
                           ) : setting.id === 14 ? (
                             <Select aria-label={setting.purpose} size="sm" value={rawDraft} searchable={false} clearable={false} disabled={!editable || saving} aria-invalid={rowError ? true : undefined} options={[{ value: "1", label: t("settlementMethodSavings") }, { value: "2", label: t("settlementMethodMinimum") }, { value: "3", label: t("settlementMethodTenure") }]} onChange={(value) => setDrafts((prev) => ({ ...prev, [setting.id]: value }))} />

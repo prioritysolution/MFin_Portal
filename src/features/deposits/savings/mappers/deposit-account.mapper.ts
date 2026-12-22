@@ -440,6 +440,7 @@ export function mapCustomerRow(
       "member_ref",
     ]),
     mobile: readText(row, ["mobile", "mobile_no", "member_mobile"]) || null,
+    groupName: kind === "member" ? readText(row, ["group_name", "Group_Name"]) || null : null,
     branchId: readNumber(row, ["branch_id", "Branch_Id"]),
     branchCode: readText(row, ["branch_code", "Branch_Code"]),
     branchName: readText(row, ["branch_name", "Branch_Name"]),

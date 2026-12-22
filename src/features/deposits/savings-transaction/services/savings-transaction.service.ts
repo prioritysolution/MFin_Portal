@@ -1,5 +1,5 @@
 import "server-only";
-import { requireVerifiedFinancialWrites } from "@/lib/api/verified-financial-writes";
+import { requireSavingsTransactionWrites } from "@/lib/api/verified-financial-writes";
 
 import { api } from "@/lib/api/client";
 import { endpoints } from "@/lib/api/endpoints";
@@ -71,6 +71,15 @@ function validationError(error: { flatten: () => unknown }): ApiError {
     status: 422,
     code: "VALIDATION",
     details: error.flatten(),
+  });
+}
+
+export async function fetchSavingsEntryOptions(signal?: AbortSignal): Promise<{ allowed_entry_mode: number; allowed_entry_tabs: number[]; default_entry_tab: number; show_entry_tabs: boolean }> {
+  return withUnauthorizedClear(async () => {
+    const token = await requireAccessToken();
+    const data = await api.get<{ allowed_entry_mode: number; allowed_entry_tabs: number[]; default_entry_tab: number; show_entry_tabs: boolean }>(endpoints.savingsTransaction.entryOptions, { accessToken: token, expectEnvelope: true, signal });
+    if (!data || ![1, 2, 3].includes(data.allowed_entry_mode) || !Array.isArray(data.allowed_entry_tabs) || !data.allowed_entry_tabs.length || data.allowed_entry_tabs.some((tab) => ![1, 2].includes(tab)) || !data.allowed_entry_tabs.includes(data.default_entry_tab) || typeof data.show_entry_tabs !== "boolean") throw new ApiError({ message: "Invalid savings entry options", status: 502, code: "UNEXPECTED" });
+    return data;
   });
 }
 
@@ -170,7 +179,7 @@ export async function listSavingsTransactions(
 export async function addSavingsTransaction(
   input: unknown,
 ): Promise<SavingsTransactionResult> {
-  await requireVerifiedFinancialWrites("savings_transaction_writes");
+  await requireSavingsTransactionWrites();
   const validated = savingsTransactionAddSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
 
@@ -204,7 +213,7 @@ export async function addSavingsTransaction(
 export async function approveSavingsTransaction(
   input: unknown,
 ): Promise<SavingsTransactionResult> {
-  await requireVerifiedFinancialWrites("savings_transaction_writes");
+  await requireSavingsTransactionWrites();
   const validated = savingsTransactionApproveSchema.safeParse(input);
   if (!validated.success) throw validationError(validated.error);
 
@@ -298,6 +307,7 @@ export async function listSavingsCustomers(
 export async function getSavingsAccountBalance(
   accountId: number,
   signal?: AbortSignal,
+  savingsOnly = false,
 ): Promise<SavingsAccountBalance> {
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
@@ -307,7 +317,7 @@ export async function getSavingsAccountBalance(
         accessToken: token,
         signal,
         expectEnvelope: false,
-        searchParams: { account_id: accountId },
+        searchParams: { account_id: accountId, savings_only: savingsOnly ? 1 : undefined },
       },
     );
     if (!payload || payload.success !== true) {
@@ -334,7 +344,7 @@ export async function getSavingsAccountBalance(
 
 /** Laravel: POST /api/SavingsTransactionVoucherPost */
 export async function postSavingsTransactionVouchers(accountId: number): Promise<{ message: string; warnings: string[] }> {
-  await requireVerifiedFinancialWrites("savings_transaction_writes");
+  await requireSavingsTransactionWrites();
   return withUnauthorizedClear(async () => {
     const token = await requireAccessToken();
     const payload = await api.post<LaravelResponse<unknown>>(

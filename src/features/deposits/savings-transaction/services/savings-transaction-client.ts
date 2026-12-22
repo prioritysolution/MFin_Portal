@@ -1,6 +1,7 @@
 import { endpoints } from "@/lib/api/endpoints";
 import { bffMutate } from "@/lib/client";
-import { dedupeRequest } from "@/lib/client/request-dedupe";
+import { clearDedupe, dedupeRequest } from "@/lib/client/request-dedupe";
+import { LOAN_FEE_READ_KEYS } from "@/features/los/utils/loan-fees";
 import type { GroupCollectionBatch, GroupCollectionBatchDecisionInput, GroupCollectionBatchList, GroupCollectionBatchListQuery, GroupCollectionInput, GroupCollectionMember } from "../types/savings-group-collection.types";
 import type {
   SavingsAccountBalance,
@@ -244,8 +245,10 @@ export async function fetchSavingsCustomers(query: {
 export async function fetchSavingsAccountBalance(
   accountId: number,
   signal?: AbortSignal,
+  savingsOnly = false,
 ): Promise<SavingsAccountBalance> {
   const params = new URLSearchParams({ account_id: String(accountId) });
+  if (savingsOnly) params.set("savings_only", "1");
   const response = await fetch(
     `${endpoints.bff.savingsTransactionBalance}?${params.toString()}`,
     {
@@ -286,5 +289,6 @@ export async function approveSavingsTransaction(
   if (!payload.data) {
     throw { status: 500, message: payload.message || "Transaction could not be updated" };
   }
+  LOAN_FEE_READ_KEYS.forEach(clearDedupe);
   return { item: payload.data, message: payload.message || "" };
 }

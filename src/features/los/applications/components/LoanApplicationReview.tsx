@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { formatDateDMY } from "@/lib/date-format";
 import type { LoanSchemeSetup } from "@/features/master/loan-schemes/types/loan-schemes.types";
 import type { Member } from "@/features/onboarding/member-registration/types/member.types";
 import type { Group } from "@/features/onboarding/group-management/types/group.types";
@@ -20,8 +21,9 @@ import {
   type LoanQuotationResult,
 } from "../utils/loan-calculations";
 import { householdKeys, type HouseholdFields } from "../utils/loan-household";
-import type { PaymentModeOption } from "../hooks/useLoanDisbursement";
 import { PAY_MODE_BANK_TRANSFER, PAY_MODE_SB_ACCOUNT } from "../../los-disbursement.constants";
+import { LoanFeePayment } from "../../components/LoanFeePayment";
+import { feePaymentInput, quotedFeeKey, type LoanFeeChoice } from "../../utils/loan-fees";
 
 export function LoanApplicationReview({
   open,
@@ -29,6 +31,8 @@ export function LoanApplicationReview({
   mode,
   appMode,
   applicationDate,
+  ecsMode = false,
+  tentativeVisitDate = "",
   primaryMember,
   jointHolders,
   selectedGroup,
@@ -36,12 +40,13 @@ export function LoanApplicationReview({
   requestedAmount,
   tenure,
   quotation,
+  applicationFee,
   householdEnabled = false,
   householdFields,
   disbursement,
   paymentModeLabel,
   memberTermsMode,
-  paymentModes,
+  memberErrors,
   groupMembers,
   chargesCount,
   depositLienCount,
@@ -58,6 +63,8 @@ export function LoanApplicationReview({
   mode: "create" | "edit";
   appMode: LoanApplicationMode;
   applicationDate: string;
+  ecsMode?: boolean;
+  tentativeVisitDate?: string;
   primaryMember: Member | null;
   jointHolders: (Member | null)[];
   selectedGroup: Group | null;
@@ -65,13 +72,14 @@ export function LoanApplicationReview({
   requestedAmount: number;
   tenure: number;
   quotation: LoanQuotationResult | null;
+  applicationFee?: { key: string; choice: LoanFeeChoice | null; onChange: (value: LoanFeeChoice | null) => void; branchId?: number };
   household: HouseholdDraft;
   householdEnabled?: boolean;
   householdFields?: HouseholdFields;
   disbursement: DisbursementDraft;
   paymentModeLabel: string;
   memberTermsMode: boolean;
-  paymentModes: PaymentModeOption[];
+  memberErrors: Record<number, string[]>;
   groupMembers: GroupMemberDraft[];
   chargesCount: number;
   depositLienCount?: number;
@@ -88,6 +96,8 @@ export function LoanApplicationReview({
   const tRelease = useTranslations("los.applications.workspace.releaseUpdate");
   const tBatch = useTranslations("los.applications.workspace.memberBatch");
   const tHousehold = useTranslations("los.applications.workspace.householdContract");
+  const tFees = useTranslations("loanFees");
+  const tVisit = useTranslations("loanVisitPreferences");
   const format = useFormatter();
 
   const money = (v: number | null | undefined) =>
@@ -100,13 +110,22 @@ export function LoanApplicationReview({
         });
 
   const validJoints = jointHolders.filter((m): m is Member => Boolean(m));
+  const applicationDue = quotation?.serverDetails?.application_charges_total ?? 0;
+  const feeKey = quotedFeeKey(applicationFee?.key ?? "", applicationDue);
+  const paymentMissing = Boolean(applicationFee && applicationDue > 0 && !feePaymentInput(applicationDue, feeKey, applicationFee.choice));
+  const memberPaymentMissing = (member: GroupMemberDraft) => {
+    const fee = member.quotation?.serverDetails?.application_charges_total ?? 0;
+    return fee > 0 && !feePaymentInput(fee, quotedFeeKey(member.quoteKey ?? "", fee), member.applicationFeeChoice);
+  };
 
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => { if (!saving) onClose(); }}
       title={t("title")}
       size="lg"
+      confirmOnSave={false}
+      confirmOnClose={false}
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button type="button" variant="secondary" disabled={saving} onClick={onClose}>
@@ -116,7 +135,7 @@ export function LoanApplicationReview({
             type="button"
             icon={Send}
             loading={saving}
-            disabled={saving}
+            disabled={saving || paymentMissing || (memberTermsMode && groupMembers.some(memberPaymentMissing))}
             onClick={onConfirmSubmit}
           >
             {mode === "edit" ? t("confirmUpdate") : memberTermsMode ? tBatch("submitBatch") : t("confirmSubmit")}
@@ -124,9 +143,12 @@ export function LoanApplicationReview({
         </div>
       }
     >
-      <div className="space-y-4 text-xs">
+      <div className="space-y-4 text-sm">
         {submitError ? <Alert tone="error"><span className="whitespace-pre-line">{submitError}</span></Alert> : null}
         <Alert tone="info">{t("roleNotice")}</Alert>
+        {applicationFee && applicationDue > 0 ? <LoanFeePayment key={feeKey} stage="application"
+          amount={applicationDue} memberId={primaryMember?.memberId} branchId={applicationFee.branchId}
+          quoteKey={feeKey} choice={applicationFee.choice} onChange={applicationFee.onChange} disabled={saving} /> : null}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-lg border border-border bg-surface-muted/40 p-3 space-y-1">
@@ -160,8 +182,9 @@ export function LoanApplicationReview({
               </>
             )}
             <p className="text-muted">
-              {t("applicationDate")}: {applicationDate}
+              {t("applicationDate")}: {formatDateDMY(applicationDate)}
             </p>
+            {appMode === "individual" ? <p className="text-muted">{tVisit("ecs")}: {tVisit(ecsMode ? "on" : "off")}{tentativeVisitDate ? ` · ${tVisit("date")}: ${formatDateDMY(tentativeVisitDate)}` : ""}</p> : null}
           </div>
 
           <div className="rounded-lg border border-border bg-surface-muted/40 p-3 space-y-1">
@@ -215,17 +238,22 @@ export function LoanApplicationReview({
           </div> : null}
         </div>
         {memberTermsMode ? <>
-          <Alert tone="info">{tBatch("childrenAfterSave")}</Alert>
           {groupMembers.map((member) => <div key={member.customerId} className="rounded-lg border border-border p-3 space-y-1">
             <div className="flex items-start justify-between gap-2"><p className="font-semibold">{member.memberName} · {member.memberScheme?.schemeName ?? scheme?.schemeName ?? "—"} · {money(Number(member.requestedAmount))}</p>{onEditMember ? <Button type="button" size="sm" variant="secondary" onClick={() => onEditMember(member.customerId)}>{tBatch("editMember")}</Button> : null}</div>
             {member.householdEnabled && member.householdFields ? <div className="text-muted">{householdKeys.filter((key) => member.householdFields?.[key]).map((key) => <p key={key}>{tHousehold(key)}: {member.householdFields?.[key]}</p>)}</div> : null}
             <p className="text-muted">{t("tenureAndInstallment", { tenure: member.tenure ?? 0, freq: member.quotation?.frequency.label ?? "—", inst: money(member.quotation?.installmentAmount) })}</p>
+            <p className="text-muted">{tVisit("ecs")}: {tVisit(member.ecsMode ? "on" : "off")}{member.tentativeVisitDate ? ` · ${tVisit("date")}: ${formatDateDMY(member.tentativeVisitDate)}` : ""}</p>
             <p className="text-muted">{tBatch("quotedCharges")}: {money(member.quotation?.serverDetails?.total_charges)} · {t("guarantorsBadge", { count: member.guarantors?.length ?? 0 })} · {tLiens("reviewCount", { count: member.depositLiens?.length ?? 0 })}</p>
+            {member.quotation?.serverDetails ? <p className="text-muted">
+              {tFees("applicationPayment")} {money(member.quotation.serverDetails.application_charges_total)}
+              {(member.quotation.serverDetails.application_charges_total ?? 0) > 0 ? ` · ${memberPaymentMissing(member) ? tFees("paymentRequired") : tFees(member.applicationFeeChoice?.mode === 4 ? "savings" : "cash")}` : ""}
+            </p> : null}
             {member.quotation?.serverDetails?.fees.map((fee, index) => <p key={`${fee.charge_id}-${index}`} className="text-muted">{fee.charge_name}: {money(fee.total_charge)}</p>)}
-            <p className="text-muted">{tRelease("destination")}</p>
-            <p>{paymentModes.find((mode) => String(mode.code) === member.disbursement?.paymentModeCd)?.label ?? "—"}
-              {member.disbursement?.paymentModeCd === "3" ? ` · ${maskAccountNumber(member.disbursement.bankAccountNo)}` : member.disbursement?.paymentModeCd === "4" ? ` · #${member.disbursement.sbAccountId}` : ""}</p>
-            {member.previousAccountId ? <p>{tBatch("previousAccount")}: #{member.previousAccountId} · {money(member.previousOutstanding)}</p> : null}
+            {memberErrors[member.customerId]?.length ? (
+              <ul className="list-disc space-y-1 ps-4 text-red-700 dark:text-red-300">
+                {memberErrors[member.customerId].map((error, index) => <li key={index}>{error}</li>)}
+              </ul>
+            ) : null}
             {member.remarks ? <p>{tBatch("memberRemarks")}: {member.remarks}</p> : null}
           </div>)}
         </> : null}

@@ -1,8 +1,26 @@
-import { isoDateToApi } from "@/lib/date-format";
-import type { LoanInspectionRow } from "../types/los.types";
+import { apiDateToIso, isoDateToApi } from "@/lib/date-format";
+import type { LoanInspectionFindings, LoanInspectionRow } from "../types/los.types";
 
 export const INSPECTION_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 export const INSPECTION_PHOTO_ACCEPT = ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp";
+export const INSPECTION_EVIDENCE_ACCEPT = `${INSPECTION_PHOTO_ACCEPT},.pdf,application/pdf`;
+export const INSPECTION_EVIDENCE_LIMIT = 10;
+export const FINDING_FIELDS = [
+  "residence_address", "residence_status", "family_member", "earning_member",
+  "income_sources", "monthly_income", "business_activity", "monthly_expenses",
+  "existing_loan_emi", "financial_condition",
+] as const;
+type FindingKey = (typeof FINDING_FIELDS)[number];
+export type InspectionFindingDraft = Record<FindingKey, string>;
+export type GpsConsent = "" | "0" | "1";
+
+export function inspectionFindingDraft(saved?: LoanInspectionFindings | null): InspectionFindingDraft {
+  return Object.fromEntries(FINDING_FIELDS.map((field) => [field, String(saved?.[field] ?? "")])) as InspectionFindingDraft;
+}
+
+export function inspectionGpsConsent(value: LoanInspectionRow["gps_consent"]): GpsConsent {
+  return value == null ? "" : value === true || value === 1 ? "1" : "0";
+}
 
 const ALLOWED_PHOTO_MIME = new Set([
   "image/jpeg",
@@ -23,6 +41,13 @@ export const INSPECTION_CHECKLIST_FIELDS = [
 export type InspectionChecklistKey = (typeof INSPECTION_CHECKLIST_FIELDS)[number];
 
 export type InspectionChecklistState = Record<InspectionChecklistKey, boolean>;
+const LEGACY_CHECKS: Record<InspectionChecklistKey, string> = {
+  applicant_verified: "applicant_verification",
+  residence_verified: "residance_verification",
+  income_verified: "income_verification",
+  business_verified: "busienss_verification",
+  doc_photo_verified: "doc_photo_verification",
+};
 
 export function emptyInspectionChecklist(): InspectionChecklistState {
   return {
@@ -40,13 +65,11 @@ export function checklistFromInspection(
   if (!row || !row.inspection_id) {
     return emptyInspectionChecklist();
   }
-  return {
-    applicant_verified: Boolean(row.applicant_verified),
-    residence_verified: Boolean(row.residence_verified),
-    income_verified: Boolean(row.income_verified),
-    business_verified: Boolean(row.business_verified),
-    doc_photo_verified: Boolean(row.doc_photo_verified),
-  };
+  const fields = row as Record<string, unknown>;
+  return Object.fromEntries(INSPECTION_CHECKLIST_FIELDS.map((key) => {
+    const value = fields[key] ?? fields[LEGACY_CHECKS[key]];
+    return [key, value === true || value === 1 || value === "1"];
+  })) as InspectionChecklistState;
 }
 
 export function areAllChecklistItemsVerified(checks: InspectionChecklistState): boolean {
@@ -71,12 +94,21 @@ export function validateInspectionPhotoFile(file: {
   return { valid: true };
 }
 
+export function validateInspectionEvidence(file: File): PhotoValidationResult {
+  if (file.type.toLowerCase() === "application/pdf" || (!file.type && /\.pdf$/i.test(file.name))) {
+    if (file.size <= 0) return { valid: false, reason: "empty" };
+    return file.size <= INSPECTION_PHOTO_MAX_BYTES ? { valid: true } : { valid: false, reason: "too_large" };
+  }
+  return validateInspectionPhotoFile(file);
+}
+
 export type FieldVerificationDraft = {
   inspectionId: number | null;
   loanApplicationId: string;
   customerId: number | null;
   inspectionDate: string;
   scheduleVisitDate: string;
+  inheritedScheduleDate?: string;
   foId: string;
   inspectionResultCd: string;
   recommendedAmount: string;
@@ -86,7 +118,10 @@ export type FieldVerificationDraft = {
   checklist: InspectionChecklistState;
   photoFile: File | null;
   hasExistingPhoto: boolean;
-  existingPhotoCleared: boolean;
+  gpsConsent: GpsConsent;
+  findings: InspectionFindingDraft;
+  evidence?: File[];
+  original?: LoanInspectionRow | null;
 };
 
 export type VerificationValidationErrorCode =
@@ -99,13 +134,24 @@ export type VerificationValidationErrorCode =
   | "checklistIncomplete"
   | "photoRequired"
   | "gpsRequired"
-  | "gpsRange";
+  | "gpsRange"
+  | "consentRequired"
+  | "findingRequired"
+  | "findingCount"
+  | "findingAmount"
+  | "findingEarning"
+  | "visitDateRange"
+  | "scheduleDateRange"
+  | "notesLength";
 
 export function validateFieldVerificationDraft(
   draft: FieldVerificationDraft,
   options: {
     appliedAmount?: number | null;
     gpsRequired: boolean;
+    applicationDate?: string | null;
+    maxScheduleDate?: string | null;
+    today?: string;
   },
 ): Record<string, VerificationValidationErrorCode> {
   const errors: Record<string, VerificationValidationErrorCode> = {};
@@ -118,6 +164,14 @@ export function validateFieldVerificationDraft(
   if (!draft.inspectionDate.trim()) {
     errors.inspection_date = "dateRequired";
   }
+  const applicationDate = apiDateToIso(options.applicationDate)?.slice(0, 10);
+  if (draft.inspectionDate && ((options.today && draft.inspectionDate > options.today) || (applicationDate && draft.inspectionDate < applicationDate))) {
+    errors.inspection_date = "visitDateRange";
+  }
+  const maxScheduleDate = apiDateToIso(options.maxScheduleDate)?.slice(0, 10);
+  const savedScheduleDate = apiDateToIso(draft.original?.schedule_visit_date)?.slice(0, 10);
+  if (draft.scheduleVisitDate && draft.scheduleVisitDate !== savedScheduleDate && draft.scheduleVisitDate !== draft.inheritedScheduleDate && ((applicationDate && draft.scheduleVisitDate < applicationDate) || (maxScheduleDate && draft.scheduleVisitDate > maxScheduleDate))) errors.schedule_visit_date = "scheduleDateRange";
+  if (draft.inspectionNotes.length > 5000) errors.inspection_notes = "notesLength";
 
   const foNum = Number(draft.foId);
   if (!Number.isSafeInteger(foNum) || foNum <= 0) {
@@ -131,7 +185,7 @@ export function validateFieldVerificationDraft(
 
   if (draft.recommendedAmount.trim()) {
     const rec = Number(draft.recommendedAmount);
-    if (!Number.isFinite(rec) || rec <= 0) {
+    if (!/^\d+(?:\.\d{1,2})?$/.test(draft.recommendedAmount.trim()) || !Number.isFinite(rec) || rec <= 0) {
       errors.recommended_amount = "recommendedInvalid";
     } else if (options.appliedAmount != null && rec > options.appliedAmount) {
       errors.recommended_amount = "recommendedExceedsApplied";
@@ -140,11 +194,31 @@ export function validateFieldVerificationDraft(
 
   const hasLat = draft.latitude.trim() !== "";
   const hasLng = draft.longitude.trim() !== "";
-  if (hasLat || hasLng) {
+  if (draft.gpsConsent === "1" && (!hasLat || !hasLng)) errors.gps = "gpsRequired";
+  if (draft.gpsConsent === "1" && hasLat && hasLng) {
     const lat = Number(draft.latitude);
     const lng = Number(draft.longitude);
     if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
       errors.gps = "gpsRange";
+    }
+  }
+  if (options.gpsRequired && !draft.gpsConsent) errors.gps_consent = "consentRequired";
+
+  if (draft.findings) {
+    for (const key of FINDING_FIELDS) {
+      const value = draft.findings[key].trim();
+      const field = `verification_details.${key}`;
+      if (!value) {
+        if (resultCd === 1 && key !== "residence_status") errors[field] = "findingRequired";
+      } else if (key === "family_member" || key === "earning_member") {
+        if (!/^\d+$/.test(value) || Number(value) < (key === "family_member" ? 1 : 0) || Number(value) > 127) errors[field] = "findingCount";
+      } else if (key === "monthly_income" || key === "monthly_expenses" || key === "existing_loan_emi") {
+        if (!/^\d+(?:\.\d{1,2})?$/.test(value)) errors[field] = "findingAmount";
+      }
+    }
+    if (draft.findings.family_member.trim() && draft.findings.earning_member.trim() &&
+        Number(draft.findings.earning_member) > Number(draft.findings.family_member)) {
+      errors["verification_details.earning_member"] = "findingEarning";
     }
   }
 
@@ -152,56 +226,72 @@ export function validateFieldVerificationDraft(
     if (!areAllChecklistItemsVerified(draft.checklist)) {
       errors.checklist = "checklistIncomplete";
     }
-    const photoAvailable =
-      draft.photoFile != null || (draft.hasExistingPhoto && !draft.existingPhotoCleared);
+    const photoAvailable = draft.photoFile != null || draft.hasExistingPhoto;
     if (!photoAvailable) {
       errors.photo = "photoRequired";
-    }
-    if (options.gpsRequired && (!hasLat || !hasLng)) {
-      errors.gps = "gpsRequired";
     }
   }
 
   return errors;
 }
 
-/** Build multipart/form-data payload adhering strictly to LoanInspectionAdd/Edit. */
+export function buildInspectionPayload(draft: FieldVerificationDraft) {
+  const saved = draft.original;
+  const details = draft.findings && Object.fromEntries(FINDING_FIELDS.flatMap((key) => {
+    const value = draft.findings?.[key].trim();
+    return value ? [[key, value]] : [];
+  }));
+  const previous = inspectionFindingDraft(saved?.verification_details);
+  const detailsChanged = draft.findings && FINDING_FIELDS.some((key) => draft.findings?.[key].trim() !== previous[key].trim());
+  const fields: Record<string, unknown> = {};
+  const setChanged = (key: string, value: string, oldValue?: string | number | null) => {
+    if (saved ? value !== String(oldValue ?? "") : value !== "") fields[key] = value || null;
+  };
+
+  if (draft.inspectionId) fields.inspection_id = draft.inspectionId;
+  else {
+    fields.loan_application_id = Number(draft.loanApplicationId);
+    if (draft.customerId) fields.customer_id = draft.customerId;
+  }
+  const date = (value: string | null | undefined) => isoDateToApi(apiDateToIso(value)?.slice(0, 10)) ?? "";
+  setChanged("inspection_date", date(draft.inspectionDate), date(saved?.inspection_date));
+  if (saved || draft.scheduleVisitDate !== draft.inheritedScheduleDate) setChanged("schedule_visit_date", date(draft.scheduleVisitDate), date(saved?.schedule_visit_date));
+  setChanged("fo_id", draft.foId, saved?.fo_id);
+  setChanged("inspection_result_cd", draft.inspectionResultCd, saved?.inspection_result_cd);
+  setChanged("recommended_amount", draft.recommendedAmount.trim(), saved?.recommended_amount);
+  setChanged("inspection_notes", draft.inspectionNotes.trim(), saved?.inspection_notes);
+  const priorChecklist = checklistFromInspection(saved);
+  for (const key of INSPECTION_CHECKLIST_FIELDS) {
+    if (!saved || priorChecklist[key] !== draft.checklist[key]) fields[key] = draft.checklist[key] ? 1 : 0;
+  }
+  if (draft.gpsConsent === "0") {
+    if (!saved || inspectionGpsConsent(saved.gps_consent) !== "0" || saved.latitude != null || saved.longitude != null) fields.gps_consent = 0;
+  } else if (draft.gpsConsent === "1" && draft.latitude.trim() && draft.longitude.trim()) {
+    if (!saved || inspectionGpsConsent(saved.gps_consent) !== "1" ||
+        saved.latitude == null || saved.longitude == null ||
+        Number(saved.latitude) !== Number(draft.latitude) || Number(saved.longitude) !== Number(draft.longitude)) {
+      fields.gps_consent = 1;
+      fields.latitude = Number(draft.latitude);
+      fields.longitude = Number(draft.longitude);
+    }
+  }
+  if (detailsChanged) fields.verification_details = details;
+  return fields;
+}
+
+/** With files, Laravel receives each finding and each attachment as its own form field. */
 export function buildInspectionFormData(draft: FieldVerificationDraft): FormData {
   const fd = new FormData();
-  if (draft.inspectionId && draft.inspectionId > 0) {
-    fd.set("inspection_id", String(draft.inspectionId));
+  const { verification_details, ...fields } = buildInspectionPayload(draft);
+  for (const [key, value] of Object.entries(fields)) fd.set(key, String(value ?? ""));
+  if (verification_details && typeof verification_details === "object") {
+    for (const key of FINDING_FIELDS) {
+      const value = (verification_details as Record<string, unknown>)[key];
+      fd.set(`verification_details[${key}]`, typeof value === "string" ? value : "");
+    }
   }
-  fd.set("loan_application_id", String(Number(draft.loanApplicationId)));
-  if (draft.customerId && draft.customerId > 0) {
-    fd.set("customer_id", String(draft.customerId));
-  }
-  fd.set("inspection_date", isoDateToApi(draft.inspectionDate.trim()) ?? draft.inspectionDate.trim());
-  if (draft.scheduleVisitDate.trim()) {
-    fd.set(
-      "schedule_visit_date",
-      isoDateToApi(draft.scheduleVisitDate.trim()) ?? draft.scheduleVisitDate.trim(),
-    );
-  }
-  fd.set("fo_id", String(Number(draft.foId)));
-  fd.set("inspection_result_cd", String(Number(draft.inspectionResultCd)));
-
-  for (const flag of INSPECTION_CHECKLIST_FIELDS) {
-    fd.set(flag, draft.checklist[flag] ? "1" : "0");
-  }
-
-  if (draft.recommendedAmount.trim()) {
-    fd.set("recommended_amount", draft.recommendedAmount.trim());
-  }
-  if (draft.inspectionNotes.trim()) {
-    fd.set("inspection_notes", draft.inspectionNotes.trim());
-  }
-  if (draft.latitude.trim() && draft.longitude.trim()) {
-    fd.set("latitude", draft.latitude.trim());
-    fd.set("longitude", draft.longitude.trim());
-  }
-  if (draft.photoFile) {
-    fd.set("photo", draft.photoFile);
-  }
+  if (draft.photoFile) fd.set("photo", draft.photoFile);
+  for (const file of draft.evidence ?? []) fd.append("evidence[]", file);
   return fd;
 }
 

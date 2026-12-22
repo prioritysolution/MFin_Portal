@@ -24,6 +24,7 @@ function statusTone(statusCd: number): BadgeTone {
 }
 
 type SavingsTransactionHistoryProps = {
+  withdrawal?: boolean;
   groupView: boolean;
   rows: SavingsTransaction[];
   batchRows: GroupCollectionBatchSummary[];
@@ -41,6 +42,7 @@ type SavingsTransactionHistoryProps = {
 };
 
 export const SavingsTransactionHistory = memo(function SavingsTransactionHistory({
+  withdrawal = false,
   groupView,
   rows,
   batchRows,
@@ -273,7 +275,13 @@ export const SavingsTransactionHistory = memo(function SavingsTransactionHistory
   }
 
   return (
-    <DataTable
+    <>
+    {withdrawal && !loading && !loadError && rows.length > 0 ? <section className="space-y-3 rounded-xl border border-border bg-surface p-4 md:hidden">
+      <div className="flex items-center justify-between gap-2"><div><h2 className="font-semibold">{t("table.title")}</h2><p className="text-xs text-muted">{t("table.description")}</p></div><Button type="button" size="sm" variant="secondary" icon={Printer} disabled={printBusy} loading={printBusy} onClick={onStartPrint}>{t("print.button")}</Button></div>
+      {rows.map((row) => <article key={row.transId} className="rounded-lg border border-border p-3 text-sm"><div className="flex justify-between gap-2"><span className="font-semibold">{row.transNo || row.transId}</span><Badge tone={statusTone(row.statusCd)} caps={false}>{labels.status(row)}</Badge></div><p className="mt-1 text-muted">{row.memberName || row.holderName} · {labels.account(row)}</p><p>{labels.type(row)} · {labels.mode(row)}</p><p>{t("table.amount")}: {money(row.transAmount)} · {t("table.balance")}: {labels.balance(row)}</p><p className="text-xs text-muted">{t("table.voucher")}: {row.voucherNo || "—"} · {labels.date(row)}</p></article>)}
+      <div className="flex items-center justify-between gap-2 text-xs"><Button type="button" size="sm" variant="secondary" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>{t("picker.previous")}</Button><span>{page} / {Math.max(1, Math.ceil(total / pageSize))}</span><Button type="button" size="sm" variant="secondary" disabled={page * pageSize >= total} onClick={() => onPageChange(page + 1)}>{t("picker.next")}</Button></div>
+    </section> : null}
+    <div className={withdrawal && !loading && !loadError && rows.length > 0 ? "hidden md:block" : undefined}><DataTable
       data={rows}
       columns={columns}
       getRowKey={(row) => String(row.transId)}
@@ -308,6 +316,7 @@ export const SavingsTransactionHistory = memo(function SavingsTransactionHistory
           onPageChange(1);
         },
       }}
-    />
+    /></div>
+    </>
   );
 });

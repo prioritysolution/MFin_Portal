@@ -14,6 +14,7 @@ import type { LoanSchemeSetup } from "@/features/master/loan-schemes/types/loan-
 import type { LoanSchemeSlab } from "@/features/master/loan-roi-slabs/types/loan-roi-slabs.types";
 import type { LoanPurpose } from "@/features/master/loan-purposes/types/loan-purposes.types";
 import { LoanTenureField } from "./LoanTenureField";
+import { apiDateToIso, formatDateDMY } from "@/lib/date-format";
 
 function indiaToday(): string {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
@@ -28,6 +29,8 @@ export function LoanGroupSetup({
   branchId,
   centerName,
   applicationDate,
+  defaultVisitDates = [],
+  hasVisitQuote = false,
   onChangeApplicationDate,
   onChangeBranchId,
   selectedGroup,
@@ -60,6 +63,8 @@ export function LoanGroupSetup({
   branchId: string;
   centerName: string;
   applicationDate: string;
+  defaultVisitDates?: string[];
+  hasVisitQuote?: boolean;
   onChangeApplicationDate: (v: string) => void;
   onChangeBranchId: (v: string) => void;
   selectedGroup: Group | null;
@@ -88,6 +93,7 @@ export function LoanGroupSetup({
   const t = useTranslations("los.applications.workspace.groupSetup");
   const dateId = useId();
   const tReq = useTranslations("los.applications.workspace.requirement");
+  const tDrawer = useTranslations("los.applications.drawer");
 
   const activeSchemes = schemes.filter(
     (s) => s.isActive || String(s.id) === schemeId,
@@ -159,6 +165,13 @@ export function LoanGroupSetup({
         />
       </div>
 
+      <div className="rounded-lg border border-border bg-surface-muted/40 px-3 py-2.5" aria-live="polite">
+        <p className="text-xs font-medium text-muted">{t("defaultVisitLabel")}</p>
+        <p className="mt-1 text-sm font-semibold text-foreground">
+          {defaultVisitDates.length === 1 ? formatDateDMY(apiDateToIso(defaultVisitDates[0])) : defaultVisitDates.length > 1 ? t("defaultVisitDifferent") : hasVisitQuote ? t("defaultVisitUnavailable") : t("defaultVisitPending")}
+        </p>
+      </div>
+
       {/* Step 3: Group Selection */}
       <GroupSearch
         label={t("groupLabel")}
@@ -188,61 +201,21 @@ export function LoanGroupSetup({
         </div>
       ) : null}
 
-      {/* Step 4 & 5: Loan Scheme & Assigned Field Officer */}
-      <div id="loan-group-scheme" tabIndex={-1} className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-        <SelectField
-          label={tReq("scheme")}
-          required={!memberTermsMode}
-          disabled={mode === "edit" || schemesLoading}
-          value={schemeId}
-          placeholder={schemesLoading ? tReq("loadingSchemes") : tReq("schemePlaceholder")}
-          error={errors.schemeId}
-          options={activeSchemes.map((s) => ({
-            value: String(s.id),
-            label: `${s.schemeCode} · ${s.schemeName} (${s.roiPercent}%)`,
-          }))}
-          onChange={onChangeSchemeId}
-        />
-
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <StaffSelector
           label={tReq("fieldOfficer")}
           value={foId}
-          branchId={
-            selectedGroup?.branchId ??
-            (branchId ? Number(branchId) : undefined)
-          }
+          branchId={selectedGroup?.branchId ?? (branchId ? Number(branchId) : undefined)}
           isFieldStaff={1}
+          allLabel={tReq("fieldOfficerPlaceholder")}
           placeholder={tReq("fieldOfficerPlaceholder")}
           error={errors.foId}
           onChange={onChangeFoId}
         />
-      </div>
-
-      <div id="loan-group-purpose" tabIndex={-1}><SelectField
-        label={tReq("purpose")}
-        value={purposeId}
-        disabled={purposesLoading}
-        placeholder={purposesLoading ? tReq("loadingPurposes") : tReq("purposeSelectPlaceholder")}
-        hint={tReq("purposeCatalogueHint")}
-        error={errors.purposeId}
-        options={purposes.map((purpose) => ({ value: String(purpose.id), label: purpose.purposeName }))}
-        onChange={onChangePurposeId}
-      /></div>
-
-      {/* Group Header Tenure & Remarks */}
-      <div id="loan-group-tenure" tabIndex={-1} className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-        {!memberTermsMode ? <LoanTenureField
-          value={tenure}
-          onChange={onChangeTenure}
-          scheme={selectedScheme}
-          slab={defaultSlab}
-          error={errors.tenure}
-          formatMoney={formatMoney}
-        /> : null}
-
         <FormField label={tReq("remarks")}>
           <Textarea
             rows={2}
+            maxLength={500}
             value={remarks}
             placeholder={tReq("remarksPlaceholder")}
             onChange={(e) => onChangeRemarks(e.target.value)}
@@ -250,12 +223,58 @@ export function LoanGroupSetup({
         </FormField>
       </div>
 
-      <Alert tone="info">
+      <details open={!memberTermsMode || Boolean(errors.schemeId || errors.purposeId || errors.tenure)} className="border-t border-border pt-3">
+      {memberTermsMode ? <summary className="cursor-pointer text-sm font-semibold">{tDrawer("defaults")}</summary> : <summary className="cursor-pointer text-sm font-semibold">{tReq("scheme")}</summary>}
+      <div className="mt-3 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div id="loan-group-scheme" tabIndex={-1}>
+          <SelectField
+            label={tReq("scheme")}
+            required={!memberTermsMode}
+            clearable={memberTermsMode}
+            disabled={mode === "edit" || schemesLoading}
+            value={schemeId}
+            placeholder={schemesLoading ? tReq("loadingSchemes") : tReq("schemePlaceholder")}
+            error={errors.schemeId}
+            options={activeSchemes.map((s) => ({
+              value: String(s.id),
+              label: `${s.schemeCode} · ${s.schemeName} (${s.roiPercent}%)`,
+            }))}
+            onChange={onChangeSchemeId}
+          />
+        </div>
+        <div id="loan-group-purpose" tabIndex={-1}>
+          <SelectField
+            label={tReq("purpose")}
+            value={purposeId}
+            clearable={memberTermsMode}
+            disabled={purposesLoading}
+            placeholder={purposesLoading ? tReq("loadingPurposes") : tReq("purposeSelectPlaceholder")}
+            hint={tReq("purposeCatalogueHint")}
+            error={errors.purposeId}
+            options={purposes.map((purpose) => ({ value: String(purpose.id), label: purpose.purposeName }))}
+            onChange={onChangePurposeId}
+          />
+        </div>
+        <div id="loan-group-tenure" tabIndex={-1}>
+          <LoanTenureField
+            value={tenure}
+            onChange={onChangeTenure}
+            scheme={selectedScheme}
+            slab={memberTermsMode ? null : defaultSlab}
+            required={!memberTermsMode}
+            error={errors.tenure}
+            formatMoney={formatMoney}
+          />
+        </div>
+      </div>
+      </details>
+
+      {!memberTermsMode ? <Alert tone="info">
         <div className="flex items-start gap-2 text-xs">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{t(memberTermsMode ? "memberContractNote" : "headerContractNote")}</span>
+          <span>{t(memberTermsMode ? "memberContractNote" : "headerContractNote")} {memberTermsMode ? t("addressLocationHint") : null}</span>
         </div>
-      </Alert>
+      </Alert> : null}
     </div>
   );
 }

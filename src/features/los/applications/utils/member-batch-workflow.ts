@@ -8,17 +8,18 @@ import type { LoanBatchLookup, LoanBatchRecovery } from "../../schemas/loan-batc
 import { schemeRepaymentDuration } from "./scheme-duration";
 
 export function memberQuoteTerms(member: GroupMemberDraft, scheme: LoanSchemeSetup | null, slabs: LoanSchemeSlab[], date: string, scope: string, legacyTenure: number, legacyPurpose: number | null, independent: boolean) {
-  if (independent && member.memberScheme) { scheme = member.memberScheme; slabs = member.memberSlabs ?? []; }
+  if (independent && !member.inheritScheme && member.memberScheme) scheme = member.memberScheme;
+  if (independent && member.memberScheme?.id === scheme?.id && member.memberSlabs) slabs = member.memberSlabs;
   const amount = Number(member.requestedAmount) || 0;
-  const tenure = independent ? member.tenure ?? 0 : legacyTenure;
-  const purpose = independent ? member.purposeId : legacyPurpose;
+  const tenure = independent && !member.inheritTenure ? member.tenure ?? 0 : legacyTenure;
+  const purpose = independent ? member.purposeId ?? legacyPurpose : legacyPurpose;
   const resolution = scheme ? resolveApplicableSlab(slabs, scheme.id, amount, date) : { status: "idle" as const, slab: null, matchingSlabs: [] };
   const schedule = resolution.slab?.repayScheduleCd ?? scheme?.repayScheduleCd;
   const duration = schemeRepaymentDuration(scheme, resolution.slab?.repayScheduleCd);
   const input: LoanApplicationQuoteInput | null = scheme && resolution.slab && duration && tenure > 0 ? { scheme_id: scheme.id, application_date: date, appl_amount: amount, appl_tenure: tenure, repay_duration_cd: duration, ...(purpose ? { purpose_id: purpose } : {}), member_id: member.customerId } : null;
   const key = input ? JSON.stringify([input, resolution.slab?.id, schedule, scope]) : "";
   const quotation = key && member.quoteKey === key ? member.quotation ?? null : null;
-  return { amount, tenure, purpose, resolution, duration, quotation };
+  return { amount, tenure, purpose, scheme, resolution, duration, quotation };
 }
 
 /** randomUUID is secure-context-only in browsers; getRandomValues also works
@@ -76,6 +77,7 @@ export function validationErrorSummary(message: string, details: unknown): strin
   const fields = record.fieldErrors;
   if (fields && typeof fields === "object" && !Array.isArray(fields)) {
     for (const [key, values] of Object.entries(fields)) {
+      if (/^members\.\d+\./.test(key)) continue;
       if (!Array.isArray(values)) continue;
       for (const value of values) if (typeof value === "string") lines.push(`${key}: ${value}`);
     }

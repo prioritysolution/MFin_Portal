@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Form";
 import { Modal } from "@/components/ui/Modal";
 import { loanModulePage } from "@/features/loan/loan-screen.data";
+import { fetchBranchList } from "@/features/master/branch/services/branch-client";
+import { formatTimelineDate } from "../utils/loan-timeline";
 import { fetchMember360 } from "@/features/onboarding/member-360/services/member-360-client";
 import type { Member360 } from "@/features/onboarding/member-360/types/member-360.types";
 import {
@@ -46,8 +48,12 @@ import { useCreditRecommendation } from "../utils/use-credit-recommendation";
 
 const CreditRecommendationPanel = dynamic(() => import("./CreditRecommendationPanel").then((module) => module.CreditRecommendationPanel), { ssr: false });
 
-export function LosCreditAssessmentView({ actorId = null }: { actorId?: number | null }) {
+export function LosCreditAssessmentView({ actorId = null, isHead = false }: { actorId?: number | null; isHead?: boolean }) {
   const t = useTranslations("loanModule.screens.creditAssessment");
+  const tBureau = useTranslations("creditBureauReport");
+  const tRecommendation = useTranslations("loanModule.screens.creditAssessment.recommendation");
+  const tTimeline = useTranslations("loanTimeline");
+  const tFinance = useTranslations("financeApproval");
   const tHousehold = useTranslations("los.applications.workspace.householdContract");
   const tModule = useTranslations("loanModule");
   const tCommon = useTranslations("common");
@@ -62,6 +68,9 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
   const [appliedSearch, setAppliedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [branchId, setBranchId] = useState("");
+  const [branches, setBranches] = useState<{ value: string; label: string }[]>([]);
+  const [listVersion, setListVersion] = useState(0);
 
   // Modal & batch member selection state
   const [assessingApp, setAssessingApp] = useState<LoanApplicationRow | null>(null);
@@ -85,7 +94,7 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
     [],
   );
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
     setLoadError(null);
     try {
@@ -94,11 +103,19 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
         per_page: pageSize,
         keyword: appliedSearch || undefined,
         stage: "assessment",
-      });
+        branch_id: branchId ? Number(branchId) : undefined,
+      }, signal);
+      if (signal.aborted) return;
+      const lastPage = Math.max(1, result.meta?.last_page ?? 1);
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
       const items = Array.isArray(result?.items) ? result.items : [];
       setRows(items);
       setTotal(result?.meta?.total ?? items.length);
     } catch (err: unknown) {
+      if (signal.aborted) return;
       setLoadError(
         isLosClientError(err)
           ? err.message
@@ -107,10 +124,21 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
             : tModule("loadError"),
       );
       setRows([]);
+      setTotal(0);
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [appliedSearch, page, pageSize, tModule]);
+  }, [appliedSearch, branchId, page, pageSize, tModule]);
+
+  useEffect(() => {
+    if (!isHead) return;
+    const controller = new AbortController();
+    fetchBranchList({ page: 1, perPage: 100, isActive: 1 }, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setBranches(result.items.map((branch) => ({ value: String(branch.branchId), label: branch.branchName })));
+      }).catch(() => {});
+    return () => controller.abort();
+  }, [isHead]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -121,11 +149,12 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
   }, [search]);
 
   useEffect(() => {
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      void load();
+      void load(controller.signal);
     }, 0);
-    return () => clearTimeout(timer);
-  }, [load]);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [listVersion, load]);
 
   const money = useCallback(
     (val: number | null | undefined) => {
@@ -183,12 +212,20 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
     return () => reportAbortRef.current?.abort();
   }, []);
 
-  const recommendationRevision = selectedAppId ? recommendation.get(selectedAppId).revision : 0;
+  const savedRecommendation = selectedAppId ? recommendation.get(selectedAppId) : null;
+  const recommendationRevision = savedRecommendation?.revision ?? 0;
+  const recommendationSaved = savedRecommendation?.phase === "saved";
   useEffect(() => {
     if (!selectedAppId || !recommendationRevision || !assessingApp) return;
     const timer = setTimeout(() => void loadReportForApplication(selectedAppId), 0);
     return () => clearTimeout(timer);
   }, [selectedAppId, recommendationRevision, assessingApp, loadReportForApplication]);
+
+  useEffect(() => {
+    if (!recommendationSaved || !recommendationRevision) return;
+    const timer = setTimeout(() => setListVersion((version) => version + 1), 0);
+    return () => clearTimeout(timer);
+  }, [recommendationSaved, recommendationRevision]);
 
   const handleOpenAssessment = async (app: LoanApplicationRow) => {
     setAssessingApp(app);
@@ -269,16 +306,30 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
         ),
       },
       {
-        id: "status",
+        id: "recommendation",
         header: t("columns.recommendation"),
-        cell: (row) => (
-          <Badge tone="warning" caps>
-            {row.stage}
-          </Badge>
-        ),
+        cell: (row) => {
+          const code = row.recommendation_cd;
+          const label = code === "approve" || code === "conditional" || code === "revision" || code === "reject" ? tRecommendation(code) : tRecommendation("empty");
+          const tone = code === "approve" ? "success" : code === "reject" ? "danger" : code ? "warning" : "neutral";
+          return <div className="space-y-1">
+            <Badge tone={tone}>{label}</Badge>
+            {row.assessment_ref || row.assessed_at ? <p className="text-xs text-muted">
+              {[row.assessment_ref, formatTimelineDate(row.assessed_at)].filter(Boolean).join(" · ")}
+            </p> : null}
+          </div>;
+        },
+      },
+      {
+        id: "workflow",
+        header: tTimeline("workflow"),
+        cell: (row) => <div>
+          <p>{row.stage === "approval" ? tTimeline("committeePending") : row.stage?.replaceAll("_", " ") || "—"}</p>
+          {row.current_owner ? <p className="text-xs text-muted">{row.current_owner}</p> : null}
+        </div>,
       },
     ],
-    [money, t],
+    [money, t, tRecommendation, tTimeline],
   );
 
   const activeSubject = appDetail ?? assessingApp;
@@ -353,6 +404,7 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
         onReset={() => {
           setSearch("");
           setAppliedSearch("");
+          setBranchId("");
           setPage(1);
         }}
       >
@@ -364,6 +416,8 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
             onChange={setSearch}
           />
         </div>
+        {isHead ? <SelectField label={tFinance("branch")} options={branches} value={branchId} placeholder={tFinance("allBranches")} clearable
+          onChange={(value) => { setBranchId(value); setPage(1); }} /> : null}
       </FilterPanel>
 
       <DataTable
@@ -374,7 +428,7 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
             type="button"
             variant="secondary"
             icon={RotateCw}
-            onClick={() => void load()}
+            onClick={() => setListVersion((version) => version + 1)}
           >
             {tCommon("retry")}
           </Button>
@@ -385,7 +439,7 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
         loading={loading}
         error={loadError != null}
         errorMessage={loadError ?? undefined}
-        onRetry={() => void load()}
+        onRetry={() => setListVersion((version) => version + 1)}
         emptyTitle={tModule("emptyTitle")}
         emptyMessage={tModule("emptyMessage")}
         minWidth="840px"
@@ -467,8 +521,6 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
           ) : null}
 
           {assessmentError ? <Alert tone="error">{assessmentError}</Alert> : null}
-
-          {selectedAppId != null && !loadingAssessment && appDetail?.application_id === selectedAppId ? <CreditRecommendationPanel applicationId={selectedAppId} appliedAmount={appDetail.appl_amount} controller={recommendation} /> : null}
 
           {loadingAssessment ? (
             <div className="flex h-56 items-center justify-center">
@@ -882,6 +934,25 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
                   {eligibility.sanction_blocked_by_cibil === true ? (
                     <Alert tone="warning">{eligibility.cibil_blocker_reason || t("labels.bureauUnavailable")}</Alert>
                   ) : null}
+                  <div className="rounded-xl border border-border p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-sm font-semibold">{tBureau("title")}</h4>
+                      <Badge tone="neutral">{tBureau("unavailable")}</Badge>
+                    </div>
+                    <div className="mt-4 flex flex-wrap items-center gap-5">
+                      <div className="relative h-20 w-36 shrink-0 overflow-hidden" role="img" aria-label={tBureau("scoreUnavailable")}>
+                        <div className="absolute left-0 top-0 h-36 w-36 rounded-full border-[9px] border-border" />
+                        <div className="absolute inset-x-0 bottom-0 text-center">
+                          <p className="text-xl font-bold text-muted">—</p>
+                          <p className="text-[11px] text-muted">{tBureau("score")}</p>
+                        </div>
+                      </div>
+                      <div className="min-w-0 space-y-1 text-sm">
+                        <p className="font-semibold">{tBureau("scoreUnavailable")}</p>
+                        <p className="text-xs text-muted">{tBureau("reportUnavailable")}</p>
+                      </div>
+                    </div>
+                  </div>
                   <dl className="space-y-2">
                     <div className="flex items-center justify-between">
                       <dt className="text-muted">{t("labels.chkCibilEnabled")}</dt>
@@ -975,6 +1046,7 @@ export function LosCreditAssessmentView({ actorId = null }: { actorId?: number |
               </section>
             </div>
           )}
+          {selectedAppId != null && !loadingAssessment && appDetail?.application_id === selectedAppId ? <CreditRecommendationPanel applicationId={selectedAppId} appliedAmount={appDetail.appl_amount} controller={recommendation} /> : null}
         </div>
       </Modal>
     </ModulePageShell>

@@ -19,6 +19,15 @@ import type {
 
 type RawMember = Record<string, unknown>;
 
+export async function fetchMemberAdmissionFeeOptions(signal?: AbortSignal): Promise<{ defaultAmount: number }> {
+  return run(async (accessToken) => {
+    const data = await api.get<{ default_amount: number | string }>(endpoints.member.admissionFeeOptions, { accessToken, expectEnvelope: true, signal });
+    const amount = Number(data?.default_amount);
+    if (data?.default_amount == null || !Number.isFinite(amount) || amount < 0 || amount > 9999.99) throw new ApiError({ message: "Invalid admission fee options", status: 502, code: "UNEXPECTED" });
+    return { defaultAmount: amount };
+  });
+}
+
 function getField(row: RawMember, ...aliases: string[]): unknown {
   if (!row || typeof row !== "object") return undefined;
   for (const a of aliases) {
@@ -163,6 +172,8 @@ function mapMember(row: unknown): Member | null {
     nominees: mapNominees(raw),
     photoPath: text(raw, "photo_path", "photoPath", "Photo_Path"),
     signaturePath: text(raw, "signature_path", "signaturePath", "Signature_Path"),
+    photoUrl: text(raw, "photo_url", "photoUrl"),
+    signatureUrl: text(raw, "signature_url", "signatureUrl"),
     foId: numberValue(raw, "fo_id", "foId", "Fo_Id"),
     foCode: text(raw, "fo_code", "foCode", "Fo_Code"),
     foName: text(raw, "fo_name", "foName", "Fo_Name"),
@@ -257,7 +268,7 @@ export async function listMembers(
 
 export async function saveMember(input: MemberSaveInput): Promise<Member | null> {
   return run(async (accessToken) => {
-    const { memberId, ...body } = input;
+    const { memberId, photo, signature, ...body } = input;
     const isEdit = memberId != null;
     const optional: Record<string, unknown> = {
       father_name: body.fatherName ?? null,
@@ -302,7 +313,20 @@ export async function saveMember(input: MemberSaveInput): Promise<Member | null>
 
     if (isEdit) {
       requestBody.member_id = memberId;
-      Object.assign(requestBody, optional);
+      const fields: Record<string, keyof typeof body> = {
+        father_name: "fatherName", mother_name: "motherName", spouse_name: "spouseName",
+        marital_status_cd: "maritalStatusCd", religion_cd: "religionCd", caste_cd: "casteCd",
+        alternate_mobile_no: "alternateMobileNo", email_id: "emailId", pan_no: "panNo",
+        center_id: "centerId", joining_date: "joiningDate", occupation_details: "occupationDetails",
+        monthly_income: "monthlyIncome", monthly_expense: "monthlyExpense", bank_name: "bankName",
+        bank_branch: "bankBranch", bank_account_no: "bankAccountNo", ifsc_code: "ifscCode",
+        nominee_name: "nomineeName", nominee_relation: "nomineeRelation", nominee_dob: "nomineeDob",
+        nominee_mobile: "nomineeMobile", photo_path: "photoPath", signature_path: "signaturePath",
+        fo_id: "foId", adm_fees: "admFees", remarks: "remarks",
+      };
+      for (const [key, field] of Object.entries(fields)) {
+        if (body[field] !== undefined) requestBody[key] = optional[key];
+      }
     } else {
       for (const [key, value] of Object.entries(optional)) {
         if (value != null && value !== "") requestBody[key] = value;
@@ -320,9 +344,27 @@ export async function saveMember(input: MemberSaveInput): Promise<Member | null>
       }));
     }
 
+    let payload: Record<string, unknown> | FormData = requestBody;
+    if (photo || signature) {
+      const form = new FormData();
+      for (const [key, value] of Object.entries(requestBody)) {
+        if (key === "nominees" && Array.isArray(value)) {
+          if (value.length === 0 && isEdit) throw new ApiError({ status: 422, code: "VALIDATION", message: "Remove nominees in a separate save before uploading images" });
+          value.forEach((nominee, index) => {
+            for (const [field, entry] of Object.entries(nominee)) {
+              if (entry != null) form.append(`nominees[${index}][${field}]`, String(entry));
+            }
+          });
+        } else if (value != null) form.append(key, String(value));
+        else form.append(key, "");
+      }
+      if (photo) { form.delete("photo_path"); form.append("photo", photo); }
+      if (signature) { form.delete("signature_path"); form.append("signature", signature); }
+      payload = form;
+    }
     const data = await api.post<RawMember>(
       isEdit ? endpoints.member.edit : endpoints.member.add,
-      requestBody,
+      payload,
       { accessToken, expectEnvelope: true },
     );
     return mapMember(data);

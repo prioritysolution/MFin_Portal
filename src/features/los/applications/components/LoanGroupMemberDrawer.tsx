@@ -35,6 +35,9 @@ import { LoanHouseholdFields } from "./LoanHouseholdFields";
 import { emptyHouseholdFields, parseHouseholdFields, type HouseholdFields } from "../utils/loan-household";
 import { LoanPreviousHistory } from "./LoanPreviousHistory";
 import { LoanRepaymentSummary } from "./LoanRepaymentSummary";
+import { LoanVisitPreferences, visitDateInvalid } from "./LoanVisitPreferences";
+import { LoanFeePayment } from "../../components/LoanFeePayment";
+import { feePaymentInput, quotedFeeKey, type LoanFeeChoice } from "../../utils/loan-fees";
 import { useLoanQuotation } from "../hooks/useLoanQuotation";
 import { useLoanApplicableSlab } from "../hooks/useLoanApplicableSlab";
 import { LoanTenureField } from "./LoanTenureField";
@@ -102,11 +105,15 @@ export function LoanGroupMemberDrawer({
   onSaveMember: (member: GroupMemberDraft) => void;
 }) {
   const t = useTranslations("los.applications.workspace.groupMemberDrawer");
+  const tFees = useTranslations("loanFees");
+  const tVisitPrefs = useTranslations("loanVisitPreferences");
   const tBorrower = useTranslations("los.applications.workspace.borrower");
   const tRelease = useTranslations("los.applications.workspace.releaseUpdate");
   const rosterErrorId = useId();
   const tReq = useTranslations("los.applications.workspace.requirement");
   const tSections = useTranslations("los.applications.workspace.sections");
+  const tProject = useTranslations("los.applications.workspace.projects");
+  const tLiens = useTranslations("los.applications.workspace.liens");
   const format = useFormatter();
 
   const [rosterSearch, setRosterSearch] = useState("");
@@ -126,7 +133,7 @@ export function LoanGroupMemberDrawer({
             memGroupId: 0,
             memberId: initialMember.customerId,
             memberCode: initialMember.memberCode,
-            memberRefCode: null,
+            memberRefCode: initialMember.memberCode,
             memberName: initialMember.memberName,
             genderCd: 0,
             genderDesc: "",
@@ -184,20 +191,26 @@ export function LoanGroupMemberDrawer({
   const [householdEnabled, setHouseholdEnabled] = useState(initialMember?.householdEnabled === true);
   const [householdError, setHouseholdError] = useState<string | null>(null);
   const tHousehold = useTranslations("los.applications.workspace.householdContract");
-  const [memberPurpose, setMemberPurpose] = useState(initialMember?.purposeId ? String(initialMember.purposeId) : purposeId ? String(purposeId) : "");
-  const [memberTenure, setMemberTenure] = useState(initialMember?.tenure ? String(initialMember.tenure) : "");
+  const [memberPurpose, setMemberPurpose] = useState(initialMember?.purposeId ? String(initialMember.purposeId) : "");
+  const [memberTenure, setMemberTenure] = useState(initialMember?.tenure && !initialMember.inheritTenure ? String(initialMember.tenure) : "");
   const [destination, setDestination] = useState<DisbursementDraft>(() => initialMember?.disbursement ?? emptyDisbursementDraft());
+  const [applicationFeeChoice, setApplicationFeeChoice] = useState<LoanFeeChoice | null>(initialMember?.applicationFeeChoice ?? null);
   const [previousAccountId, setPreviousAccountId] = useState(initialMember?.previousAccountId ? String(initialMember.previousAccountId) : "");
   const [previousOutstanding, setPreviousOutstanding] = useState<number | null>(initialMember?.previousOutstanding ?? null);
+  const [manualOutstanding, setManualOutstanding] = useState(
+    () => initialMember?.previousOutstanding == null ? "" : String(initialMember.previousOutstanding),
+  );
   const [memberRemarks, setMemberRemarks] = useState(initialMember?.remarks ?? "");
-  const [memberSchemeId, setMemberSchemeId] = useState(() => String(initialMember?.memberScheme?.id ?? scheme?.id ?? ""));
+  const [ecsMode, setEcsMode] = useState(initialMember?.ecsMode === true);
+  const [tentativeVisitDate, setTentativeVisitDate] = useState(initialMember?.tentativeVisitDate ?? "");
+  const [memberSchemeId, setMemberSchemeId] = useState(() => initialMember?.inheritScheme ? "" : String(initialMember?.memberScheme?.id ?? ""));
   const [jointHolders, setJointHolders] = useState<(Member | null)[]>(initialMember?.jointHolders ?? []);
   const [guarantors, setGuarantors] = useState<PendingGuarantorDraft[]>(initialMember?.guarantors ?? []);
   const [mortgages, setMortgages] = useState<PendingMortgageDraft[]>(initialMember?.mortgages ?? []);
   const [project, setProject] = useState<ProjectFormDraft>(() => initialMember?.project ?? emptyProjectDraft());
   const [depositLiens, setDepositLiens] = useState<DraftDepositLien[]>(initialMember?.depositLiens ?? []);
   const childDrafts = useRef(new Map<number, { schemeId: string; joints: (Member | null)[]; guarantors: PendingGuarantorDraft[]; mortgages: PendingMortgageDraft[]; project: ProjectFormDraft; liens: DraftDepositLien[] }>());
-  const memberDrafts = useRef(new Map<number, { purpose:string; amount:string; tenure:string; destination:DisbursementDraft; household:HouseholdDraft; householdFields:HouseholdFields; householdEnabled:boolean; previousId:string; previousOutstanding:number | null; remarks:string; legacyPurpose:string }>());
+  const memberDrafts = useRef(new Map<number, { purpose:string; amount:string; tenure:string; destination:DisbursementDraft; household:HouseholdDraft; householdFields:HouseholdFields; householdEnabled:boolean; previousId:string; previousOutstanding:number | null; remarks:string; legacyPurpose:string; ecsMode:boolean; tentativeVisitDate:string }>());
   const [paymentErrors, setPaymentErrors] = useState<Record<string, string>>({});
   const [bankMember, setBankMember] = useState<Member | null>(null);
   const selectedId = open && memberTermsMode ? selectedRosterMember?.memberId ?? null : null;
@@ -208,16 +221,11 @@ export function LoanGroupMemberDrawer({
     fetchMemberById(selectedId, controller.signal).then((member) => {
       if (controller.signal.aborted || !member || member.memberId !== selectedId) return;
       setBankMember(member);
-      // Do not replace values typed while the member profile was loading.
-      setDestination((prev) => {
-        if (Number(prev.paymentModeCd) !== 3 || prev.beneficiaryName || prev.bankName || prev.bankAccountNo || prev.ifscCode) return prev;
-        return { ...prev, beneficiaryName: member.memberName || "", bankName: member.bankName || "", bankBranch: member.bankBranch || "", bankAccountNo: member.bankAccountNo || "", confirmAccountNo: member.bankAccountNo || "", ifscCode: (member.ifscCode || "").toUpperCase(), autofilledFromMember: Boolean(member.bankAccountNo || member.ifscCode) };
-      });
     }).catch(() => { if (!controller.signal.aborted) setBankMember(null); });
     return () => controller.abort();
   }, [selectedId]);
   const registeredBank = useMemo(() => bankMember && bankMember.memberId === selectedId ? { beneficiaryName: bankMember.memberName || "", bankName: bankMember.bankName || "", bankBranch: bankMember.bankBranch || "", bankAccountNo: bankMember.bankAccountNo || "", ifscCode: bankMember.ifscCode || "" } : null, [bankMember, selectedId]);
-  const payment = useLoanDisbursement({ memberId: selectedId, isGroupMode: !memberTermsMode, registeredBank, draft: destination, onChangeDraft: setDestination });
+  const payment = useLoanDisbursement({ memberId: selectedId, isGroupMode: !memberTermsMode, memberInstructions: memberTermsMode, registeredBank, draft: destination, onChangeDraft: setDestination });
   const [historyFetchState, setHistoryFetchState] = useState<{
     code: string;
     data: Member360 | null;
@@ -230,7 +238,7 @@ export function LoanGroupMemberDrawer({
 
   // Load paginated searchable roster ONLY (no manual ID fallback)
   const rosterKey =
-    open && mode === "add" && groupId
+    open && mode === "add" && groupId && !memberTermsMode
       ? `${groupId}:${debouncedRosterSearch.trim()}:${rosterPage}`
       : "";
 
@@ -291,10 +299,10 @@ export function LoanGroupMemberDrawer({
     rosterKey && rosterFetchState?.key === rosterKey ? rosterFetchState.error : null;
 
   // Fetch Member 360 previous loan history when member is selected
-  const historyCode =
-    open && selectedRosterMember?.memberCode != null
-      ? String(selectedRosterMember.memberCode)
-      : "";
+  const historyMemberCode = memberTermsMode
+    ? bankMember?.memberId === selectedId ? bankMember?.memberCode : null
+    : selectedRosterMember?.memberCode;
+  const historyCode = open && historyMemberCode != null ? String(historyMemberCode) : "";
   const eligibilityRef = selectedRosterMember?.memberRefCode ?? "";
   const eligibilityName = selectedRosterMember?.memberName ?? "";
   const eligibilityMobile = selectedRosterMember?.mobileNo ?? "";
@@ -355,7 +363,10 @@ export function LoanGroupMemberDrawer({
       : null;
 
   const numericAmount = Number(requestedAmount) || 0;
-  const effectiveScheme = memberTermsMode ? schemes.find((item) => String(item.id) === memberSchemeId && item.isActive) ?? null : scheme;
+  const validBatchAmount = /^\d+(?:\.\d{1,2})?$/.test(requestedAmount.trim()) && numericAmount > 0 && numericAmount <= 9999999999.99;
+  const effectiveScheme = memberTermsMode && memberSchemeId
+    ? schemes.find((item) => String(item.id) === memberSchemeId && item.isActive) ?? null
+    : scheme;
   const memberSlabState = useLoanApplicableSlab({ schemeId: open && memberTermsMode ? effectiveScheme?.id ?? null : null, amount: numericAmount, applicationDate });
   const sharedSlabResolution = useMemo(() => {
     if (!scheme || numericAmount <= 0) {
@@ -370,11 +381,12 @@ export function LoanGroupMemberDrawer({
   }, [scheme, schemeSlabs, numericAmount, applicationDate]);
   const slabResolution = memberTermsMode ? memberSlabState.resolution : sharedSlabResolution;
 
-  const chosenTenure = memberTermsMode ? Number(memberTenure || slabResolution.slab?.maxDuration || 0) : groupTenure;
-  const chosenPurpose = memberTermsMode ? Number(memberPurpose) || null : purposeId;
+  const chosenTenure = memberTermsMode ? Number(memberTenure || groupTenure || slabResolution.slab?.maxDuration || 0) : groupTenure;
+  const chosenPurpose = memberTermsMode ? Number(memberPurpose) || purposeId : purposeId;
   const { quotation: memberQuotation, quoteKey, previewLoading, previewError, fieldErrors: quoteFieldErrors, generalErrors: quoteGeneralErrors, retry } = useLoanQuotation({
-    applicationId: null, principal: numericAmount, tenure: chosenTenure, scheme: effectiveScheme,
-    slab: slabResolution.slab, applicationDate, memberId: open ? selectedRosterMember?.memberId : null,
+    applicationId: null, principal: memberTermsMode && !validBatchAmount ? 0 : numericAmount, tenure: chosenTenure, scheme: effectiveScheme,
+    slab: memberTermsMode && memberSlabState.loading ? null : slabResolution.slab,
+    applicationDate, memberId: open ? selectedRosterMember?.memberId : null,
     purposeId: chosenPurpose, scope: `${branchId}:${groupId ?? ""}`,
   });
 
@@ -399,7 +411,7 @@ export function LoanGroupMemberDrawer({
       setFormError(t("errors.purposeRequired"));
       return;
     }
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || (memberTermsMode && !validBatchAmount)) {
       setFormError(t("errors.amountRequired"));
       return;
     }
@@ -420,20 +432,37 @@ export function LoanGroupMemberDrawer({
     }
 
     if (memberTermsMode) {
+      if (visitDateInvalid(tentativeVisitDate, applicationDate, memberQuotation?.serverDetails?.default_schedule_visit_date)) { setFormError(tVisitPrefs("invalidDate")); return; }
+      const fee = memberQuotation?.serverDetails?.application_charges_total ?? 0;
+      if (fee > 0 && !feePaymentInput(fee, quotedFeeKey(quoteKey, fee), applicationFeeChoice)) {
+        setFormError(tFees("paymentRequired"));
+        return;
+      }
       const holderIds = [selectedRosterMember.memberId, ...jointHolders.flatMap((member) => member ? [member.memberId] : [])];
-      if (new Set(holderIds).size !== holderIds.length || jointHolders.some((member) => member && !member.isActive) || depositLiens.some((row) => !holderIds.includes(row.memberId))) { setFormError(t("memberTermsInvalid")); return; }
-      if (guarantors.some((item) => item.docPath.trim()) || mortgages.some((item) => item.marketValue == null || item.marketValue <= 0) || (project.projectName.trim() && (!projectDetailsValid(project) || projectFundingExceedsCost(project)))) { setFormError(t("memberTermsInvalid")); return; }
-      if (householdEnabled) {
+      if (new Set(holderIds).size !== holderIds.length ||
+          jointHolders.some((member) => member && (!member.isActive || member.branchId !== Number(branchId))) ||
+          depositLiens.some((row) => !holderIds.includes(row.memberId))) {
+        setFormError(t("memberTermsInvalid"));
+        return;
+      }
+      const hasProject = Object.values(project).some((value) => typeof value === "string" && value.trim());
+      if (guarantors.some((item) => item.docPath.trim() || holderIds.includes(item.guarantorId)) || mortgages.some((item) => item.marketValue == null || item.marketValue <= 0) || (hasProject && (!project.projectName.trim() || !projectDetailsValid(project) || projectFundingExceedsCost(project)))) { setFormError(t("memberTermsInvalid")); return; }
+      const includeHousehold = householdEnabled && Object.values(householdFields).some((value) => value.trim());
+      if (includeHousehold) {
         try { parseHouseholdFields(householdFields); setHouseholdError(null); }
         catch { setHouseholdError(tHousehold("invalid")); setFormError(tHousehold("invalid")); return; }
       }
       if (!eligibleBorrower) { setFormError(t("borrowerNotVerified")); return; }
       const previous = previousAccounts.items.find((account) => String(account.loanAccountId) === previousAccountId);
       if (previousAccountId && (!previous || previous.reportedPrincipalOutstanding !== previousOutstanding)) { setFormError(t("previousInvalid")); return; }
-      const errors = validateDisbursementDraft(destination, { requireSbAccountSelection: true, destinationOnly: true });
-      if (Number(destination.paymentModeCd) === 4 && !payment.sbAccounts.some((a) => String(a.accountId) === destination.sbAccountId)) errors.sbAccountId = "sbRequired";
+      if (!previousAccountId && manualOutstanding && (!/^\d+(?:\.\d{1,2})?$/.test(manualOutstanding) || Number(manualOutstanding) > 9999999999.99)) {
+        setFormError(t("previousInvalid"));
+        return;
+      }
+      const errors = validateDisbursementDraft({ ...destination, paymentModeCd: "3" }, { destinationOnly: true });
+      if (destination.sbAccountId && !payment.sbAccounts.some((a) => String(a.accountId) === destination.sbAccountId)) errors.sbAccountId = "sbRequired";
       setPaymentErrors(errors);
-      if (Object.keys(errors).length || !memberQuotation || !Number.isInteger(chosenTenure) || chosenTenure <= 0) {
+      if (Object.keys(errors).length || !memberQuotation || !Number.isInteger(chosenTenure) || chosenTenure <= 0 || chosenTenure > 600) {
         setFormError(t("memberTermsInvalid"));
         return;
       }
@@ -451,12 +480,15 @@ export function LoanGroupMemberDrawer({
       kycVerifiedCount: selectedRosterMember.kycVerifiedCount,
       kycCount: selectedRosterMember.kycCount,
       loanPurpose: memberTermsMode ? purposes.find((p) => p.id === chosenPurpose)?.purposeName ?? "" : loanPurpose.trim(),
-      ...(memberTermsMode && effectiveScheme ? { memberScheme: effectiveScheme, memberSlabs: memberSlabState.slabs, purposeId: chosenPurpose ?? undefined, tenure: chosenTenure, disbursement: destination, previousAccountId: previousAccountId ? Number(previousAccountId) : null, previousOutstanding, remarks: memberRemarks.trim(), jointHolders, guarantors, mortgages, project, depositLiens } : {}),
+      ...(memberTermsMode && effectiveScheme ? { memberScheme: effectiveScheme, memberSlabs: memberSlabState.slabs, inheritScheme: !memberSchemeId, inheritTenure: !memberTenure && groupTenure > 0, purposeId: Number(memberPurpose) || undefined, tenure: chosenTenure, disbursement: destination, previousAccountId: previousAccountId ? Number(previousAccountId) : null, previousOutstanding: previousAccountId ? previousOutstanding : manualOutstanding ? Number(manualOutstanding) : null, remarks: memberRemarks.trim(), jointHolders, guarantors, mortgages, project, depositLiens } : {}),
       requestedAmount: String(numericAmount),
       household,
       ...(memberTermsMode ? { householdEnabled, householdFields } : {}),
       quotation: memberQuotation,
       quoteKey,
+      applicationFeeChoice,
+      ecsMode,
+      tentativeVisitDate,
     });
     onClose();
   };
@@ -473,6 +505,8 @@ export function LoanGroupMemberDrawer({
       open={open}
       onClose={() => { setEligibilityResult(null); onClose(); }}
       title={title}
+      subtitle={selectedRosterMember ? [selectedRosterMember.memberName, selectedRosterMember.memberRefCode].filter(Boolean).join(" · ") : undefined}
+      placement={memberTermsMode ? "right" : "center"}
       size="xl"
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -495,7 +529,7 @@ export function LoanGroupMemberDrawer({
                 disabled={
                   !selectedRosterMember ||
                   slabResolution.status !== "resolved" ||
-                  numericAmount <= 0 || (memberTermsMode && !memberQuotation)
+                  numericAmount <= 0 || (memberTermsMode && (!validBatchAmount || !memberQuotation))
                 }
                 onClick={handleSave}
               >
@@ -573,18 +607,19 @@ export function LoanGroupMemberDrawer({
                           onClick={() => {
                             if (selectedRosterMember?.memberId !== m.memberId) {
                               setEligibilityResult(null);
-                              if (selectedRosterMember) memberDrafts.current.set(selectedRosterMember.memberId, { purpose:memberPurpose, amount:requestedAmount, tenure:memberTenure, destination, household, householdFields, householdEnabled, previousId:previousAccountId, previousOutstanding, remarks:memberRemarks, legacyPurpose:loanPurpose });
+                              if (selectedRosterMember) memberDrafts.current.set(selectedRosterMember.memberId, { purpose:memberPurpose, amount:requestedAmount, tenure:memberTenure, destination, household, householdFields, householdEnabled, previousId:previousAccountId, previousOutstanding, remarks:memberRemarks, legacyPurpose:loanPurpose, ecsMode, tentativeVisitDate });
                               if (selectedRosterMember) childDrafts.current.set(selectedRosterMember.memberId, { schemeId: memberSchemeId, joints: jointHolders, guarantors, mortgages, project, liens: depositLiens });
                               const existing = memberDrafts.current.get(m.memberId);
                               const children = childDrafts.current.get(m.memberId);
                               setMemberSchemeId(children?.schemeId ?? String(scheme?.id ?? "")); setJointHolders(children?.joints ?? []); setGuarantors(children?.guarantors ?? []); setMortgages(children?.mortgages ?? []); setProject(children?.project ?? emptyProjectDraft()); setDepositLiens(children?.liens ?? []);
-                              setMemberPurpose(existing?.purpose ?? (purposeId ? String(purposeId) : "")); setRequestedAmount(existing?.amount ?? ""); setMemberTenure(existing?.tenure ?? ""); setLoanPurpose(existing?.legacyPurpose ?? "");
+                              setMemberPurpose(existing?.purpose ?? ""); setRequestedAmount(existing?.amount ?? ""); setMemberTenure(existing?.tenure ?? ""); setLoanPurpose(existing?.legacyPurpose ?? "");
                               setDestination(existing?.destination ?? emptyDisbursementDraft());
                               setBankMember(null);
                               setHousehold(existing?.household ?? emptyHouseholdDraft());
                               setHouseholdFields(existing?.householdFields ?? emptyHouseholdFields()); setHouseholdEnabled(existing?.householdEnabled ?? false); setHouseholdError(null);
                               setPaymentErrors({});
                               setPreviousAccountId(existing?.previousId ?? ""); setPreviousOutstanding(existing?.previousOutstanding ?? null); setMemberRemarks(existing?.remarks ?? "");
+                              setEcsMode(existing?.ecsMode ?? false); setTentativeVisitDate(existing?.tentativeVisitDate ?? "");
                             }
                             setSelectedRosterMember(m);
                             setRosterSelectionError(null);
@@ -700,9 +735,9 @@ export function LoanGroupMemberDrawer({
             {quoteFieldErrors.primaryMember || rosterSelectionError ? <div id={rosterErrorId}><Alert tone="error">{quoteFieldErrors.primaryMember || rosterSelectionError}</Alert></div> : null}
 
             {/* Purpose & Requested Amount */}
-            {memberTermsMode ? <SelectField label={tReq("scheme")} required disabled={mode === "view"} value={memberSchemeId} options={schemes.filter((item) => item.isActive).map((item) => ({ value: String(item.id), label: `${item.schemeCode} · ${item.schemeName}` }))} onChange={setMemberSchemeId} /> : null}
+            {memberTermsMode ? <SelectField label={tReq("scheme")} required={!scheme} clearable={Boolean(scheme)} disabled={mode === "view"} value={memberSchemeId} placeholder={scheme?.schemeName ?? tReq("schemePlaceholder")} options={schemes.filter((item) => item.isActive).map((item) => ({ value: String(item.id), label: `${item.schemeCode} · ${item.schemeName}` }))} onChange={setMemberSchemeId} /> : null}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {memberTermsMode ? <SelectField label={tReq("purpose")} disabled={mode === "view"} value={memberPurpose} options={purposes.filter((p) => p.isActive).map((p) => ({ value: String(p.id), label: p.purposeName }))} error={quoteFieldErrors.purposeId} onChange={setMemberPurpose} /> : <TextField
+              {memberTermsMode ? <SelectField label={tReq("purpose")} clearable disabled={mode === "view"} value={memberPurpose} placeholder={purposes.find((purpose) => purpose.id === purposeId)?.purposeName ?? tReq("purposeSelectPlaceholder")} options={purposes.filter((p) => p.isActive).map((p) => ({ value: String(p.id), label: p.purposeName }))} error={quoteFieldErrors.purposeId} onChange={setMemberPurpose} /> : <TextField
                 label={t("loanPurpose")}
                 disabled={mode === "view"}
                 value={loanPurpose}
@@ -716,12 +751,13 @@ export function LoanGroupMemberDrawer({
                 value={requestedAmount}
                 restrict="decimal"
                 placeholder={tReq("amountPlaceholder")}
-                error={quoteFieldErrors.requestedAmount}
+                error={quoteFieldErrors.requestedAmount || (memberTermsMode && requestedAmount && !validBatchAmount ? tLiens("invalidLoanAmount") : undefined)}
                 onChange={setRequestedAmount}
               />
             </div>
 
-            {memberTermsMode ? <LoanTenureField value={memberTenure || (slabResolution.slab?.maxDuration ? String(slabResolution.slab.maxDuration) : "")} onChange={setMemberTenure} scheme={effectiveScheme} slab={slabResolution.slab} disabled={mode === "view"} formatMoney={money} error={[quoteFieldErrors.tenure, quoteFieldErrors.repayDuration].filter(Boolean).join(" ")} /> : null}
+            {memberTermsMode ? <LoanTenureField value={mode === "view" ? String(chosenTenure || "") : memberTenure} placeholder={chosenTenure > 0 ? String(chosenTenure) : undefined} onChange={setMemberTenure} scheme={effectiveScheme} slab={slabResolution.slab} disabled={mode === "view"} formatMoney={money} error={[quoteFieldErrors.tenure, quoteFieldErrors.repayDuration].filter(Boolean).join(" ")} /> : null}
+            {memberTermsMode ? <LoanVisitPreferences ecsMode={ecsMode} onEcsMode={setEcsMode} date={tentativeVisitDate} onDate={setTentativeVisitDate} applicationDate={applicationDate} defaultDate={memberQuotation?.serverDetails?.default_schedule_visit_date} disabled={mode === "view"} error={visitDateInvalid(tentativeVisitDate, applicationDate, memberQuotation?.serverDetails?.default_schedule_visit_date) ? tVisitPrefs("invalidDate") : undefined} /> : null}
             {/* Applicable ROI Slab Feedback */}
             {numericAmount > 0 ? (
               slabResolution.status === "resolved" && slabResolution.slab ? (
@@ -781,16 +817,16 @@ export function LoanGroupMemberDrawer({
               <p className="text-xs text-muted">{tRelease("previousOutstanding")}</p>
               {previousAccounts.error ? <Alert tone="warning">{t("previousUnavailable")}</Alert> : null}
               {previousAccountId ? <p className="text-xs text-muted">{t("previousOutstanding")}: {previousOutstanding == null ? "—" : money(previousOutstanding)}</p> : null}
+              {!previousAccountId ? <TextField label={t("previousOutstanding")} value={manualOutstanding} restrict="decimal" disabled={mode === "view"} onChange={setManualOutstanding} /> : null}
               <TextAreaField label={t("memberRemarks")} value={memberRemarks} maxLength={500} disabled={mode === "view"} onChange={setMemberRemarks} />
             </div> : null}
           </div>
 
           {/* RIGHT COLUMN: Household Assessment & Quotation */}
           <div className="space-y-4 lg:col-span-6">
-            {memberTermsMode && selectedRosterMember && mode !== "view" ? <><Alert tone="info">{tRelease("destination")}</Alert><LoanDisbursementSection isGroupMode={false} memberId={selectedId} registeredBank={registeredBank} draft={destination} paymentModes={payment.paymentModes} sbAccounts={payment.sbAccounts} sbLoading={payment.sbLoading} sbError={payment.sbError} sbUnverified={payment.sbUnverified} errors={paymentErrors} onSelectMode={payment.handleModeChange} onChangeDraft={setDestination} onResetBankDetails={payment.applyRegisteredBankDetails} /></> : null}
+            {memberTermsMode && selectedRosterMember && mode !== "view" ? <LoanDisbursementSection memberInstructions destinationOnly isGroupMode={false} memberId={selectedId} registeredBank={registeredBank} draft={destination} paymentModes={payment.paymentModes} sbAccounts={payment.sbAccounts} sbLoading={payment.sbLoading} sbError={payment.sbError} sbUnverified={payment.sbUnverified} errors={paymentErrors} onSelectMode={payment.handleModeChange} onChangeDraft={setDestination} onResetBankDetails={payment.applyRegisteredBankDetails} /> : null}
             {memberTermsMode && mode === "view" ? <div className="rounded-xl border border-border bg-surface p-3 text-sm">
-              <p className="font-semibold">{payment.paymentModes.find((item) => String(item.code) === destination.paymentModeCd)?.label ?? "—"}</p>
-              {Number(destination.paymentModeCd) === 3 ? <p className="text-muted">{destination.beneficiaryName} · {destination.bankName} · {maskAccountNumber(destination.bankAccountNo)} · {destination.ifscCode}</p> : Number(destination.paymentModeCd) === 4 ? <p className="text-muted">#{destination.sbAccountId}</p> : null}
+              <p className="text-muted">{[destination.beneficiaryName || destination.receiverName, destination.bankAccountNo && maskAccountNumber(destination.bankAccountNo), destination.ifscCode, destination.sbAccountId && `#${destination.sbAccountId}`].filter(Boolean).join(" · ") || "—"}</p>
             </div> : null}
             {memberTermsMode ? <LoanHouseholdFields fields={householdFields} enabled={householdEnabled} disabled={mode === "view" || !selectedRosterMember} error={householdError} onEnabledChange={(value) => { setHouseholdEnabled(value); setHouseholdError(null); }} onChange={(value) => { setHouseholdFields(value); setHouseholdError(null); }} /> : <LoanHouseholdAssessment
               draft={household}
@@ -809,13 +845,19 @@ export function LoanGroupMemberDrawer({
               onRetry={retry}
               titleOverride={t("memberQuotationTitle")}
             />
+            {memberTermsMode && memberQuotation?.serverDetails && mode !== "view" ? <LoanFeePayment
+              key={quotedFeeKey(quoteKey, memberQuotation.serverDetails.application_charges_total)} stage="application" amount={memberQuotation.serverDetails.application_charges_total}
+              quoteKey={quotedFeeKey(quoteKey, memberQuotation.serverDetails.application_charges_total)} memberId={selectedId} branchId={Number(branchId) || undefined}
+              choice={applicationFeeChoice} onChange={setApplicationFeeChoice}
+              error={submissionErrors.filter((error) => error.startsWith("application_charge_payment")).join(" · ") || undefined}
+            /> : null}
           </div>
         </div>
-        {memberTermsMode && selectedRosterMember ? <div className="space-y-3" inert={mode === "view"}>
-          <LoanJointHolderSection branchId={Number(branchId) || null} primaryMember={bankMember?.memberId === selectedRosterMember.memberId ? bankMember : null} jointHolders={jointHolders} onAddSlot={() => setJointHolders((items) => [...items, null])} onSelectJoint={(index, member) => setJointHolders((items) => items.map((item, position) => position === index ? member : item))} onRemoveJoint={(index) => setJointHolders((items) => items.filter((_, position) => position !== index))} />
+        {memberTermsMode && selectedRosterMember ? <div className="space-y-3">
+          <div inert={mode === "view"}><LoanJointHolderSection branchId={Number(branchId) || null} primaryMember={bankMember?.memberId === selectedRosterMember.memberId ? bankMember : null} jointHolders={jointHolders} onAddSlot={() => setJointHolders((items) => [...items, null])} onSelectJoint={(index, member) => setJointHolders((items) => items.map((item, position) => position === index ? member : item))} onRemoveJoint={(index) => setJointHolders((items) => items.filter((_, position) => position !== index))} /></div>
           <details className="rounded-xl border border-border bg-surface p-3"><summary className="cursor-pointer text-sm font-semibold">{t("memberChildrenGuarantors")}{effectiveScheme?.guarantorRequirementKnown ? ` · ${tSections(effectiveScheme.isGuarantorReqd ? "required" : "optional")}` : ""}</summary><div className="mt-3" inert={mode === "view"}><LoanGuarantorSection allowDocumentPath={false} applicationId={null} branchId={Number(branchId) || null} isGuarantorRequired={effectiveScheme?.isGuarantorReqd ?? null} primaryMemberId={selectedRosterMember.memberId} joint1Id={jointHolders[0]?.memberId ?? null} joint2Id={jointHolders[1]?.memberId ?? null} principalAmount={numericAmount} relationshipOptions={relationshipOptions} persistedGuarantors={[]} pendingGuarantors={guarantors} onAddPendingGuarantor={(item) => setGuarantors((items) => items.length < 20 ? [...items, item] : items)} onRemovePendingGuarantor={(id) => setGuarantors((items) => items.filter((item) => item.localId !== id))} onAddPersistedGuarantor={async () => {}} onReleasePersistedGuarantor={async () => {}} savingChild={false} /></div></details>
           <details className="rounded-xl border border-border bg-surface p-3"><summary className="cursor-pointer text-sm font-semibold">{t("memberChildrenMortgages")}{effectiveScheme?.mortgageRequirementKnown ? ` · ${tSections(effectiveScheme.isMortgageReqd ? "required" : "optional")}` : ""}</summary><div className="mt-3" inert={mode === "view"}><LoanMortgageSection requirePositiveMarketValue applicationId={null} isMortgageRequired={effectiveScheme?.isMortgageReqd ?? null} principalAmount={numericAmount} persistedMortgages={[]} pendingMortgages={mortgages} onAddPendingMortgage={(item) => setMortgages((items) => items.length < 20 ? [...items, item] : items)} onRemovePendingMortgage={(id) => setMortgages((items) => items.filter((item) => item.localId !== id))} onAddPersistedMortgage={async () => {}} onReleasePersistedMortgage={async () => {}} savingChild={false} /></div></details>
-          <details className="rounded-xl border border-border bg-surface p-3"><summary className="cursor-pointer text-sm font-semibold">{t("memberChildrenProject")}{purposes.find((purpose) => purpose.id === chosenPurpose)?.projectRequired != null ? ` · ${tSections(purposes.find((purpose) => purpose.id === chosenPurpose)?.projectRequired ? "required" : "optional")}` : ""}</summary><div className="mt-3 space-y-3" inert={mode === "view"}>{purposes.find((purpose) => purpose.id === chosenPurpose)?.projectRequired === true ? <Alert tone="info">{tRelease("purposePolicy")}</Alert> : null}<LoanProjectsSection applicationId={null} persistedProject={null} draft={project} onChangeDraft={setProject} onSavePersistedProject={async () => {}} savingChild={false} /></div></details>
+          <details className="rounded-xl border border-border bg-surface p-3"><summary className="cursor-pointer text-sm font-semibold">{t("memberChildrenProject")} / {tProject("registeredAddress")}{purposes.find((purpose) => purpose.id === chosenPurpose)?.projectRequired != null ? ` · ${tSections(purposes.find((purpose) => purpose.id === chosenPurpose)?.projectRequired ? "required" : "optional")}` : ""}</summary><div className="mt-3 space-y-3" inert={mode === "view"}>{purposes.find((purpose) => purpose.id === chosenPurpose)?.projectRequired === true ? <Alert tone="info">{tRelease("purposePolicy")}</Alert> : null}<LoanProjectsSection memberId={selectedRosterMember?.memberId ?? null} calculatedForecast applicationId={null} persistedProject={null} draft={project} onChangeDraft={setProject} onSavePersistedProject={async () => {}} savingChild={false} /></div></details>
           <details className="rounded-xl border border-border bg-surface p-3" open={submissionErrors.some((error) => error.startsWith("deposit_freezes.")) || undefined}><summary className="cursor-pointer text-sm font-semibold">{t("memberChildrenLiens")}</summary><div className="mt-3" inert={mode === "view"}><LoanQueuedDepositLiens borrowers={[{ memberId: selectedRosterMember.memberId, memberName: selectedRosterMember.memberName }, ...jointHolders.flatMap((member) => member ? [{ memberId: member.memberId, memberName: member.memberName }] : [])]} branchId={Number(branchId) || null} rows={depositLiens} onChange={setDepositLiens} disabled={mode === "view"} submissionErrors={submissionErrors} /></div></details>
         </div> : null}
       </div>

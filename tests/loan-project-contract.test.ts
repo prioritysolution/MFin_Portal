@@ -17,7 +17,7 @@ describe("project revenue and expenditure contract", () => {
   it("clears both previously saved amounts and retains legacy net when no pair exists", () => {
     const saved = { expected_monthly_revenue: 100, expected_monthly_expenditure: 25 } as LoanApplicationProject;
     assert.deepEqual(projectIncomePayload(emptyProjectDraft(), saved), { expected_monthly_revenue: null, expected_monthly_expenditure: null });
-    assert.deepEqual(projectIncomePayload({ ...emptyProjectDraft(), expectedMonthlyNetIncome: "75" }), { expected_monthly_net_income: 75 });
+    assert.deepEqual(projectIncomePayload({ ...emptyProjectDraft(), expectedMonthlyNetIncome: "75" }), {});
   });
 
   it("validates the documented nested request and decimal-string example", () => {

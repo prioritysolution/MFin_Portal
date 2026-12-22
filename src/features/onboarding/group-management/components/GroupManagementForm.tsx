@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   Building2,
@@ -36,6 +36,8 @@ import { fetchCenterList } from "@/features/master/center/services/center-client
 import { fetchStaffList } from "@/features/master/staff/services/staff-client";
 import { fetchMemberships } from "@/features/onboarding/group-member-mapping/services/member-group-client";
 import type { GroupMembership } from "@/features/onboarding/group-member-mapping/types/member-group.types";
+import { fetchGroupAdmissionFeeOptions, isGroupClientError } from "../services/group-client";
+import type { GroupAdmissionFeeOptions } from "../types/group.types";
 
 export type GroupFormState = {
   groupName: string;
@@ -70,6 +72,7 @@ export type GroupFormState = {
   grade: string;
   gradeDate: string;
   admFees: string;
+  admFeePayModeCd: string;
   remarks: string;
   statusCd: "1" | "2";
 };
@@ -107,6 +110,7 @@ const EMPTY_FORM: GroupFormState = {
   grade: "",
   gradeDate: "",
   admFees: "",
+  admFeePayModeCd: "",
   remarks: "",
   statusCd: "1",
 };
@@ -143,11 +147,11 @@ function getMemberCountError(
     return "Enter a valid positive whole number.";
   }
   const num = Number(trimmed);
-  if (num < 1) {
+  if (!isEdit && num < 1) {
     return "Enter at least 1 member.";
   }
-  const cfgMin = limits && limits.min > 0 ? limits.min : null;
-  const cfgMax = limits && limits.max > 0 ? limits.max : null;
+  const cfgMin = !isEdit && limits && limits.min > 0 ? limits.min : null;
+  const cfgMax = !isEdit && limits && limits.max > 0 ? limits.max : null;
   if (cfgMin != null && num < cfgMin) {
     return `Must be at least ${cfgMin} members (per Global Settings).`;
   }
@@ -170,9 +174,9 @@ function describeMemberLimits(
   placeholder: string;
   hint: string;
 } {
-  const cfgMin = limits && limits.min > 0 ? limits.min : null;
-  const cfgMax = limits && limits.max > 0 ? limits.max : null;
-  const minAttr = Math.max(cfgMin ?? 1, isEdit ? activeMembers : 0);
+  const cfgMin = !isEdit && limits && limits.min > 0 ? limits.min : null;
+  const cfgMax = !isEdit && limits && limits.max > 0 ? limits.max : null;
+  const minAttr = isEdit ? activeMembers : (cfgMin ?? 1);
   const maxAttr = cfgMax ?? undefined;
 
   let placeholder = isEdit ? "Optional" : "Enter member count";
@@ -210,6 +214,14 @@ export function GroupManagementForm({
   onSubmit,
 }: GroupManagementFormProps) {
   const t = useTranslations("onboarding.groupManagement");
+  const tFee = useTranslations("groupAdmissionFee");
+  const [feeOptions, setFeeOptions] = useState<GroupAdmissionFeeOptions | null>(null);
+  const [feeError, setFeeError] = useState<string | null>(null);
+  const [feeLoading, setFeeLoading] = useState(false);
+  const [feeReload, setFeeReload] = useState(0);
+  const [collectLegacyFee, setCollectLegacyFee] = useState(false);
+  const feeTouched = useRef(false);
+  const modeTouched = useRef(false);
   const [form, setForm] = useState<GroupFormState>(() => {
     if (editing) {
       return {
@@ -254,6 +266,7 @@ export function GroupManagementForm({
         grade: editing.grade ?? "",
         gradeDate: editing.gradeDate ?? "",
         admFees: editing.admFees != null ? String(editing.admFees) : "",
+        admFeePayModeCd: editing.admFeePayModeCd != null ? String(editing.admFeePayModeCd) : "",
         remarks: editing.remarks ?? "",
         statusCd: editing.statusCd === 2 ? "2" : "1",
       };
@@ -313,6 +326,7 @@ export function GroupManagementForm({
         grade: editing.grade ?? "",
         gradeDate: editing.gradeDate ?? "",
         admFees: editing.admFees != null ? String(editing.admFees) : "",
+        admFeePayModeCd: editing.admFeePayModeCd != null ? String(editing.admFeePayModeCd) : "",
         remarks: editing.remarks ?? "",
         statusCd: editing.statusCd === 2 ? "2" : "1",
       });
@@ -323,6 +337,29 @@ export function GroupManagementForm({
       });
     }
   }, [editing, defaultBranchId]);
+
+  useEffect(() => {
+    if (!open) return;
+    feeTouched.current = false;
+    modeTouched.current = false;
+    setCollectLegacyFee(false);
+  }, [open, editing?.groupId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setFeeOptions(null);
+    setFeeError(null);
+    setFeeLoading(true);
+    void fetchGroupAdmissionFeeOptions(controller.signal).then((options) => {
+      if (controller.signal.aborted) return;
+      setFeeOptions(options);
+      if (!editing && !feeTouched.current) setForm((previous) => ({ ...previous, admFees: String(options.defaultAmount) }));
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) setFeeError(isGroupClientError(error) ? error.message : error instanceof Error ? error.message : tFee("loadError"));
+    }).finally(() => { if (!controller.signal.aborted) setFeeLoading(false); });
+    return () => controller.abort();
+  }, [open, editing?.groupId, feeReload, tFee]);
 
   // Sync server errors when prop updates
   useEffect(() => {
@@ -597,6 +634,11 @@ export function GroupManagementForm({
     ) {
       errors.admFees = "Enter a valid fee up to 9999.99.";
     }
+    if (!editing && !feeOptions) errors.admFees = tFee("optionsRequired");
+    const effectiveFee = form.admFees.trim() ? Number(form.admFees) : !editing ? (feeOptions?.defaultAmount ?? 0) : 0;
+    const needsMode = (!editing || feeTouched.current || modeTouched.current || collectLegacyFee) && effectiveFee > 0;
+    if (needsMode && (!form.admFeePayModeCd || (feeOptions && !feeOptions.paymentModes.some((mode) => String(mode.code) === form.admFeePayModeCd)))) errors.admFeePayModeCd = tFee("modeRequired");
+    if (needsMode && !feeOptions) errors.admFeePayModeCd = tFee("optionsRequired");
 
     // Office bearers: must be different if set
     if (editing) {
@@ -655,7 +697,8 @@ export function GroupManagementForm({
       internalLending: form.internalLending,
       grade: form.grade ? form.grade.trim().toUpperCase() : null,
       gradeDate: valueOrNull(form.gradeDate),
-      admFees: numOrNull(form.admFees),
+      ...(!editing || feeTouched.current ? { admFees: numOrNull(form.admFees) } : {}),
+      ...(((!editing && (form.admFees.trim() ? Number(form.admFees) : (feeOptions?.defaultAmount ?? 0)) > 0) || modeTouched.current || collectLegacyFee) && Number(form.admFees || feeOptions?.defaultAmount || 0) > 0 ? { admFeePayModeCd: numOrNull(form.admFeePayModeCd) } : {}),
       remarks: valueOrNull(form.remarks),
       ...(!editing ? { statusCd: Number(form.statusCd) as 1 | 2 } : {}),
       ...(editing
@@ -1176,8 +1219,21 @@ export function GroupManagementForm({
                 placeholder="0.00"
                 value={form.admFees}
                 error={fieldErrors.admFees}
-                onChange={(val) => updateField("admFees", val)}
+                onChange={(val) => { feeTouched.current = true; updateField("admFees", val); }}
               />
+
+              <SelectField
+                label={tFee("paymentMode")}
+                value={form.admFeePayModeCd}
+                options={feeOptions?.paymentModes.map((mode) => ({ value: String(mode.code), label: mode.label })) ?? []}
+                placeholder={feeLoading ? tFee("loading") : tFee("selectMode")}
+                disabled={feeLoading || !feeOptions || (form.admFees.trim() ? Number(form.admFees) : !editing ? (feeOptions?.defaultAmount ?? 0) : 0) <= 0}
+                error={fieldErrors.admFeePayModeCd}
+                onChange={(value) => { modeTouched.current = true; updateField("admFeePayModeCd", value); }}
+              />
+              {feeError ? <div className="col-span-full text-sm text-danger" role="alert">{feeError} <Button type="button" size="sm" variant="secondary" onClick={() => setFeeReload((value) => value + 1)}>{tFee("retry")}</Button></div> : null}
+              {editing?.admFeeVoucherNo ? <p className="col-span-full text-sm text-muted">{tFee("receipt")}: {editing.admFeeVoucherNo}</p> : null}
+              {editing && Number(form.admFees || 0) > 0 && !editing.admFeeVoucherId ? <div className="col-span-full"><CheckboxField label={tFee("collectLegacy")} checked={collectLegacyFee} onChange={setCollectLegacyFee} /><p className="text-sm text-muted">{tFee("legacyHint")}</p></div> : null}
 
               <div className="col-span-full">
                 <TextAreaField

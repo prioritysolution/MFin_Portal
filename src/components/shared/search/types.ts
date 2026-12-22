@@ -8,6 +8,7 @@ export type SearchResultItem<T = unknown> = {
   code?: string | null;
   subtitle?: string | null;
   meta?: string | null;
+  group?: string | null;
   badge?: {
     label: string;
     tone?: BadgeTone;

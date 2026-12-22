@@ -1,5 +1,5 @@
-import { proxyFinanceApproval } from "@/features/finance-approval/services/finance-approval-proxy.service";
+import { postLoanApproval } from "@/features/los/services/loan-approval-route";
 
 export function POST(request: Request) {
-  return proxyFinanceApproval(request, "loan/action");
+  return postLoanApproval(request, true);
 }

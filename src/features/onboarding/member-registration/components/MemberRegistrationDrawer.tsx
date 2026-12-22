@@ -20,6 +20,8 @@ import {
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import type { Member, MemberStatus } from "../types/member.types";
+import { MemberPhoto } from "./MemberPhoto";
+import { memberImageSource } from "./MemberImageInput";
 
 export type MemberRegistrationDrawerProps = {
   member: Member | null;
@@ -140,6 +142,7 @@ export function MemberRegistrationDrawer({
           <div className="flex h-full flex-col divide-y divide-border bg-surface">
             <div className="bg-surface-muted/30 px-5 py-4 sm:px-6">
               <div className="flex items-start justify-between gap-3">
+                <MemberPhoto key={member.photoPath ?? member.memberId} path={member.photoPath} url={member.photoUrl} memberId={member.memberId} name={member.memberName} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={statusTone} caps={false}>
@@ -216,6 +219,11 @@ export function MemberRegistrationDrawer({
 
               <section className="space-y-3">
                 <SectionTitle icon={User}>{t("personalFamily")}</SectionTitle>
+                {memberImageSource(member.signatureUrl, member.memberId, "signature") ? <div className="space-y-1">
+                  <p className="text-xs text-muted">{t("signatureUpload")}</p>
+                  <img src={memberImageSource(member.signatureUrl, member.memberId, "signature")} alt={t("signatureUpload")}
+                    className="h-24 max-w-full rounded-lg border border-border bg-surface object-contain" />
+                </div> : null}
                 <dl className="grid grid-cols-2 gap-3 text-xs">
                   <Field
                     label={t("dob")}

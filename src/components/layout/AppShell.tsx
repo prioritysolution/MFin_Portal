@@ -53,6 +53,7 @@ export function AppShell({ children, user }: AppShellProps) {
   return (
     <div
       className="app-shell bg-background"
+      data-modal-background=""
       style={{
         position: "fixed",
         top: 0,
@@ -86,6 +87,7 @@ export function AppShell({ children, user }: AppShellProps) {
         <Header onMenuClick={() => setSidebarOpen(true)} sidebarCollapsed={sidebarCollapsed} onSidebarToggle={() => setSidebarCollapsed((current) => !current)} user={currentUser} />
         <main
           ref={mainRef}
+          data-modal-scroll-root=""
           className="scrollbar-thin"
           style={{
             flex: "1 1 auto",

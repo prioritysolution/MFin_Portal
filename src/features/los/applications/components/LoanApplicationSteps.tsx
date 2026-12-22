@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CheckCircle2, CircleDot, Eye, MinusCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { LoanApplicationSectionKey } from "../schemas/loan-application.schema";
@@ -28,16 +28,9 @@ export function LoanApplicationSteps({
   const t = useTranslations("los.applications.workspace.sections");
   const [viewedSections, setViewedSections] = useState<Set<LoanApplicationSectionKey>>(() => new Set([activeSection]));
 
-  useEffect(() => {
-    setViewedSections((previous) => {
-      if (previous.has(activeSection)) return previous;
-      return new Set(previous).add(activeSection);
-    });
-  }, [activeSection]);
-
   return (
     <nav aria-label={t("navAria")}>
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      <ol className="flex gap-2 overflow-x-auto pb-1">
         {steps.map((step) => {
           const isCurrent = step.key === activeSection;
           const isComplete = step.status === "completed";
@@ -53,10 +46,10 @@ export function LoanApplicationSteps({
                 : "border-border bg-surface text-muted hover:bg-surface-muted hover:text-foreground";
 
           return (
-            <li key={step.key}>
+            <li key={step.key} className="min-w-max flex-1">
               <button
                 type="button"
-                onClick={() => onSelectSection(step.key)}
+                onClick={() => { setViewedSections((previous) => new Set(previous).add(step.key)); onSelectSection(step.key); }}
                 aria-current={isCurrent ? "step" : undefined}
                 className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-start text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${toneClass}`}
               >

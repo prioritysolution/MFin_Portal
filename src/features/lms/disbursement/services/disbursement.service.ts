@@ -96,7 +96,10 @@ export async function fetchDisbursementList(
       }
     }
 
-    return { items, total };
+    const page = Number(payload.meta?.page ?? query.page ?? 1);
+    const perPage = Number(payload.meta?.per_page ?? query.per_page ?? 50);
+    const lastPage = Number(payload.meta?.last_page ?? Math.max(1, Math.ceil(total / perPage)));
+    return { items, total, meta: { total, page, per_page: perPage, last_page: lastPage, has_more: payload.meta?.has_more ?? page < lastPage } };
   });
 }
 

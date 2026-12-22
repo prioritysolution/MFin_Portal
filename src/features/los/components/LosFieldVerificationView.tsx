@@ -29,12 +29,12 @@ import { ModulePageShell } from "@/components/shared/ModulePageShell";
 import { Alert } from "@/components/ui/Alert";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { FormField, SelectField, TextField } from "@/components/ui/Form";
+import { DateField, FormField, SelectField, TextField } from "@/components/ui/Form";
 import { Textarea } from "@/components/ui/Textarea";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { loanModulePage } from "@/features/loan/loan-screen.data";
 import { fetchApplOptions } from "@/features/master/appl-options";
-import { fetchStaffList } from "@/features/master/staff/services/staff-client";
+import { StaffSelector } from "@/features/lookups";
 import { useBusinessDay } from "@/features/auth/hooks/useBusinessDay";
 import { apiDateToIso } from "@/lib/date-format";
 import {
@@ -57,11 +57,19 @@ import type {
 import {
   areAllChecklistItemsVerified,
   buildInspectionFormData,
+  buildInspectionPayload,
   checklistFromInspection,
   emptyInspectionChecklist,
   extractInspectionFieldErrors,
   INSPECTION_CHECKLIST_FIELDS,
   INSPECTION_PHOTO_ACCEPT,
+  INSPECTION_EVIDENCE_ACCEPT,
+  INSPECTION_EVIDENCE_LIMIT,
+  FINDING_FIELDS,
+  inspectionFindingDraft,
+  inspectionGpsConsent,
+  validateInspectionEvidence,
+  type GpsConsent,
   type FieldVerificationDraft,
   type InspectionChecklistState,
   validateFieldVerificationDraft,
@@ -80,6 +88,15 @@ function resultTone(cd: number | null | undefined): BadgeTone {
   return "neutral";
 }
 
+function canRecordVisit(row: LoanInspectionRow) {
+  return !["sanctioned", "disbursed", "approved", "rejected"].includes(row.stage) &&
+    (row.appl_status_cd == null || [1, 4].includes(row.appl_status_cd));
+}
+
+function todayInIndia() {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format();
+}
+
 type LosFieldVerificationViewProps = {
   isHead?: boolean;
   branchId?: number | null;
@@ -93,6 +110,8 @@ export function LosFieldVerificationView({
 }: LosFieldVerificationViewProps) {
   const t = useTranslations("loanModule.screens.fieldVerification");
   const tCommon = useTranslations("common");
+  const tHousehold = useTranslations("los.applications.workspace.householdContract");
+  const tProject = useTranslations("los.applications.workspace.projects");
   const format = useFormatter();
 
   const checklistGroupId = useId();
@@ -117,6 +136,18 @@ export function LosFieldVerificationView({
   // Two-column workspace state
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [editingInspectionId, setEditingInspectionId] = useState<number | null>(null);
+  const [originalVisit, setOriginalVisit] = useState<LoanInspectionRow | null>(null);
+  const [readOnlyVisit, setReadOnlyVisit] = useState(false);
+  const [findings, setFindings] = useState(() => inspectionFindingDraft());
+  const [gpsConsent, setGpsConsent] = useState<GpsConsent>("");
+  const [evidence, setEvidence] = useState<File[]>([]);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [uncertainVisit, setUncertainVisit] = useState<{ applicationId: number; knownIds: number[] } | null>(null);
+  const [checkingHistory, setCheckingHistory] = useState(false);
+  const [historyReviewed, setHistoryReviewed] = useState(false);
+  const visitLoad = useRef<AbortController | null>(null);
+  const listLoad = useRef<AbortController | null>(null);
+  const locationAttempt = useRef(0);
   const [pendingApps, setPendingApps] = useState<LoanInspectionRow[]>([]);
   const [loadingPendingApps, setLoadingPendingApps] = useState(false);
   const [inspectAppId, setInspectAppId] = useState("");
@@ -125,6 +156,7 @@ export function LosFieldVerificationView({
   const { businessDate } = useBusinessDay();
   const [inspectionDate, setInspectionDate] = useState(businessDate);
   const [scheduleVisitDate, setScheduleVisitDate] = useState("");
+  const [inheritedScheduleDate, setInheritedScheduleDate] = useState("");
   const prevBusinessDateRef = useRef(businessDate);
 
   useEffect(() => {
@@ -148,7 +180,6 @@ export function LosFieldVerificationView({
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [hasExistingPhoto, setHasExistingPhoto] = useState(false);
-  const [existingPhotoCleared, setExistingPhotoCleared] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
   const [gpsSetting, setGpsSetting] = useState<"enabled" | "disabled" | "unknown">("unknown");
@@ -157,7 +188,6 @@ export function LosFieldVerificationView({
   const [appTimeline, setAppTimeline] = useState<LoanApplicationTimelineEvent[]>([]);
   const [loadingOverview, setLoadingOverview] = useState(false);
 
-  const [staffOptions, setStaffOptions] = useState<{ value: string; label: string }[]>([]);
   const [resultOptions, setResultOptions] = useState<{ value: string; label: string }[]>([]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -183,23 +213,6 @@ export function LosFieldVerificationView({
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchStaffList({ page: 1, perPage: 200, status: 1 })
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setStaffOptions(
-            res.items.map((s) => ({
-              value: String(s.staffId),
-              label: s.employeeCode
-                ? `${s.fullName} (${s.employeeCode})`
-                : s.fullName,
-            })),
-          );
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setStaffOptions([]);
-      });
-
     fetchApplOptions(OPT_INSPECTION_RESULT)
       .then((opts) => {
         if (!controller.signal.aborted) {
@@ -235,6 +248,9 @@ export function LosFieldVerificationView({
   );
 
   const load = useCallback(async () => {
+    listLoad.current?.abort();
+    const controller = new AbortController();
+    listLoad.current = controller;
     setLoading(true);
     setLoadError(null);
     try {
@@ -250,7 +266,7 @@ export function LosFieldVerificationView({
         fetchLoanInspections({
           page,
           per_page: pageSize,
-          pending_only: pendingOnly || undefined,
+          pending_only: pendingOnly,
           branch_id: resolvedBranchId,
           fo_id: applied.foId ? Number(applied.foId) : undefined,
           inspection_result_cd:
@@ -260,7 +276,7 @@ export function LosFieldVerificationView({
           from_date: applied.fromDate || undefined,
           to_date: applied.toDate || undefined,
           keyword: applied.search || undefined,
-        }),
+        }, controller.signal),
         pendingOnly
           ? Promise.resolve(null)
           : fetchLoanInspections({
@@ -268,9 +284,10 @@ export function LosFieldVerificationView({
               per_page: 1,
               pending_only: true,
               branch_id: resolvedBranchId,
-            }).catch(() => null),
+            }, controller.signal).catch(() => null),
       ]);
 
+      if (controller.signal.aborted) return;
       const items = Array.isArray(result?.items) ? result.items : [];
       setRows(items);
       setTotal(result?.total ?? items.length);
@@ -280,6 +297,7 @@ export function LosFieldVerificationView({
         setPendingTotal(pendingSnap.total ?? 0);
       }
     } catch (err: unknown) {
+      if (controller.signal.aborted) return;
       setLoadError(
         isLosClientError(err)
           ? err.message
@@ -290,7 +308,7 @@ export function LosFieldVerificationView({
       setRows([]);
       setTotal(0);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [applied, branchId, isHead, page, pageSize, t]);
 
@@ -306,7 +324,7 @@ export function LosFieldVerificationView({
     const timer = setTimeout(() => {
       void load();
     }, 0);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); listLoad.current?.abort(); };
   }, [load]);
 
   const loadApplicationOverview = useCallback(
@@ -365,8 +383,34 @@ export function LosFieldVerificationView({
     return { positive, negative, reinspect };
   }, [rows]);
 
-  const openWorkspace = async (row?: LoanInspectionRow, editMode = false) => {
+  useEffect(() => () => visitLoad.current?.abort(), []);
+
+  const openWorkspace = async (row?: LoanInspectionRow, editMode = false, readOnly = false) => {
+    visitLoad.current?.abort();
+    const controller = new AbortController();
+    visitLoad.current = controller;
     const isEdit = Boolean(editMode && row?.inspection_id);
+    if (isEdit && row?.inspection_id) {
+      const id = row.inspection_id;
+      try {
+        const result = await fetchLoanInspections({ inspection_id: id, branch_id: row.branch_id, pending_only: false, per_page: 1, page: 1 }, controller.signal);
+        if (controller.signal.aborted) return;
+        const saved = result.items.find((visit) => visit.inspection_id === id);
+        if (!saved || saved.loan_application_id !== row.loan_application_id) throw new Error(t("visit.loadError"));
+        row = saved;
+      } catch (error) {
+        if (!controller.signal.aborted) setLoadError(isLosClientError(error) ? error.message : t("visit.loadError"));
+        return;
+      }
+    }
+    setLoadError(null);
+    locationAttempt.current += 1;
+    setReadOnlyVisit(readOnly);
+    setOriginalVisit(isEdit ? row ?? null : null);
+    setFindings(inspectionFindingDraft(isEdit ? row?.verification_details : null));
+    setGpsConsent(inspectionGpsConsent(isEdit ? row?.gps_consent : null));
+    setEvidence([]);
+    setEvidenceError(null);
     setEditingInspectionId(isEdit && row?.inspection_id ? row.inspection_id : null);
     setInspectAppId(row ? String(row.loan_application_id) : "");
     setCustomerId(row?.customer_id ?? null);
@@ -377,20 +421,15 @@ export function LosFieldVerificationView({
         : businessDate;
     setInspectionDate(parsedDate);
     setScheduleVisitDate(
-      isEdit && row?.schedule_visit_date
-        ? (apiDateToIso(row.schedule_visit_date)?.slice(0, 10) ?? "")
+      (row?.schedule_visit_date || (!isEdit && row?.default_schedule_visit_date))
+        ? (apiDateToIso(row?.schedule_visit_date ?? row?.default_schedule_visit_date)?.slice(0, 10) ?? "")
         : "",
     );
+    setInheritedScheduleDate(!isEdit ? (apiDateToIso(row?.schedule_visit_date ?? row?.default_schedule_visit_date)?.slice(0, 10) ?? "") : "");
 
     setFoId(row?.fo_id ? String(row.fo_id) : "");
     setChecklist(isEdit ? checklistFromInspection(row) : emptyInspectionChecklist());
-    setRecommendedAmount(
-      row?.recommended_amount != null
-        ? String(row.recommended_amount)
-        : row?.appl_amount != null
-          ? String(row.appl_amount)
-          : "",
-    );
+    setRecommendedAmount(isEdit && row?.recommended_amount != null ? String(row.recommended_amount) : "");
     setInspectionResultCd(
       isEdit && row?.inspection_result_cd ? String(row.inspection_result_cd) : "1",
     );
@@ -402,7 +441,6 @@ export function LosFieldVerificationView({
     setPhotoPreviewUrl(null);
     setPhotoError(null);
     setHasExistingPhoto(Boolean(isEdit && row?.inspection_id && (row?.photo_url || row?.photo_path)));
-    setExistingPhotoCleared(false);
     setFieldErrors({});
     setFormError(null);
     setWorkspaceOpen(true);
@@ -420,12 +458,12 @@ export function LosFieldVerificationView({
           per_page: 100,
           pending_only: true,
           branch_id: resolvedBranchId,
-        });
-        setPendingApps(Array.isArray(res.items) ? res.items : []);
+        }, controller.signal);
+        if (!controller.signal.aborted) setPendingApps(Array.isArray(res.items) ? res.items : []);
       } catch {
-        setPendingApps([]);
+        if (!controller.signal.aborted) { setPendingApps([]); setFormError(t("visit.loadError")); }
       } finally {
-        setLoadingPendingApps(false);
+        if (!controller.signal.aborted) setLoadingPendingApps(false);
       }
     } else {
       setPendingApps([row]);
@@ -433,6 +471,8 @@ export function LosFieldVerificationView({
   };
 
   const handleGetCurrentLocation = () => {
+    if (gpsConsent !== "1") return;
+    const attempt = ++locationAttempt.current;
     setGpsStatusMsg(null);
     setFieldErrors((prev) => {
       const next = { ...prev };
@@ -451,11 +491,13 @@ export function LosFieldVerificationView({
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (attempt !== locationAttempt.current) return;
         setLatitude(pos.coords.latitude.toFixed(6));
         setLongitude(pos.coords.longitude.toFixed(6));
         setGpsStatusMsg(null);
       },
       (err) => {
+        if (attempt !== locationAttempt.current) return;
         setGpsStatusMsg(t("modal.geoDenied", { message: err.message || t("dash") }));
       },
       { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
@@ -484,26 +526,28 @@ export function LosFieldVerificationView({
     }
     setPhotoFile(file);
     setPhotoPreviewUrl(URL.createObjectURL(file));
-    setExistingPhotoCleared(false);
   };
 
   const handleSaveInspection = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (submitLockRef.current) return;
+    if (readOnlyVisit || submitLockRef.current || uncertainVisit?.applicationId === Number(inspectAppId)) return;
     setFormError(null);
     setFieldErrors({});
 
     const selectedPending = pendingApps.find(
       (row) => String(row.loan_application_id) === inspectAppId,
     );
-    const appliedAmt = appDetail?.appl_amount ?? selectedPending?.appl_amount ?? null;
+    const currentDetail = appDetail?.application_id === Number(inspectAppId) ? appDetail : null;
+    const appliedAmt = currentDetail?.appl_amount ?? selectedPending?.appl_amount ?? null;
+    const gpsRequired = (originalVisit ?? selectedPending)?.is_gps_consent_required;
 
     const draft: FieldVerificationDraft = {
       inspectionId: editingInspectionId,
       loanApplicationId: inspectAppId,
-      customerId: appDetail?.cust_id_primary ?? customerId,
+      customerId: customerId ?? currentDetail?.cust_id_primary ?? null,
       inspectionDate,
       scheduleVisitDate,
+      inheritedScheduleDate: editingInspectionId ? undefined : inheritedScheduleDate,
       foId,
       inspectionResultCd,
       recommendedAmount,
@@ -513,18 +557,25 @@ export function LosFieldVerificationView({
       checklist,
       photoFile,
       hasExistingPhoto,
-      existingPhotoCleared,
+      gpsConsent,
+      findings,
+      evidence,
+      original: originalVisit,
     };
 
     const validationCodes = validateFieldVerificationDraft(draft, {
       appliedAmount: appliedAmt,
-      gpsRequired: gpsSetting === "enabled",
+      gpsRequired: gpsRequired == null ? gpsSetting === "enabled" : gpsRequired === true || gpsRequired === 1,
+      applicationDate: currentDetail?.application_date ?? selectedPending?.application_date,
+      maxScheduleDate: currentDetail?.default_schedule_visit_date ?? selectedPending?.default_schedule_visit_date ?? originalVisit?.default_schedule_visit_date,
+      today: todayInIndia(),
     });
 
     if (Object.keys(validationCodes).length > 0) {
       const mapped: Record<string, string> = {};
       for (const [k, code] of Object.entries(validationCodes)) {
-        mapped[k] = t(`validation.${code}`);
+        mapped[k] = ["consentRequired", "findingRequired", "findingCount", "findingAmount", "findingEarning", "visitDateRange", "scheduleDateRange", "notesLength"].includes(code)
+          ? t(`visit.${code}`) : t(`validation.${code}`);
       }
       setFieldErrors(mapped);
       setFormError(Object.values(mapped)[0] ?? t("modal.errors.saveFailed"));
@@ -533,12 +584,20 @@ export function LosFieldVerificationView({
 
     submitLockRef.current = true;
     setSubmitting(true);
+    const applicationId = Number(inspectAppId);
+    let knownIds: number[] | null = null;
     try {
-      const formData = buildInspectionFormData(draft);
+      if (!editingInspectionId) {
+        const history = await fetchLoanInspections({ application_id: applicationId, pending_only: false, page: 1, per_page: 50 });
+        knownIds = history.items.flatMap((visit) => visit.inspection_id ? [visit.inspection_id] : []);
+      }
+      const payload = photoFile || evidence.length ? buildInspectionFormData(draft) : buildInspectionPayload(draft);
       const saved = await saveLoanInspection(
-        formData,
+        payload,
         editingInspectionId ? "edit" : "add",
       );
+      if (!saved?.inspection_id || saved.loan_application_id !== applicationId) throw new Error(t("visit.historyUnconfirmed"));
+      knownIds = null;
 
       setToastMessage(t("toast.saved"));
       await Promise.all([
@@ -547,6 +606,10 @@ export function LosFieldVerificationView({
       ]);
       setWorkspaceOpen(false);
     } catch (err: unknown) {
+      if (knownIds && (!isLosClientError(err) || err.code === "SERVER" || err.status === 0 || err.status === 408 || err.status >= 500)) {
+        setUncertainVisit({ applicationId, knownIds });
+        setHistoryReviewed(false);
+      }
       if (isLosClientError(err) && err.details) {
         setFieldErrors(extractInspectionFieldErrors(err.details));
       }
@@ -560,6 +623,29 @@ export function LosFieldVerificationView({
     } finally {
       submitLockRef.current = false;
       setSubmitting(false);
+    }
+  };
+
+  const checkVisitHistory = async () => {
+    if (!uncertainVisit || checkingHistory) return;
+    setCheckingHistory(true);
+    try {
+      const { items } = await fetchLoanInspections({ application_id: uncertainVisit.applicationId, pending_only: false, page: 1, per_page: 50 });
+      const saved = items.find((visit) => visit.inspection_id && !uncertainVisit.knownIds.includes(visit.inspection_id));
+      if (saved) {
+        setHistoryReviewed(false);
+        setUncertainVisit(null);
+        await openWorkspace(saved, true, true);
+        void load();
+      } else {
+        setHistoryReviewed(true);
+        setFormError(t("visit.historyUnconfirmed"));
+      }
+    } catch (error) {
+      setHistoryReviewed(false);
+      setFormError(isLosClientError(error) ? error.message : t("visit.loadError"));
+    } finally {
+      setCheckingHistory(false);
     }
   };
 
@@ -596,7 +682,7 @@ export function LosFieldVerificationView({
               {row.member_name || t("dash")}
             </span>
             <span className="text-[11px] text-muted">
-              {[row.scheme_name, row.branch_name].filter(Boolean).join(" · ") ||
+              {[row.member_code, row.group_name, row.scheme_name, row.branch_name].filter(Boolean).join(" · ") ||
                 t("dash")}
             </span>
           </div>
@@ -635,7 +721,7 @@ export function LosFieldVerificationView({
         header: t("columns.result"),
         cell: (row) => (
           <div>
-            {row.inspection_result_cd ? (
+            {row.inspection_result_cd && row.verification_status !== "pending" ? (
               <Badge tone={resultTone(row.inspection_result_cd)} caps>
                 {row.inspection_result || t("resultFallback")}
               </Badge>
@@ -674,10 +760,16 @@ export function LosFieldVerificationView({
       : [];
   const allChecksTicked = areAllChecklistItemsVerified(checklist);
   const protectedPhotoSrc =
-    editingInspectionId && hasExistingPhoto && !existingPhotoCleared
+    editingInspectionId && hasExistingPhoto
       ? getLoanInspectionPhotoUrl(editingInspectionId)
       : null;
   const activePreviewSrc = photoPreviewUrl ?? protectedPhotoSrc;
+  const consentRequired = (originalVisit ?? selectedPendingRow)?.is_gps_consent_required;
+  const needsConsent = consentRequired == null ? gpsSetting === "enabled" : consentRequired === true || consentRequired === 1;
+  const isAwaitingHistory = uncertainVisit?.applicationId === currentAppIdNum;
+  const earliestVisit = apiDateToIso(effectiveDetail?.application_date ?? selectedPendingRow?.application_date)?.slice(0, 10) ?? undefined;
+  const scheduleLimit = apiDateToIso(effectiveDetail?.default_schedule_visit_date ?? selectedPendingRow?.default_schedule_visit_date ?? originalVisit?.default_schedule_visit_date)?.slice(0, 10) ?? undefined;
+  const originalSchedule = apiDateToIso(originalVisit?.schedule_visit_date)?.slice(0, 10);
 
   return (
     <ModulePageShell page={pageMeta}>
@@ -793,15 +885,18 @@ export function LosFieldVerificationView({
               header: t("columns.actions"),
               render: (row) => (
                 <div className="flex flex-wrap gap-1.5">
-                  <Button
+                  {canRecordVisit(row) ? <Button
                     type="button"
                     size="sm"
                     icon={UserCheck}
                     onClick={() => void openWorkspace(row, false)}
                   >
                     {row.inspection_id ? t("actions.reInspect") : t("actions.inspect")}
-                  </Button>
-                  {row.inspection_id && row.appl_status_cd !== 2 && row.appl_status_cd !== 3 ? (
+                  </Button> : null}
+                  {row.inspection_id ? <Button type="button" size="sm" variant="secondary" onClick={() => void openWorkspace(row, true, true)}>
+                    {t("visit.view")}
+                  </Button> : null}
+                  {row.inspection_id && canRecordVisit(row) ? (
                     <Button
                       type="button"
                       size="sm"
@@ -829,13 +924,14 @@ export function LosFieldVerificationView({
                 variant="secondary"
                 size="sm"
                 icon={ArrowLeft}
+                disabled={submitting || checkingHistory}
                 onClick={() => setWorkspaceOpen(false)}
               >
                 {t("workspace.backToQueue")}
               </Button>
               <div>
                 <h2 className="text-sm font-bold text-foreground">
-                  {t("workspace.entryTitle")}
+                  {t(readOnlyVisit ? "visit.view" : "workspace.entryTitle")}
                 </h2>
                 <p className="text-xs text-muted">{t("modal.subtitle")}</p>
               </div>
@@ -848,10 +944,22 @@ export function LosFieldVerificationView({
           </div>
 
           {formError ? <Alert tone="error">{formError}</Alert> : null}
+          {isAwaitingHistory ? <Alert tone="warning">
+            <p>{t("visit.historyUnconfirmed")}</p>
+            <Button type="button" size="sm" variant="secondary" onClick={() => void checkVisitHistory()} loading={checkingHistory} disabled={checkingHistory}>
+              {t("visit.checkHistory")}
+            </Button>
+            {historyReviewed ? <Button className="ms-2" type="button" size="sm" variant="secondary" disabled={checkingHistory} onClick={() => {
+              if (!window.confirm(t("visit.confirmRetry"))) return;
+              setUncertainVisit(null);
+              setHistoryReviewed(false);
+              setFormError(null);
+            }}>{t("visit.retryVisit")}</Button> : null}
+          </Alert> : null}
 
           <div className="grid min-w-0 gap-4 xl:grid-cols-12 xl:items-start">
             {/* LEFT COLUMN: Verification Entry, Checklist, Photo & GPS */}
-            <div className="min-w-0 space-y-4 xl:col-span-7">
+            <fieldset disabled={readOnlyVisit || submitting || isAwaitingHistory} className="min-w-0 space-y-4 xl:col-span-7">
               <div className="rounded-xl border border-border bg-surface p-4 shadow-xs space-y-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <SelectField
@@ -870,43 +978,60 @@ export function LosFieldVerificationView({
                     ]}
                     disabled={loadingPendingApps || Boolean(editingInspectionId)}
                     onChange={(val) => {
+                      if (val === inspectAppId) return;
+                      locationAttempt.current += 1;
                       setInspectAppId(val);
+                      const pending = pendingApps.find((item) => String(item.loan_application_id) === val);
+                      setScheduleVisitDate(apiDateToIso(pending?.schedule_visit_date ?? pending?.default_schedule_visit_date)?.slice(0, 10) ?? "");
+                      setInheritedScheduleDate(apiDateToIso(pending?.schedule_visit_date ?? pending?.default_schedule_visit_date)?.slice(0, 10) ?? "");
+                      setFindings(inspectionFindingDraft());
+                      setChecklist(emptyInspectionChecklist());
+                      setGpsConsent("");
+                      setLatitude("");
+                      setLongitude("");
+                      setGpsStatusMsg(null);
+                      setPhotoFile(null);
+                      setPhotoPreviewUrl(null);
+                      setPhotoError(null);
+                      setEvidence([]);
+                      setEvidenceError(null);
+                      setFieldErrors({});
+                      setInspectionNotes("");
+                      setInspectionResultCd("1");
                       const selected = pendingApps.find(
                         (row) => String(row.loan_application_id) === val,
                       );
-                      if (selected) {
-                        setCustomerId(selected.customer_id);
-                        if (selected.fo_id) setFoId(String(selected.fo_id));
-                        if (selected.appl_amount != null) {
-                          setRecommendedAmount(String(selected.appl_amount));
-                        }
-                      }
+                      setCustomerId(selected?.customer_id ?? null);
+                      setFoId(selected?.fo_id ? String(selected.fo_id) : "");
+                      setRecommendedAmount("");
                     }}
                   />
-                  <TextField
+                  <DateField
                     label={t("modal.inspectionDate")}
-                    type="date"
+                    min={earliestVisit}
+                    max={todayInIndia()}
                     value={inspectionDate}
                     required
                     error={fieldErrors.inspection_date}
                     onChange={setInspectionDate}
                   />
-                  <TextField
+                  <DateField
                     label={t("workspace.scheduleVisitDate")}
-                    type="date"
+                    min={earliestVisit}
+                    max={scheduleLimit ? [originalSchedule, inheritedScheduleDate, scheduleLimit].filter((value): value is string => Boolean(value)).sort().at(-1) : undefined}
                     value={scheduleVisitDate}
                     error={fieldErrors.schedule_visit_date}
                     onChange={setScheduleVisitDate}
                   />
-                  <SelectField
+                  <StaffSelector
                     label={t("modal.officer")}
                     value={foId}
                     required
+                    branchId={effectiveDetail?.branch_id ?? selectedPendingRow?.branch_id ?? branchId}
+                    isFieldStaff={1}
+                    disabled={!selectedPendingRow && !effectiveDetail}
                     error={fieldErrors.fo_id}
-                    options={[
-                      { value: "", label: t("modal.officerPlaceholder") },
-                      ...staffOptions,
-                    ]}
+                    placeholder={t("modal.officerPlaceholder")}
                     onChange={setFoId}
                   />
                   <SelectField
@@ -943,10 +1068,30 @@ export function LosFieldVerificationView({
                     value={inspectionNotes}
                     placeholder={t("modal.notesPlaceholder")}
                     rows={3}
+                    maxLength={5000}
                     onChange={(e) => setInspectionNotes(e.target.value)}
                   />
                 </FormField>
               </div>
+
+              <section className="space-y-3 rounded-xl border border-border bg-surface p-4">
+                <h3 className="text-sm font-semibold">{t("visit.findings")}</h3>
+                <p className="text-xs text-muted">{t("visit.findingsHelp")}</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {FINDING_FIELDS.map((key) => (
+                    <TextField
+                      key={key}
+                      label={t(`visit.${key}`)}
+                      value={findings[key]}
+                      required={!readOnlyVisit && inspectionResultCd === "1" && key !== "residence_status"}
+                      error={fieldErrors[`verification_details.${key}`]}
+                      restrict={key === "family_member" || key === "earning_member" ? "digits"
+                        : key === "monthly_income" || key === "monthly_expenses" || key === "existing_loan_emi" ? "decimal" : undefined}
+                      onChange={(value) => setFindings((prior) => ({ ...prior, [key]: value }))}
+                    />
+                  ))}
+                </div>
+              </section>
 
               {/* Mandatory 5-Item Verification Checklist */}
               <div
@@ -1065,7 +1210,7 @@ export function LosFieldVerificationView({
                   >
                     {activePreviewSrc ? t("workspace.replacePhoto") : t("workspace.chooseFile")}
                   </Button>
-                  {activePreviewSrc ? (
+                  {photoFile ? (
                     <Button
                       type="button"
                       variant="secondary"
@@ -1075,7 +1220,6 @@ export function LosFieldVerificationView({
                         setPhotoFile(null);
                         setPhotoPreviewUrl(null);
                         setPhotoError(null);
-                        setExistingPhotoCleared(true);
                       }}
                     >
                       {t("workspace.removePhoto")}
@@ -1102,6 +1246,33 @@ export function LosFieldVerificationView({
                     )}
                   </div>
                 ) : null}
+                <div className="space-y-2 border-t border-border pt-3">
+                  <FormField label={t("visit.evidence")} error={evidenceError || fieldErrors.evidence || Object.entries(fieldErrors).find(([key]) => key.startsWith("evidence."))?.[1]}>
+                    {!readOnlyVisit ? <input type="file" multiple accept={INSPECTION_EVIDENCE_ACCEPT} className="block w-full text-sm"
+                      onChange={(event) => {
+                        const selected = Array.from(event.target.files ?? []);
+                        event.target.value = "";
+                        const total = selected.length + evidence.length + (originalVisit?.evidence_files?.length ?? 0);
+                        if (total > INSPECTION_EVIDENCE_LIMIT || selected.some((file) => !validateInspectionEvidence(file).valid)) {
+                          setEvidenceError(t("visit.evidenceInvalid"));
+                          return;
+                        }
+                        setEvidenceError(null);
+                        setEvidence((previous) => [...previous, ...selected]);
+                      }} /> : null}
+                  </FormField>
+                  {editingInspectionId && originalVisit?.evidence_files?.length ? <ul className="space-y-1 text-sm">
+                    {originalVisit.evidence_files.map((file, index) => <li key={index}>
+                      <a className="break-all text-brand-ink underline" href={getLoanInspectionPhotoUrl(editingInspectionId, index)}>{file.name}</a>
+                    </li>)}
+                  </ul> : null}
+                  {evidence.length ? <ul className="space-y-1 text-sm">
+                    {evidence.map((file, index) => <li key={index} className="flex items-center justify-between gap-2">
+                      <span className="break-all">{file.name}</span>
+                      <Button type="button" icon={Trash2} size="sm" variant="secondary" aria-label={t("visit.removeEvidence", { name: file.name })} onClick={() => setEvidence((previous) => previous.filter((_, position) => position !== index))} />
+                    </li>)}
+                  </ul> : null}
+                </div>
               </div>
 
               {/* GPS Capture Section */}
@@ -1113,11 +1284,7 @@ export function LosFieldVerificationView({
                       {t("modal.gpsTitle")}
                     </span>
                     <p className="text-xs text-muted">
-                      {gpsSetting === "enabled"
-                        ? t("workspace.gpsRequiredNote")
-                        : gpsSetting === "disabled"
-                          ? t("workspace.gpsOptionalNote")
-                          : t("workspace.gpsUnknownNote")}
+                      {t(needsConsent ? "visit.consentRequired" : "visit.consentOptional")}
                     </p>
                     <p className="text-[11px] text-muted">
                       {t("workspace.gpsPermissionHint")}
@@ -1127,17 +1294,31 @@ export function LosFieldVerificationView({
                     type="button"
                     size="sm"
                     variant="secondary"
+                    disabled={gpsConsent !== "1"}
                     onClick={handleGetCurrentLocation}
                   >
                     {gpsStatusMsg ? t("workspace.retryGps") : t("modal.captureGps")}
                   </Button>
                 </div>
 
-                {gpsStatusMsg || fieldErrors.gps ? (
-                  <Alert tone="error">{fieldErrors.gps || gpsStatusMsg}</Alert>
+                <SelectField
+                  label={t("visit.consent")}
+                  value={gpsConsent}
+                  required={needsConsent}
+                  error={fieldErrors.gps_consent}
+                  options={[{ value: "", label: t("visit.consentChoose") }, { value: "1", label: t("visit.consentGiven") }, { value: "0", label: t("visit.consentDeclined") }]}
+                  onChange={(value) => {
+                    locationAttempt.current += 1;
+                    setGpsConsent(value === "0" || value === "1" ? value : "");
+                    setGpsStatusMsg(null);
+                    if (value !== "1") { setLatitude(""); setLongitude(""); }
+                  }}
+                />
+                {gpsStatusMsg || fieldErrors.gps || fieldErrors.latitude || fieldErrors.longitude ? (
+                  <Alert tone="error">{fieldErrors.gps || fieldErrors.latitude || fieldErrors.longitude || gpsStatusMsg}</Alert>
                 ) : null}
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {gpsConsent === "1" || (readOnlyVisit && latitude && longitude) ? <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <TextField
                     label={t("modal.latitude")}
                     value={latitude}
@@ -1150,9 +1331,9 @@ export function LosFieldVerificationView({
                     placeholder={t("modal.longitudePlaceholder")}
                     onChange={setLongitude}
                   />
-                </div>
+                </div> : null}
               </div>
-            </div>
+            </fieldset>
 
             {/* RIGHT COLUMN: Read-Only Verified Application Overview */}
             <aside className="min-w-0 space-y-4 xl:col-span-5">
@@ -1284,6 +1465,22 @@ export function LosFieldVerificationView({
                   <p className="text-xs text-muted">{t("modal.applicationPlaceholder")}</p>
                 )}
 
+                {effectiveDetail?.household ? <section className="space-y-2 border-t border-border pt-3">
+                  <h4 className="text-xs font-semibold">{tHousehold("title")}</h4>
+                  <dl className="grid grid-cols-2 gap-2 text-xs">
+                    {(["family_member", "earning_member", "monthly_income", "monthly_expenses", "existing_loan_emi"] as const).map((key) => {
+                      const value = effectiveDetail.household?.[key];
+                      return <div key={key}><dt className="text-muted">{tHousehold(key)}</dt>
+                        <dd className="font-medium">{key === "family_member" || key === "earning_member" ? value ?? t("dash") : money(value)}</dd></div>;
+                    })}
+                  </dl>
+                </section> : null}
+                {effectiveDetail?.project ? <section className="space-y-1 border-t border-border pt-3 text-xs">
+                  <h4 className="font-semibold">{tProject("projectName")}</h4>
+                  <p className="break-words font-medium">{effectiveDetail.project.project_name}</p>
+                  {effectiveDetail.project.business_activity ? <p className="break-words text-muted">{effectiveDetail.project.business_activity}</p> : null}
+                  {effectiveDetail.project.project_address ? <p className="break-words text-muted">{effectiveDetail.project.project_address}</p> : null}
+                </section> : null}
                 {effectiveTimeline.length > 0 ? (
                   <div className="border-t border-border pt-3 space-y-1.5">
                     {effectiveTimeline.slice(-3).map((evt) => (
@@ -1309,14 +1506,14 @@ export function LosFieldVerificationView({
             >
               {tCommon("cancel")}
             </Button>
-            <Button
+            {!readOnlyVisit ? <Button
               type="submit"
               icon={ShieldCheck}
               loading={submitting}
-              disabled={submitting}
+              disabled={submitting || isAwaitingHistory}
             >
               {t("modal.submit")}
-            </Button>
+            </Button> : null}
           </div>
         </form>
       )}

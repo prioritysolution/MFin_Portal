@@ -100,9 +100,20 @@ export async function POST(request: Request) {
   return withRequestSessionCache(async () => {
   try {
     const user = await requireSessionUser();
-    const body = (await request.json()) as Record<string, unknown> & {
+    const multipart = request.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data");
+    const form = multipart ? await request.formData() : null;
+    const body = (form ? JSON.parse(String(form.get("payload") ?? "null")) : await request.json()) as Record<string, unknown> & {
       action?: "status" | "save";
     };
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new ApiError({ status: 422, code: "VALIDATION", message: "Invalid member request" });
+    for (const kind of ["photo", "signature"] as const) {
+      const file = form?.get(kind);
+      if (file == null) continue;
+      if (!(file instanceof File) || !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size <= 0 || file.size > 5 * 1024 * 1024) {
+        throw new ApiError({ status: 422, code: "VALIDATION", message: "Use a JPEG, PNG, or WebP image up to 5 MiB", details: { [kind]: ["Use a JPEG, PNG, or WebP image up to 5 MiB"] } });
+      }
+      body[kind] = file;
+    }
 
     if (body.action === "status") {
       const memberId = Number(body.member_id ?? body.memberId);
@@ -154,6 +165,8 @@ export async function POST(request: Request) {
     }
 
     const savePayload: MemberSaveInput = {
+      ...(input.photo instanceof File ? { photo: input.photo } : {}),
+      ...(input.signature instanceof File ? { signature: input.signature } : {}),
       ...(memberId ? { memberId } : {}),
       memberName,
       genderCd,
@@ -193,6 +206,30 @@ export async function POST(request: Request) {
       statusCd: optionalNumber(String(input.status_cd ?? input.statusCd ?? input.Status_Cd ?? "")) as 1 | 2 | undefined,
       isActive: typeof input.is_active === "boolean" ? input.is_active : typeof input.isActive === "boolean" ? input.isActive : undefined,
     };
+
+    if (memberId) {
+      const aliases: Record<string, string[]> = {
+        fatherName: ["father_name", "fatherName", "Father_Name"], motherName: ["mother_name", "motherName", "Mother_Name"],
+        spouseName: ["spouse_name", "spouseName", "Spouse_Name"], maritalStatusCd: ["marital_status_cd", "maritalStatusCd", "Marital_Status_Cd"],
+        religionCd: ["religion_cd", "religionCd", "Religion_Cd"], casteCd: ["caste_cd", "casteCd", "Caste_Cd"],
+        alternateMobileNo: ["alternate_mobile_no", "alternateMobileNo", "Alternate_Mobile_No"], emailId: ["email_id", "emailId", "Email_Id"],
+        panNo: ["pan_no", "panNo", "Pan_No"], centerId: ["center_id", "centerId", "Center_Id"],
+        joiningDate: ["joining_date", "joiningDate", "Joining_Date"], occupationDetails: ["occupation_details", "occupationDetails", "Occupation_Details"],
+        monthlyIncome: ["monthly_income", "monthlyIncome", "Monthly_Income"], monthlyExpense: ["monthly_expense", "monthlyExpense", "Monthly_Expense"],
+        bankName: ["bank_name", "bankName", "Bank_Name"], bankBranch: ["bank_branch", "bankBranch", "Bank_Branch"],
+        bankAccountNo: ["bank_account_no", "bankAccountNo", "Bank_Account_No"], ifscCode: ["ifsc_code", "ifscCode", "Ifsc_Code"],
+        nomineeName: ["nominee_name", "nomineeName", "Nominee_Name"], nomineeRelation: ["nominee_relation", "nomineeRelation", "Nominee_Relation"],
+        nomineeDob: ["nominee_dob", "nomineeDob", "Nominee_Dob"], nomineeMobile: ["nominee_mobile", "nomineeMobile", "Nominee_Mobile"],
+        photoPath: ["photo_path", "photoPath", "Photo_Path"], signaturePath: ["signature_path", "signaturePath", "Signature_Path"],
+        foId: ["fo_id", "foId", "Fo_Id"], admFees: ["adm_fees", "admFees", "Adm_Fees"], remarks: ["remarks", "Remarks"],
+      };
+      const optional = savePayload as unknown as Record<string, unknown>;
+      for (const [field, keys] of Object.entries(aliases)) {
+        const present = keys.find((key) => Object.hasOwn(input, key));
+        if (!present) delete optional[field];
+        else if (input[present] === null) optional[field] = null;
+      }
+    }
 
     const result = await saveMember(savePayload);
     return NextResponse.json({ success: true, message: "Member saved successfully", data: result });

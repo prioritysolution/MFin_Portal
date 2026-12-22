@@ -5,11 +5,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CheckCircle2, Eye, Save } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
-import { apiDateToIso } from "@/lib/date-format";
-import { bffGet, bffMutate } from "@/lib/client";
+import { apiDateToIso, isoDateToApi } from "@/lib/date-format";
+import { LoanVisitPreferences, visitDateInvalid } from "./LoanVisitPreferences";
+import { bffGet, bffMutate, isBffClientError } from "@/lib/client";
 import type { GeneralSetting } from "@/features/master/general-settings/types/general-settings.types";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { showToast } from "@/components/ui/toast";
 import { SelectField, TextField } from "@/components/ui/Form";
 import { LoanApplicationSkeleton } from "./LoanApplicationSkeleton";
@@ -29,6 +31,7 @@ import {
   fetchBorrowerLookup,
   fetchDepositFreezes,
   fetchLoanApplicationDetail,
+  fetchLoanApplications,
   fetchLoanApplicationBatch,
   fetchLoanApplicationQuote,
   isLosClientError,
@@ -43,6 +46,7 @@ import {
 import type {
   LoanApplicationCharge,
   LoanApplicationDetail,
+  LoanApplicationRow,
   LoanApplicationQuoteInput,
   LoanMemberBatchInput,
   LoanMemberBatchResult,
@@ -68,6 +72,8 @@ import { buildMemberBatchInput, freezeMemberBatch, invalidateMemberQuotes, type 
 import { executeMemberBatch, indexedBatchErrors, memberQuoteTerms, reconcileRecoveredBatch, validationErrorSummary, type BatchAttempt, createBatchRequestId } from "../utils/member-batch-workflow";
 import { loanBatchLookupSchema, type LoanBatchLookup, type LoanBatchRecovery } from "../../schemas/loan-batch-recovery.schema";
 import { verifyQuoteUnchanged } from "../utils/quote-validation";
+import { feePaymentInput, quotedFeeKey, type LoanFeeChoice } from "../../utils/loan-fees";
+import { LoanFeeReceipt, PendingLoanFeeApproval } from "../../components/LoanFeePayment";
 import { emptyHouseholdFields, householdFieldsFromRecord, householdEditChanges, householdReadbackMatches, parseHouseholdFields, type HouseholdFields } from "../utils/loan-household";
 import {
   emptyDisbursementDraft,
@@ -90,7 +96,6 @@ import {
   computeMemberLoanHistorySummary,
   paiseToRupees,
   parseRupeesToPaise,
-  resolveApplicableSlab,
 } from "../utils/loan-calculations";
 import { LoanApplicationHeader } from "./LoanApplicationHeader";
 import {
@@ -149,6 +154,7 @@ const LoanApplicationReview = dynamic(
     import("./LoanApplicationReview").then((m) => m.LoanApplicationReview),
   { ssr: false },
 );
+const SavedLoanDrawer = dynamic(() => import("../../components/LosApplicationDrawer").then((module) => module.LosApplicationDrawer));
 const ConfirmDialog = dynamic(
   () => import("@/components/shared/ConfirmDialog").then((m) => m.ConfirmDialog),
   { ssr: false },
@@ -186,8 +192,11 @@ export function createWorkspaceMemberBatchAttempt(params: {
   branchId: string;
   selectedGroup: Group;
   foId: string;
+  purposeId?: number;
+  defaultTenure?: number;
   remarks: string;
   invalidTermsMessage: string;
+  missingPaymentMessage?: string;
 }): BatchAttempt {
   const scope = `${params.branchId}:${params.selectedGroup.groupId}`;
   const members: LoanMemberBatchDraftMember[] = params.groupMembers.map((member) => {
@@ -197,53 +206,52 @@ export function createWorkspaceMemberBatchAttempt(params: {
       params.schemeSlabs,
       params.applicationDate,
       scope,
-      0,
-      null,
+      params.defaultTenure ?? 0,
+      params.purposeId ?? null,
       true,
     );
     const destination = member.disbursement;
-    if (
-      !terms.quotation ||
-      !terms.duration ||
-      !destination ||
-      ![1, 3, 4].includes(Number(destination.paymentModeCd))
-    ) {
+    if (!terms.quotation || !terms.duration) {
       throw new Error(params.invalidTermsMessage);
     }
+    const fee = terms.quotation.serverDetails?.application_charges_total;
+    const payment = feePaymentInput(fee, quotedFeeKey(member.quoteKey ?? "", fee ?? 0), member.applicationFeeChoice);
+    if ((fee ?? 0) > 0 && !payment) throw new Error(params.missingPaymentMessage ?? params.invalidTermsMessage);
     return {
       customer_id: member.customerId,
+      ecs_mode: member.ecsMode === true,
+      tentative_visit_date: member.tentativeVisitDate || undefined,
       requested_amount: terms.amount,
-      scheme_id: member.memberScheme?.id ?? params.selectedScheme?.id,
-      purpose_id: terms.purpose ?? undefined,
-      appl_tenure: terms.tenure,
+      scheme_id: member.inheritScheme ? undefined : terms.scheme?.id,
+      purpose_id: member.purposeId,
+      appl_tenure: member.inheritTenure ? undefined : terms.tenure,
       repay_duration_cd: terms.duration,
-      payment_mode_cd: Number(destination.paymentModeCd) as 1 | 3 | 4,
-      ...(member.householdEnabled ? { household: parseHouseholdFields(member.householdFields ?? emptyHouseholdFields()) } : {}),
-      beneficiary_name: destination.beneficiaryName,
-      bank_name: destination.bankName,
-      bank_account_no: destination.bankAccountNo,
-      ifsc_code: destination.ifscCode.trim().toUpperCase(),
-      sb_account_id: Number(destination.sbAccountId) || undefined,
+      ...(member.householdEnabled && Object.values(member.householdFields ?? {}).some((value) => value.trim())
+        ? { household: parseHouseholdFields(member.householdFields ?? emptyHouseholdFields()) } : {}),
+      beneficiary_name: destination?.beneficiaryName || destination?.receiverName,
+      bank_account_no: destination?.bankAccountNo,
+      ifsc_code: destination?.ifscCode,
+      sb_account_id: Number(destination?.sbAccountId) || undefined,
+      application_charge_payment: payment,
       ...(member.previousOutstanding != null ? { prev_outs_amt: member.previousOutstanding } : {}),
       remarks: member.remarks?.trim() || undefined,
       cust_id_joint1: member.jointHolders?.[0]?.memberId,
       cust_id_joint2: member.jointHolders?.[1]?.memberId,
-      ...buildIndividualChildren(member.guarantors ?? [], member.mortgages ?? [], member.project ?? emptyProjectDraft()),
+      ...buildIndividualChildren(member.guarantors ?? [], member.mortgages ?? [], member.project ?? emptyProjectDraft(), true),
       ...(member.depositLiens?.length ? { deposit_freezes: member.depositLiens.map((row) => row.freeze) } : {}),
     };
   });
-  const first = members[0]!;
   const payload = buildMemberBatchInput(
     {
       request_id: createBatchRequestId(),
       group_id: params.selectedGroup.groupId,
-      center_id: params.selectedGroup.centerId ?? undefined,
       application_date: params.applicationDate,
       scheme_id: params.selectedScheme?.id,
-      branch_id: Number(params.branchId),
+      branch_id: params.selectedGroup.branchId || Number(params.branchId),
       fo_id: params.foId ? Number(params.foId) : undefined,
-      appl_tenure: first.appl_tenure!,
-      repay_duration_cd: first.repay_duration_cd!,
+      purpose_id: params.purposeId,
+      appl_tenure: params.defaultTenure || undefined,
+      repay_duration_cd: schemeRepaymentDuration(params.selectedScheme) ?? undefined,
       remarks: params.remarks.trim() || undefined,
     },
     members,
@@ -263,6 +271,8 @@ export async function runWorkspaceMemberBatchPersist(
       let detail = await fetchLoanApplicationDetail(id);
       const member = submitted.members.find((item) => item.customer_id === detail.cust_id_primary);
       if (!member) throw new Error("Member read-back mismatch");
+      if ((detail.ecs_mode === undefined && member.ecs_mode === true) || (detail.ecs_mode !== undefined && (detail.ecs_mode === true || detail.ecs_mode === 1 || detail.ecs_mode === "1") !== (member.ecs_mode === true))) throw new Error("Member ECS preference read-back mismatch");
+      if ((detail.tentative_visit_date === undefined && member.tentative_visit_date) || (detail.tentative_visit_date !== undefined && (apiDateToIso(detail.tentative_visit_date)?.slice(0, 10) ?? "") !== (apiDateToIso(member.tentative_visit_date)?.slice(0, 10) ?? ""))) throw new Error("Member visit date read-back mismatch");
       if (member?.household && !householdReadbackMatches(id, member.household, detail.household)) throw new Error("Household read-back mismatch");
       if (detail.scheme_id !== (member.scheme_id ?? submitted.scheme_id) || (member.cust_id_joint1 ?? null) !== (detail.cust_id_joint1 ?? null) || (member.cust_id_joint2 ?? null) !== (detail.cust_id_joint2 ?? null)) throw new Error("Member terms read-back mismatch");
       const children = { guarantors: member.guarantors, mortgages: member.mortgages, project: member.project, deposit_freezes: member.deposit_freezes };
@@ -284,8 +294,8 @@ export async function runWorkspaceMemberBatchPersist(
       mapping,
     };
   } catch (error) {
-    // A 422 on creation is atomic by contract. A read-back failure is not.
-    if (!latestResult && isLosClientError(error) && error.status === 422) {
+    // Validation and branch-scope errors reject the entire request.
+    if (!latestResult && isLosClientError(error) && (error.status === 422 || error.status === 403)) {
       const input = JSON.parse(attempt.frozen) as LoanMemberBatchInput;
       return {
         ok: false,
@@ -320,6 +330,7 @@ export type LoanApplicationWorkspaceProps = {
   defaultBranchName: string;
   recoveryScope?: string | null;
   canApproveProject?: boolean;
+  initialSection?: LoanApplicationSectionKey;
 };
 
 export function LoanApplicationWorkspace({
@@ -330,8 +341,16 @@ export function LoanApplicationWorkspace({
   defaultBranchName,
   recoveryScope = null,
   canApproveProject = false,
+  initialSection = "basic",
 }: LoanApplicationWorkspaceProps) {
   const t = useTranslations("los.applications.workspace");
+  const tFees = useTranslations("loanFees");
+  const tRedesign = useTranslations("loanWorkspaceRedesign");
+  const tVisitPrefs = useTranslations("loanVisitPreferences");
+  const [applicationFeeChoice, setApplicationFeeChoice] = useState<LoanFeeChoice | null>(null);
+  const [createdFeeReceipt, setCreatedFeeReceipt] = useState<import("../../schemas/loan-fee-payment.schema").LoanFeePaymentResult | null>(null);
+  const [createdWithFee, setCreatedWithFee] = useState(false);
+  const tDrawer = useTranslations("los.applications.drawer");
   const tUi = useTranslations("ui");
   const tQuote = useTranslations("los.applications.workspace.quotation");
   const format = useFormatter();
@@ -360,14 +379,39 @@ export function LoanApplicationWorkspace({
   const [editLoadError, setEditLoadError] = useState<string | null>(null);
   const [editBatch, setEditBatch] = useState<LoanBatchRecovery | null>(null);
   const [readBackRequired, setReadBackRequired] = useState(false);
-  const atomicReadBack = useRef<{ borrowerId: number; children: IndividualLoanChildren; household?: import("../../schemas/loan-household.schema").LoanHouseholdInput } | null>(null);
+  const atomicReadBack = useRef<{ borrowerId: number; children: IndividualLoanChildren; ecsMode: boolean; tentativeVisitDate: string; household?: import("../../schemas/loan-household.schema").LoanHouseholdInput } | null>(null);
 
   // Core navigation & mode
   const [appMode, setAppMode] = useState<LoanApplicationMode>("individual");
   const [activeSection, setActiveSection] =
-    useState<LoanApplicationSectionKey>("basic");
+    useState<LoanApplicationSectionKey>(initialSection);
+  const [ecsMode, setEcsMode] = useState(false);
+  const [tentativeVisitDate, setTentativeVisitDate] = useState("");
   const [sidePanel, setSidePanel] = useState<"quotation" | "household" | "disbursement">("quotation");
   const [dirty, setDirty] = useState(false);
+  const tEntry = useTranslations("loanEntryMode");
+  const [entryOptions, setEntryOptions] = useState<{ allowed_entry_tabs: number[]; default_entry_tab: number; show_entry_tabs: boolean } | null>(null);
+  const [entryError, setEntryError] = useState<string | null>(null);
+  const [entryRefresh, setEntryRefresh] = useState(0);
+  useEffect(() => {
+    if (mode !== "create") return;
+    const refresh = () => setEntryRefresh((value) => value + 1);
+    window.addEventListener("mfin:savings-entry-settings-changed", refresh);
+    return () => window.removeEventListener("mfin:savings-entry-settings-changed", refresh);
+  }, [mode]);
+  useEffect(() => {
+    if (mode !== "create") return;
+    const controller = new AbortController();
+    void bffGet<{ allowed_entry_tabs: number[]; default_entry_tab: number; show_entry_tabs: boolean }>("/api/deposits/savings-transactions/entry-options", { signal: controller.signal, dedupeKey: "savings:entry-options", ttlMs: 0, scope: "auth", timeoutMs: 12_000 }).then((options) => {
+      if (!controller.signal.aborted) { setEntryOptions(options); setEntryError(null); }
+    }).catch((error: unknown) => { if (!controller.signal.aborted) { setEntryOptions(null); setEntryError(isBffClientError(error) ? error.message : tEntry("loadError")); } });
+    return () => controller.abort();
+  }, [mode, entryRefresh, tEntry]);
+  useEffect(() => {
+    if (mode !== "create" || !entryOptions || dirty || persistedAppId) return;
+    setAppMode(entryOptions.default_entry_tab === 2 ? "group" : "individual");
+  }, [mode, entryOptions, dirty, persistedAppId]);
+  const entryModeBlocked = mode === "create" && !persistedAppId && Boolean(entryOptions && !entryOptions.allowed_entry_tabs.includes(appMode === "individual" ? 1 : 2));
 
   // Header & terms state
   const [applicationDate, setApplicationDate] = useState(todayIsoDate);
@@ -437,6 +481,9 @@ export function LoanApplicationWorkspace({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [uncertainCreate, setUncertainCreate] = useState(false);
   const [individualRecoveryPending, setIndividualRecoveryPending] = useState(false);
+  const [individualMatches, setIndividualMatches] = useState<{ scope: string; rows: LoanApplicationRow[] } | null>(null);
+  const [checkingIndividual, setCheckingIndividual] = useState(false);
+  const [recoveryApplicationId, setRecoveryApplicationId] = useState<number | null>(null);
   const submissionUncertain = uncertainCreate || (appMode === "individual" && individualRecoveryPending);
   const individualRecoveryKey = mode === "create" && recoveryScope ? `mfin.loan.individual-recovery.v1:${recoveryScope}` : null;
   useEffect(() => {
@@ -453,6 +500,7 @@ export function LoanApplicationWorkspace({
   }, [individualRecoveryKey]);
   const [recoveryRef, setRecoveryRef] = useState<LoanBatchLookup | null>(null);
   const [recoveredBatch, setRecoveredBatch] = useState<LoanBatchRecovery | null>(null);
+  const [receiptViewId, setReceiptViewId] = useState<number | null>(null);
   const [recoveryChecking, setRecoveryChecking] = useState(mode === "create" && Boolean(recoveryScope));
   const [recoveryStorageError, setRecoveryStorageError] = useState(false);
   const [canRetryOriginalBatch, setCanRetryOriginalBatch] = useState(false);
@@ -469,7 +517,7 @@ export function LoanApplicationWorkspace({
   };
   const setAttempt = (next: BatchAttempt | null) => { batchAttemptRef.current = next; setBatchAttempt(next); };
 
-  const recoverBatch = useCallback(async (reference: LoanBatchLookup) => {
+  const recoverBatch = useCallback(async (reference: LoanBatchLookup, expectedMemberIds?: number[]) => {
     setRecoveryChecking(true); setSubmitError(null); setRecoveredBatch(null); setBatchMapping(null);
     try {
       const batch = await fetchLoanApplicationBatch(reference);
@@ -477,6 +525,9 @@ export function LoanApplicationWorkspace({
         const detail = await fetchLoanApplicationDetail(id);
         return { application_id: detail.application_id, cust_id_primary: detail.cust_id_primary, batch_id: detail.batch_id ?? null };
       });
+      if (expectedMemberIds && (mapping.size !== expectedMemberIds.length || expectedMemberIds.some((id) => !mapping.has(id)))) {
+        throw new Error(t("memberBatch.reconcile"));
+      }
       setRecoveredBatch(batch); setBatchMapping(mapping); setSelectedBatchMember(null);
       return "found" as const;
     } catch (error) {
@@ -505,7 +556,8 @@ export function LoanApplicationWorkspace({
           }
         }
       } catch { /* Recovery by request ID remains available if the payload cannot be restored. */ }
-      const status = await recoverBatch(parsed.data);
+      const submitted = restored ? JSON.parse(restored.frozen) as LoanMemberBatchInput : null;
+      const status = await recoverBatch(parsed.data, submitted?.members.map((member) => member.customer_id));
       if (restored && status === "found") setAttempt(null);
       if (restored && status === "notFound") setCanRetryOriginalBatch(true);
     } catch { setRecoveryStorageError(true); setSubmitError(t("memberBatch.recoveryFailed")); setRecoveryChecking(false); } })(); }, 0);
@@ -521,6 +573,8 @@ export function LoanApplicationWorkspace({
   } | null>(null);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [recoveryDialogOpen, setRecoveryDialogOpen] = useState(false);
+  const [rosterOpen, setRosterOpen] = useState(false);
 
   // Household & Disbursement
   const [household, setHousehold] =
@@ -568,6 +622,13 @@ export function LoanApplicationWorkspace({
   const [projectDraft, setProjectDraft] = useState<ProjectFormDraft>(() =>
     emptyProjectDraft(""),
   );
+  useEffect(() => {
+    if (!primaryMember?.memberId) return;
+    const timer = setTimeout(() => setProjectDraft((draft) => draft.memberLocId && draft.locationMemberId !== primaryMember.memberId
+      ? { ...draft, memberLocId: undefined, locationMemberId: undefined, addressTypeCd: null, projectAddress: "" }
+      : draft), 0);
+    return () => clearTimeout(timer);
+  }, [primaryMember?.memberId]);
 
   // Submission & validation feedback
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -576,16 +637,17 @@ export function LoanApplicationWorkspace({
   const [savingChild, setSavingChild] = useState(false);
   const savingLockRef = useRef(false);
   const draftKey = recoveryScope ? `mfin.loan.draft.v1:${recoveryScope}` : null;
-  const [draftAvailable, setDraftAvailable] = useState(false);
+  const [draftAvailable, setDraftAvailable] = useState({ legacy: false, individual: false, group: false });
+  const [draftSource, setDraftSource] = useState<string | null>(null);
   const [draftBusy, setDraftBusy] = useState(false);
   const draftGeneration = useRef(0);
   useEffect(() => {
     if (mode !== "create" || !draftKey) return;
-    const timer = setTimeout(() => { try { setDraftAvailable(Boolean(sessionStorage.getItem(draftKey))); } catch { /* storage can be disabled */ } }, 0);
+    const timer = setTimeout(() => { try { setDraftAvailable({ legacy: Boolean(sessionStorage.getItem(draftKey)), individual: Boolean(sessionStorage.getItem(`${draftKey}:individual`)), group: Boolean(sessionStorage.getItem(`${draftKey}:group`)) }); } catch { /* storage can be disabled */ } }, 0);
     const clearOnLogout = () => {
       draftGeneration.current += 1;
-      try { sessionStorage.removeItem(draftKey); if (recoveryPayloadKey) sessionStorage.removeItem(recoveryPayloadKey); } catch { /* storage can be disabled */ }
-      setDraftAvailable(false);
+      try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(`${draftKey}:individual`); sessionStorage.removeItem(`${draftKey}:group`); if (recoveryPayloadKey) sessionStorage.removeItem(recoveryPayloadKey); } catch { /* storage can be disabled */ }
+      setDraftAvailable({ legacy: false, individual: false, group: false });
     };
     const onLogout = (event: StorageEvent) => { if (event.key === "mfin.auth.user.v1" && event.newValue === null) clearOnLogout(); };
     window.addEventListener("storage", onLogout);
@@ -594,14 +656,14 @@ export function LoanApplicationWorkspace({
   }, [draftKey, mode, recoveryPayloadKey]);
   const clearDraft = () => {
     draftGeneration.current += 1;
-    if (!draftKey) return;
-    try { sessionStorage.removeItem(draftKey); setDraftAvailable(false); } catch { /* session may be unavailable */ }
+    if (!draftKey || !draftSource) return;
+    try { sessionStorage.removeItem(draftSource); setDraftAvailable({ legacy: Boolean(sessionStorage.getItem(draftKey)), individual: Boolean(sessionStorage.getItem(`${draftKey}:individual`)), group: Boolean(sessionStorage.getItem(`${draftKey}:group`)) }); setDraftSource(null); } catch { /* session may be unavailable */ }
   };
   const draftSnapshot = () => ({
-    version: 1, appMode, groupTermsMode, applicationDate, branchId, branchName, centerName, foId, schemeId, purposeId, purposeDisplayLabel,
+    version: 1, appMode, groupTermsMode, applicationDate, ecsMode, tentativeVisitDate, branchId, branchName, centerName, foId, schemeId, purposeId, purposeDisplayLabel,
     requestedAmount, tenure, tenureTouched, remarks, previousAccountId, previousOutstanding, primaryMember, jointHolders,
-    selectedGroup, groupMembers: groupMembers.map((member) => ({ ...member, quotation: undefined, quoteKey: undefined })),
-    household, householdFields, householdEnabled, disbursement, pendingCharges, pendingGuarantors, pendingMortgages, projectDraft, pendingDepositLiens,
+    selectedGroup, groupMembers: invalidateMemberQuotes(groupMembers),
+    household, householdFields, householdEnabled, disbursement, pendingCharges, pendingGuarantors, pendingMortgages, projectDraft, pendingDepositLiens, applicationFeeChoice,
   });
   const saveDraft = async () => {
     if (!draftKey || mode !== "create" || persistedAppId || recoveryChecking || recoveryRef || batchAttempt || draftBusy) return;
@@ -610,23 +672,27 @@ export function LoanApplicationWorkspace({
     try {
       const sealed = await bffMutate<string>("/api/los/application-draft", { action: "seal", draft: draftSnapshot() });
       if (generation !== draftGeneration.current) return;
-      sessionStorage.setItem(draftKey, sealed); setDraftAvailable(true); setSubmitNotice(t("draft.saved"));
+      const target = `${draftKey}:${appMode}`;
+      sessionStorage.setItem(target, sealed); setDraftSource(target); setDraftAvailable((current) => ({ ...current, [appMode]: true })); setSubmitNotice(t("draft.saved"));
     } catch { showToast(t("draft.saveError"), "error"); }
     finally { setDraftBusy(false); }
   };
-  const restoreDraft = async () => {
+  const restoreDraft = async (source: string) => {
     if (!draftKey || mode !== "create" || persistedAppId || recoveryChecking || recoveryRef || batchAttempt || draftBusy) return;
     if (dirty && !window.confirm(t("draft.replaceConfirm"))) return;
     setDraftBusy(true); setSubmitError(null);
     const generation = draftGeneration.current;
     try {
-      const sealed = sessionStorage.getItem(draftKey);
+      const sealed = sessionStorage.getItem(source);
       if (!sealed) throw new Error("Draft unavailable");
       const draft = await bffMutate<ReturnType<typeof draftSnapshot>>("/api/los/application-draft", { action: "open", sealed });
       if (generation !== draftGeneration.current) return;
       if (draft.version !== 1 || !["individual", "group"].includes(draft.appMode) || !Array.isArray(draft.groupMembers) || !Array.isArray(draft.jointHolders)) throw new Error("Invalid draft");
+      setDraftSource(source);
       setGroupTermsMode(draft.groupTermsMode === "legacy" && draft.groupMembers.length > 0 ? "legacy" : "member");
       setPendingDepositLiens(draft.pendingDepositLiens ?? []);
+      setApplicationFeeChoice(draft.applicationFeeChoice ?? null);
+      setEcsMode(draft.ecsMode === true); setTentativeVisitDate(draft.tentativeVisitDate ?? "");
       setAppMode(draft.appMode); setApplicationDate(draft.applicationDate); setBranchId(draft.branchId); setBranchName(draft.branchName); setCenterName(draft.centerName); setFoId(draft.foId); setSchemeId(draft.schemeId); setPurposeId(draft.purposeId); setPurposeDisplayLabel(draft.purposeDisplayLabel); setRequestedAmount(draft.requestedAmount); setTenure(draft.tenure); setTenureTouched(draft.tenureTouched); setRemarks(draft.remarks); setPreviousAccountId(draft.previousAccountId); setPreviousOutstanding(draft.previousOutstanding); setPrimaryMember(draft.primaryMember); setJointHolders(draft.jointHolders); setSelectedGroup(draft.selectedGroup); setGroupMembers(draft.groupMembers); setHousehold(draft.household); setHouseholdFields(draft.householdFields ?? emptyHouseholdFields()); setHouseholdEnabled(draft.householdEnabled === true); setDisbursement(draft.disbursement); setPendingCharges(draft.pendingCharges); setPendingGuarantors(draft.pendingGuarantors); setPendingMortgages(draft.pendingMortgages); setProjectDraft(draft.projectDraft); setActiveSection("basic"); setDirty(true); setSubmitNotice(t("draft.restored"));
     } catch { showToast(t("draft.restoreError"), "error"); }
     finally { setDraftBusy(false); }
@@ -661,6 +727,8 @@ export function LoanApplicationWorkspace({
           setEditBatch(batch);
         }
         setLoadedDetail(detail);
+        setEcsMode(detail.ecs_mode === true || detail.ecs_mode === 1 || detail.ecs_mode === "1");
+        setTentativeVisitDate(apiDateToIso(detail.tentative_visit_date)?.slice(0, 10) ?? "");
         setHouseholdFields(householdFieldsFromRecord(detail.household));
         setHouseholdEnabled(detail.household != null);
         setPersistedAppId(detail.application_id);
@@ -1064,15 +1132,27 @@ export function LoanApplicationWorkspace({
     !tenureTouched && !tenure.trim() && targetSlabForTenure?.maxDuration
       ? String(targetSlabForTenure.maxDuration)
       : tenure;
+  const groupDefaultTenure = independent ? Number(tenure) || 0 : Number(effectiveTenure) || 0;
 
   // Group quotation aggregation with full resolved slabs
   const groupSummaryTotals = useMemo(() => {
     if (appMode !== "group") return null;
     return computeGroupAggregateTotals(groupMembers.map((gm) => {
-      const terms = memberQuoteTerms(gm, selectedScheme, schemeSlabs, applicationDate, `${branchId}:${selectedGroup?.groupId ?? ""}`, Number(effectiveTenure) || 0, Number(purposeId) || null, independent);
+      const terms = memberQuoteTerms(gm, selectedScheme, schemeSlabs, applicationDate, `${branchId}:${selectedGroup?.groupId ?? ""}`, groupDefaultTenure, Number(purposeId) || null, independent);
       return { requestedAmount: terms.amount, quotation: terms.quotation };
     }));
-  }, [appMode, selectedScheme, schemeSlabs, groupMembers, effectiveTenure, applicationDate, purposeId, branchId, selectedGroup, independent]);
+  }, [appMode, selectedScheme, schemeSlabs, groupMembers, groupDefaultTenure, applicationDate, purposeId, branchId, selectedGroup, independent]);
+
+  const groupVisitDate = useMemo(() => {
+    if (mode === "edit" && loadedDetail) {
+      return { dates: loadedDetail.default_schedule_visit_date ? [loadedDetail.default_schedule_visit_date] : [], hasQuote: true };
+    }
+    const quotes = groupMembers.flatMap((member) => {
+      const quote = memberQuoteTerms(member, selectedScheme, schemeSlabs, applicationDate, `${branchId}:${selectedGroup?.groupId ?? ""}`, groupDefaultTenure, Number(purposeId) || null, independent).quotation?.serverDetails;
+      return quote ? [quote] : [];
+    });
+    return { dates: [...new Set(quotes.flatMap((quote) => quote.default_schedule_visit_date ? [apiDateToIso(quote.default_schedule_visit_date)?.slice(0, 10) ?? quote.default_schedule_visit_date] : []))], hasQuote: quotes.length > 0 };
+  }, [mode, loadedDetail, groupMembers, selectedScheme, schemeSlabs, applicationDate, branchId, selectedGroup, groupDefaultTenure, purposeId, independent]);
 
   // Applicable upfront & total charges from scheme preview or persisted charges
   const totalChargesSummary = useMemo(() => {
@@ -1228,7 +1308,6 @@ export function LoanApplicationWorkspace({
     pendingCharges.length,
     persistedProject,
     projectDraft.projectName,
-    purposeId,
     projectRequirement,
   ]);
 
@@ -1252,10 +1331,12 @@ export function LoanApplicationWorkspace({
   // Validate before persistence
   const validateBasicAndPayment = useCallback((): boolean => {
     const nextErrors: Record<string, string> = {};
+    if (appMode === "individual" && visitDateInvalid(tentativeVisitDate, applicationDate, individualQuotation?.serverDetails?.default_schedule_visit_date ?? loadedDetail?.default_schedule_visit_date, loadedDetail?.tentative_visit_date)) nextErrors.tentativeVisitDate = tVisitPrefs("invalidDate");
 
     if (!applicationDate) nextErrors.applicationDate = t("errors.dateRequired");
     else if (applicationDate > todayIsoDate()) nextErrors.applicationDate = t("memberBatch.futureDate");
     if (!branchId) nextErrors.branchId = t("errors.branchRequired");
+    if (independent && tenure && (!Number.isInteger(Number(tenure)) || Number(tenure) < 1 || Number(tenure) > 600)) nextErrors.tenure = t("errors.tenureRequired");
     if (!selectedScheme && !independent) nextErrors.schemeId = t("errors.schemeRequired");
     if (!independent && (!numericTenure || numericTenure <= 0)) {
       nextErrors.tenure = t("errors.tenureRequired");
@@ -1308,22 +1389,17 @@ export function LoanApplicationWorkspace({
         nextErrors.groupMembers = t("errors.groupMembersRequired");
       } else {
         for (const gm of groupMembers) {
-          const amt = Number(gm.requestedAmount) || 0;
-          const memberScheme = independent ? gm.memberScheme ?? selectedScheme : selectedScheme;
-          const res = memberScheme
-            ? resolveApplicableSlab(
-                independent && gm.memberScheme ? gm.memberSlabs ?? [] : schemeSlabs,
-                memberScheme.id,
-                amt,
-                applicationDate,
-              )
-            : { status: "missing" as const, slab: null };
+          const { amount: amt, tenure: memberTenure, resolution: res, quotation: memberQuotation } = memberQuoteTerms(
+            gm, selectedScheme, schemeSlabs, applicationDate, `${branchId}:${selectedGroup?.groupId ?? ""}`,
+            groupDefaultTenure, Number(purposeId) || null, independent,
+          );
           if (
-            amt <= 0 ||
+            visitDateInvalid(gm.tentativeVisitDate ?? "", applicationDate, memberQuotation?.serverDetails?.default_schedule_visit_date) || amt <= 0 ||
             res.status !== "resolved" ||
             !res.slab ||
-            (res.slab.maxDuration != null && (independent ? gm.tenure ?? 0 : numericTenure) > res.slab.maxDuration) ||
-            (independent && (!gm.tenure || !gm.disbursement || Object.keys(validateDisbursementDraft(gm.disbursement, { requireSbAccountSelection: true, destinationOnly: true })).length > 0))
+            (res.slab.maxDuration != null && memberTenure > res.slab.maxDuration) ||
+            (independent && (!memberTenure || memberTenure > 600 ||
+              (gm.disbursement && Object.keys(validateDisbursementDraft({ ...gm.disbursement, paymentModeCd: "3" }, { destinationOnly: true })).length > 0)))
           ) {
             nextErrors.groupMembers = t("errors.invalidGroupMemberRow", {
               name: gm.memberName,
@@ -1353,6 +1429,7 @@ export function LoanApplicationWorkspace({
         nextErrors.groupId ||
         nextErrors.schemeId ||
         nextErrors.requestedAmount ||
+        nextErrors.tentativeVisitDate ||
         nextErrors.tenure ||
         nextErrors.groupMembers
       ) {
@@ -1362,10 +1439,13 @@ export function LoanApplicationWorkspace({
     }
     return true;
   }, [
-    applicationDate,
+    applicationDate, tentativeVisitDate, individualQuotation, loadedDetail, tVisitPrefs,
     branchId,
     selectedScheme,
     numericTenure,
+    tenure,
+    groupDefaultTenure,
+    purposeId,
     appMode,
     primaryMember,
     previousOutstanding,
@@ -1375,7 +1455,6 @@ export function LoanApplicationWorkspace({
     validIndividualTenure,
     slabResolution,
     selectedGroup,
-    foId,
     groupMembers,
     schemeSlabs,
     disbursement,
@@ -1455,7 +1534,7 @@ export function LoanApplicationWorkspace({
           project_name: projectDraft.projectName.trim(),
           project_category: projectDraft.projectCategory.trim() || undefined,
           business_activity: projectDraft.businessActivity.trim() || undefined,
-          project_address: projectDraft.projectAddress.trim() || undefined,
+          project_address: projectDraft.memberLocId ? undefined : projectDraft.projectAddress.trim() || undefined,
           ...projectExtraFields(projectDraft),
           total_project_cost: projectDraft.totalProjectCost
             ? Number(projectDraft.totalProjectCost)
@@ -1493,6 +1572,7 @@ export function LoanApplicationWorkspace({
       return;
     }
     if (outcome.clearAttempt) {
+      setEntryRefresh((value) => value + 1);
       persistRecoveryRef(null);
       clearRecoveryPayload();
       setBatchErrors(outcome.batchErrors);
@@ -1507,6 +1587,18 @@ export function LoanApplicationWorkspace({
       return;
     }
     setBatchConflict(outcome.conflict);
+    if (!outcome.conflict && !outcome.hasReceipt) {
+      const input = JSON.parse(attempt.frozen) as LoanMemberBatchInput;
+      const status = await recoverBatch({ request_id: input.request_id }, input.members.map((member) => member.customer_id));
+      if (status === "found") {
+        setAttempt(null);
+        setDirty(false);
+        setCanRetryOriginalBatch(false);
+      } else {
+        setCanRetryOriginalBatch(status === "notFound");
+      }
+      return;
+    }
     setSubmitError(
       outcome.hasReceipt
         ? t("memberBatch.reconcile")
@@ -1525,7 +1617,7 @@ export function LoanApplicationWorkspace({
     try {
       const input = JSON.parse(attempt.frozen) as LoanMemberBatchInput;
       const reference = { request_id: input.request_id, ...(attempt.result ? { batch_id: attempt.result.batch_id } : {}) };
-      const result = await recoverBatch(reference);
+      const result = await recoverBatch(reference, input.members.map((member) => member.customer_id));
       if (result === "found") { setAttempt(null); setCanRetryOriginalBatch(false); }
       else setCanRetryOriginalBatch(result === "notFound" && !attempt.result);
     }
@@ -1538,6 +1630,8 @@ export function LoanApplicationWorkspace({
     const expected = atomicReadBack.current;
     if (!expected) return detail;
     if (detail.cust_type_cd !== 2 || detail.cust_id_primary !== expected.borrowerId) throw new Error("Borrower identity mismatch");
+    if ((detail.ecs_mode === undefined && expected.ecsMode) || (detail.ecs_mode !== undefined && (detail.ecs_mode === true || detail.ecs_mode === 1 || detail.ecs_mode === "1") !== expected.ecsMode)) throw new Error("ECS preference read-back mismatch");
+    if ((detail.tentative_visit_date === undefined && expected.tentativeVisitDate) || (detail.tentative_visit_date !== undefined && (apiDateToIso(detail.tentative_visit_date)?.slice(0, 10) ?? "") !== expected.tentativeVisitDate)) throw new Error("Visit date read-back mismatch");
 
     if (!atomicDepositLiensMatch(detail, expected.children.deposit_freezes)) {
       const deposit_freezes = await fetchDepositFreezes(applicationId);
@@ -1551,6 +1645,7 @@ export function LoanApplicationWorkspace({
   // Unified save/submit with idempotent child-retry safety
   const handlePersist = async () => {
     if (savingLockRef.current || batchAttemptRef.current || recoveryRef || recoveryChecking || recoveryStorageError || readBackRequired || submissionUncertain) return;
+    if (mode === "create" && !persistedAppId && (!entryOptions || entryModeBlocked)) { setSubmitError(tEntry("disabled")); return; }
     setSubmitError(null);
     setSubmitNotice(null);
     const trackIndividualCreate = appMode === "individual" && !persistedAppId && individualRecoveryKey;
@@ -1570,13 +1665,18 @@ export function LoanApplicationWorkspace({
       setSubmitError(t("liens.removedHolder"));
       return;
     }
-    if (!independent && projectDraft.projectName.trim() && projectFundingExceedsCost(projectDraft)) { showToast(t("projects.fundingExceeds"), "error"); return; }
-    if (!independent && projectDraft.projectName.trim() && !projectDetailsValid(projectDraft)) { showToast(t("projects.invalidProjectValues"), "error"); setActiveSection("projects"); return; }
+    const hasProjectDraft = Object.entries(projectDraft).some(([key, value]) => key !== "expectedMonthlyNetIncome" && typeof value === "string" && value.trim());
+    if (!independent && hasProjectDraft && projectFundingExceedsCost(projectDraft)) { showToast(t("projects.fundingExceeds"), "error"); return; }
+    if (!independent && hasProjectDraft && (!projectDraft.projectName.trim() || !projectDetailsValid(projectDraft))) {
+      showToast(t(!projectDraft.projectName.trim() ? "projects.errors.projectNameRequired" : "projects.invalidProjectValues"), "error");
+      setActiveSection("projects");
+      return;
+    }
 
     let householdPayload: import("../../schemas/loan-household.schema").LoanHouseholdInput | null | undefined;
     if (appMode === "individual") {
       try {
-        if (householdEnabled) {
+        if (householdEnabled && (persistedAppId || Object.values(householdFields).some((value) => value.trim()))) {
           const values = parseHouseholdFields(householdFields);
           if (persistedAppId) {
             if (loadedDetail?.household === undefined) throw new Error("Household record unavailable");
@@ -1593,6 +1693,12 @@ export function LoanApplicationWorkspace({
       showToast(tQuote("required"), "error");
       return;
     }
+    const applicationFee = individualQuotation?.serverDetails?.application_charges_total ?? 0;
+    const applicationFeePayment = feePaymentInput(applicationFee, quotedFeeKey(individualQuoteKey, applicationFee), applicationFeeChoice);
+    if (appMode === "individual" && !persistedAppId && applicationFee > 0 && !applicationFeePayment) {
+      setSubmitError(tFees("paymentRequired"));
+      return;
+    }
 
     savingLockRef.current = true;
     setSaving(true);
@@ -1602,11 +1708,16 @@ export function LoanApplicationWorkspace({
     try {
       const quotes = appMode === "individual"
         ? [{ key: individualQuoteKey, quotation: individualQuotation }]
-        : groupMembers.map((member) => ({ key: member.quoteKey ?? "", quotation: member.quotation }));
+        : groupMembers.map((member) => ({ key: member.quoteKey ?? "", quotation: member.quotation, memberId: member.customerId }));
       for (const entry of quotes) {
         if (!entry.key || !entry.quotation?.serverDetails) throw new Error(tQuote("unavailable"));
         const [request] = JSON.parse(entry.key) as [LoanApplicationQuoteInput];
-        if (!await verifyQuoteUnchanged(request, entry.quotation.serverDetails, fetchLoanApplicationQuote)) throw new Error(tQuote("changed"));
+        if (!await verifyQuoteUnchanged(request, entry.quotation.serverDetails, fetchLoanApplicationQuote)) {
+          if (appMode === "individual") { setApplicationFeeChoice(null); retryQuote(); }
+          else if ("memberId" in entry) setGroupMembers((members) => members.map((member) => member.customerId === entry.memberId ?
+            { ...member, quoteKey: undefined, quotation: null, applicationFeeChoice: null } : member));
+          throw new Error(tQuote("changed"));
+        }
       }
       if (independent) {
         for (const member of groupMembers) {
@@ -1623,18 +1734,24 @@ export function LoanApplicationWorkspace({
           branchId,
           selectedGroup: selectedGroup!,
           foId,
+          purposeId: Number(purposeId) || undefined,
+          defaultTenure: Number(tenure) || undefined,
           remarks,
           invalidTermsMessage: t("errors.fixValidationBeforeSave"),
+          missingPaymentMessage: tFees("paymentRequired"),
         });
         setBatchErrors({});
-        setReviewOpen(false);
         const input = JSON.parse(attempt.frozen) as LoanMemberBatchInput;
         if (!recoveryPayloadKey) throw new Error(t("memberBatch.recoveryFailed"));
-        const sealed = await bffMutate<string>("/api/los/application-draft", { action: "seal", draft: { frozen: attempt.frozen, members: groupMembers } });
+        // The frozen request already has the verified terms. Live quote math uses bigint.
+        const sealed = await bffMutate<string>("/api/los/application-draft", {
+          action: "seal",
+          draft: { frozen: attempt.frozen, members: invalidateMemberQuotes(groupMembers) },
+        });
         sessionStorage.setItem(recoveryPayloadKey, sealed);
         persistRecoveryRef({ request_id: input.request_id });
         setAttempt(attempt);
-        clearDraft();
+        setReviewOpen(false);
         await persistMemberBatch(attempt);
         return;
       }
@@ -1656,7 +1773,7 @@ export function LoanApplicationWorkspace({
             return;
           }
           const parsed = individualChildrenSchema.safeParse({
-            ...buildIndividualChildren(pendingGuarantors, pendingMortgages, projectDraft),
+            ...buildIndividualChildren(pendingGuarantors, pendingMortgages, projectDraft, true),
             ...(pendingDepositLiens.length ? { deposit_freezes: pendingDepositLiens.map((row) => row.freeze) } : {}),
           });
           if (!parsed.success) {
@@ -1693,7 +1810,7 @@ export function LoanApplicationWorkspace({
                   previousAccountId: previousAccountId ? Number(previousAccountId) : null,
                   previousOutstanding: previousOutstanding ? Number(previousOutstanding) : null,
                   disbursement,
-                }), ...atomicChildren },
+                }), ...atomicChildren, ecs_mode: ecsMode, tentative_visit_date: tentativeVisitDate ? isoDateToApi(tentativeVisitDate) : undefined, application_charge_payment: applicationFeePayment },
               );
 
         activeId = created.application_id;
@@ -1701,9 +1818,11 @@ export function LoanApplicationWorkspace({
         createDispatched = false;
         setPersistedAppId(activeId);
         setLoadedDetail(created);
+        setCreatedFeeReceipt(created.application_charge_payment ?? null);
+        setCreatedWithFee(Boolean(applicationFeePayment));
         if (atomicChildren) {
           atomicCreate = true;
-          atomicReadBack.current = { borrowerId: primaryMember!.memberId, children: atomicChildren, household: householdPayload ?? undefined };
+          atomicReadBack.current = { borrowerId: primaryMember!.memberId, children: atomicChildren, ecsMode, tentativeVisitDate, household: householdPayload ?? undefined };
           setPendingGuarantors([]);
           setPendingMortgages([]);
           setPendingDepositLiens([]);
@@ -1726,7 +1845,7 @@ export function LoanApplicationWorkspace({
         const updated =
           appMode === "individual"
             ? await updateLoanApplication(
-                buildIndividualEditPayload({
+                { ...buildIndividualEditPayload({
                   household: householdPayload,
                   applicationId: activeId,
                   applicationDate,
@@ -1744,7 +1863,7 @@ export function LoanApplicationWorkspace({
                   previousChanged: previousOutstanding.trim() === "" ? loadedDetail?.prev_outs_amt != null : Number(previousOutstanding) !== loadedDetail?.prev_outs_amt,
                   remarksChanged: remarks.trim() !== (loadedDetail?.remarks ?? "").trim(),
                   disbursement,
-                }),
+                }), ...(ecsMode !== (loadedDetail?.ecs_mode === true || loadedDetail?.ecs_mode === 1 || loadedDetail?.ecs_mode === "1") ? { ecs_mode: ecsMode } : {}), ...(!(loadedDetail?.inspections ?? []).some((item) => item.inspection_id) && tentativeVisitDate !== (apiDateToIso(loadedDetail?.tentative_visit_date)?.slice(0, 10) ?? "") ? { tentative_visit_date: tentativeVisitDate ? isoDateToApi(tentativeVisitDate) : null } : {}) },
               )
             : await updateLoanApplication(
                 buildGroupEditPayload({
@@ -1758,6 +1877,16 @@ export function LoanApplicationWorkspace({
                   members: groupMembers,
                 }),
               );
+        if (appMode === "individual") {
+          const ecsChanged = ecsMode !== (loadedDetail?.ecs_mode === true || loadedDetail?.ecs_mode === 1 || loadedDetail?.ecs_mode === "1");
+          const dateChanged = !(loadedDetail?.inspections ?? []).some((item) => item.inspection_id) && tentativeVisitDate !== (apiDateToIso(loadedDetail?.tentative_visit_date)?.slice(0, 10) ?? "");
+          if (ecsChanged || dateChanged) {
+            setReadBackRequired(true);
+            const checked = await fetchLoanApplicationDetail(activeId);
+            if (checked.application_id !== activeId || (ecsChanged && (checked.ecs_mode === undefined || (checked.ecs_mode === true || checked.ecs_mode === 1 || checked.ecs_mode === "1") !== ecsMode)) || (dateChanged && (checked.tentative_visit_date === undefined || (apiDateToIso(checked.tentative_visit_date)?.slice(0, 10) ?? "") !== tentativeVisitDate))) throw new Error(t("errors.readBackRequired"));
+            setReadBackRequired(false);
+          }
+        }
         setLoadedDetail(updated);
         if (householdPayload !== undefined && !editBatch) {
           setReadBackRequired(true);
@@ -1788,13 +1917,14 @@ export function LoanApplicationWorkspace({
       setSubmitNotice(
         mode === "edit" ? t("notices.updated") : t("notices.created"),
       );
-      if (!editBatch) router.push("/los/applications");
+      if (!editBatch && !applicationFeePayment) router.push("/los/applications");
     } catch (err: unknown) {
+      if (mode === "create" && !persistedAppId && isLosClientError(err) && err.status === 422) setEntryRefresh((value) => value + 1);
       uncertain = createDispatched && (!isLosClientError(err) || err.status >= 500 || err.status === 0 || err.status === 408 || err.code === "TIMEOUT" || err.code === "NETWORK");
       if (uncertain) {
         setUncertainCreate(true);
       }
-      setReviewOpen(false);
+      if (!independent || batchAttemptRef.current) setReviewOpen(false);
       const message = isLosClientError(err)
           ? validationErrorSummary(err.message, err.details)
           : err instanceof Error ? err.message
@@ -1828,7 +1958,7 @@ export function LoanApplicationWorkspace({
         if (detail.batch_id !== editBatch.batch_id || detail.cust_id_primary !== loadedDetail?.cust_id_primary) throw new Error("Batch identity mismatch");
         setEditBatch(batch);
       }
-      setLoadedDetail(detail); setRemarks(detail.remarks ?? ""); setPreviousAccountId(detail.prev_account_id ? String(detail.prev_account_id) : ""); setPreviousOutstanding(detail.prev_outs_amt == null ? "" : String(detail.prev_outs_amt)); setPersistedCharges(detail.charges ?? []); setPersistedGuarantors(detail.guarantors ?? []); setPersistedMortgages(detail.mortgages ?? []); setPersistedProject(detail.project ?? null);
+      setLoadedDetail(detail); setEcsMode(detail.ecs_mode === true || detail.ecs_mode === 1 || detail.ecs_mode === "1"); setTentativeVisitDate(apiDateToIso(detail.tentative_visit_date)?.slice(0, 10) ?? ""); setRemarks(detail.remarks ?? ""); setPreviousAccountId(detail.prev_account_id ? String(detail.prev_account_id) : ""); setPreviousOutstanding(detail.prev_outs_amt == null ? "" : String(detail.prev_outs_amt)); setPersistedCharges(detail.charges ?? []); setPersistedGuarantors(detail.guarantors ?? []); setPersistedMortgages(detail.mortgages ?? []); setPersistedProject(detail.project ?? null);
       setHouseholdFields(householdFieldsFromRecord(detail.household)); setHouseholdEnabled(detail.household != null);
       atomicReadBack.current = null;
       setReadBackRequired(false); setSubmitError(null);
@@ -1845,6 +1975,30 @@ export function LoanApplicationWorkspace({
       return;
     }
     router.push("/los/applications");
+  };
+
+  const individualLookupScope = JSON.stringify([primaryMember?.memberId, branchId, applicationDate, schemeId]);
+  const checkIndividualHistory = async () => {
+    if (!primaryMember || !branchId || !applicationDate || !schemeId || checkingIndividual) return;
+    setCheckingIndividual(true);
+    setIndividualMatches(null);
+    setSubmitError(null);
+    try {
+      const rows: LoanApplicationRow[] = [];
+      for (let page = 1; ; page++) {
+        const result = await fetchLoanApplications({
+          cust_type_cd: 2, member_id: primaryMember.memberId, branch_id: Number(branchId), scheme_id: Number(schemeId),
+          from_date: applicationDate, to_date: applicationDate, page, per_page: 50,
+        });
+        rows.push(...result.items.filter((item) => item.cust_type_cd === 2 && item.cust_id_primary === primaryMember.memberId));
+        if (!result.meta.has_more && page >= result.meta.last_page) break;
+      }
+      setIndividualMatches({ scope: individualLookupScope, rows });
+    } catch (error) {
+      setSubmitError(isLosClientError(error) ? error.message : tDrawer("loadError"));
+    } finally {
+      setCheckingIndividual(false);
+    }
   };
 
   const [initialReady, setInitialReady] = useState(false);
@@ -1874,6 +2028,23 @@ export function LoanApplicationWorkspace({
   }
 
   const currentStepIdx = SECTION_ORDER.indexOf(activeSection);
+  const removeGroupMember = (id: number) => {
+    const member = groupMembers.find((item) => item.customerId === id);
+    if (independent && member && (member.requestedAmount || member.remarks || member.householdEnabled ||
+        member.guarantors?.length || member.mortgages?.length || member.project?.projectName ||
+        member.depositLiens?.length || member.jointHolders?.length || member.ecsMode || member.tentativeVisitDate) && !window.confirm(t("groupRoster.removeConfirm"))) return;
+    setGroupMembers((members) => members.filter((item) => item.customerId !== id));
+    setBatchErrors((errors) => {
+      const next = { ...errors };
+      delete next[id];
+      return next;
+    });
+    setDirty(true);
+  };
+  const receiptDrawer = receiptViewId ? (
+    <SavedLoanDrawer key={receiptViewId} applicationId={receiptViewId} open initialTab="charges"
+      onClose={() => setReceiptViewId(null)} onViewApplication={setReceiptViewId} />
+  ) : null;
 
   // A submitted or uncertain batch is never sent back through the legacy save path.
   // Child writes are mounted only after a complete identity reconciliation.
@@ -1887,11 +2058,12 @@ export function LoanApplicationWorkspace({
       {recoveryRef && !batchMapping && !recoveryChecking ? <Button onClick={() => void recoverBatch(recoveryRef)}>{t("memberBatch.retryReconcile")}</Button> : null}
       {recoveredBatch && batchMapping ? <>
         <p>{t("memberBatch.batchId")}: {recoveredBatch.batch_id}</p>
-        <ul className="space-y-2">{recoveredBatch.applications.map((item) => <li key={item.application_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface p-3 text-sm"><span>{item.member_name ?? item.member_id} · {item.application_no ?? `#${item.application_id}`} · {item.appl_status ?? (item.appl_status_cd === 1 ? t("memberBatch.submitted") : item.appl_status_cd ?? "—")}</span><Button type="button" size="sm" variant="secondary" onClick={() => router.push(`/los/applications/${item.application_id}/edit`)}>{t("memberBatch.openApplication")}</Button></li>)}</ul>
+        <ul className="space-y-2">{recoveredBatch.applications.map((item) => <li key={item.application_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface p-3 text-sm"><span>{item.member_name ?? item.member_id} · {item.application_no ?? `#${item.application_id}`} · {item.appl_status ?? (item.appl_status_cd === 1 ? t("memberBatch.submitted") : item.appl_status_cd ?? "—")}</span><Button type="button" size="sm" variant="secondary" onClick={() => setReceiptViewId(item.application_id)}>{t("memberBatch.openApplication")}</Button></li>)}</ul>
         <SelectField label={t("memberBatch.selectMember")} value={selectedBatchMember == null ? "" : String(selectedBatchMember)} disabled={batchChildBusy} options={[{ value: "", label: t("memberBatch.selectMember") }, ...recoveredBatch.applications.map((item) => ({ value: String(item.member_id), label: `${item.member_name ?? item.member_id} · #${item.application_id}` }))]} onChange={(value) => { const id = Number(value); const item = recoveredBatch.applications.find((entry) => entry.member_id === id); setSelectedBatchMember(item?.member_id ?? null); setSchemeId(item?.scheme_id ? String(item.scheme_id) : ""); }} />
         <Button variant="secondary" disabled={batchChildBusy} onClick={() => { persistRecoveryRef(null); clearRecoveryPayload(); router.push("/los/applications"); }}>{t("footer.cancel")}</Button>
         {chosenApp && member && selectedScheme && selectedScheme.id === member.scheme_id ? <LoanBatchChildren key={chosenApp} applicationId={chosenApp} memberId={member.member_id} batchId={recoveredBatch.batch_id} scheme={selectedScheme} schemeCharges={schemeCharges} schemeChargesLoading={schemeChargesLoading} relationshipOptions={relationshipOptions} onBusyChange={setBatchChildBusy} recoveryScope={recoveryScope} canApproveProject={canApproveProject} /> : null}
       </> : null}
+      {receiptDrawer}
     </div>;
   }
   if (batchAttempt) {
@@ -1899,9 +2071,19 @@ export function LoanApplicationWorkspace({
     return <div className="min-w-0 w-full space-y-4">
       <h1 className="text-xl font-semibold">{t("memberBatch.title")}</h1>
       <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
-        <p className="text-xs text-muted">{t("memberBatch.requestId")}: <span className="font-mono break-all">{(JSON.parse(batchAttempt.frozen) as LoanMemberBatchInput).request_id}</span></p>
-        {batchAttempt.result ? <p className="text-sm">{t("memberBatch.batchId")}: {batchAttempt.result.batch_id} · {batchAttempt.result.applications.filter((a) => a && Number.isInteger(a.application_id)).map((a) => a.application_id).join(", ")}</p> : null}
-        {batchAttempt.result && batchMapping ? <ul className="space-y-2">{groupMembers.map((member) => { const id = batchMapping.get(member.customerId); const item = batchAttempt.result?.applications.find((entry) => entry.application_id === id); return id ? <li key={id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm"><span>{member.memberName} · {item?.application_no ?? `#${id}`} · {item?.appl_status ?? (item?.appl_status_cd === 1 ? t("memberBatch.submitted") : item?.appl_status_cd ?? "—")}</span><Button type="button" size="sm" variant="secondary" onClick={() => router.push(`/los/applications/${id}/edit`)}>{t("memberBatch.openApplication")}</Button></li> : null; })}</ul> : null}
+        {!batchMapping ? <p className="text-xs text-muted">{t("memberBatch.requestId")}: <span className="font-mono break-all">{(JSON.parse(batchAttempt.frozen) as LoanMemberBatchInput).request_id}</span></p> : null}
+        {batchAttempt.result ? <p className="text-sm font-semibold">{t("memberBatch.batchId")} #{batchAttempt.result.batch_id}</p> : null}
+        {batchAttempt.result && batchMapping ? <ul className="space-y-2">{groupMembers.map((member) => {
+          const id = batchMapping.get(member.customerId);
+          const item = batchAttempt.result?.applications.find((entry) => entry.application_id === id);
+          return id ? <li key={id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-border p-3 text-sm">
+            <div className="min-w-0 space-y-1">
+              <p className="font-medium">{member.memberName} · {item?.application_no ?? `#${id}`} · {item?.appl_status ?? (item?.appl_status_cd === 1 ? t("memberBatch.submitted") : item?.appl_status_cd ?? "—")}</p>
+              {item?.application_charge_payment ? <LoanFeeReceipt payment={item.application_charge_payment} /> : null}
+            </div>
+            <Button type="button" size="sm" variant="secondary" onClick={() => setReceiptViewId(id)}>{tFees("history")}</Button>
+          </li> : null;
+        })}</ul> : null}
         {submitError ? <Alert tone="error">{submitError}</Alert> : null}
         {submitNotice ? <Alert tone="success">{submitNotice}</Alert> : null}
         {!batchMapping && !batchConflict ? <Button loading={saving} disabled={saving} onClick={retryMemberBatch}>{t(batchAttempt.result ? "memberBatch.retryReconcile" : "memberBatch.retry")}</Button> : null}
@@ -1910,22 +2092,22 @@ export function LoanApplicationWorkspace({
         {batchMapping ? <Button variant="secondary" disabled={batchChildBusy} onClick={() => { persistRecoveryRef(null); clearRecoveryPayload(); router.push("/los/applications"); }}>{t("footer.cancel")}</Button> : <p className="text-xs text-muted">{t("memberBatch.keepOpen")}</p>}
       </div>
       {chosenApp && selectedBatchMember != null && batchAttempt.result ? <LoanBatchChildren key={chosenApp} applicationId={chosenApp} memberId={selectedBatchMember} batchId={batchAttempt.result.batch_id} scheme={selectedScheme} schemeCharges={schemeCharges} schemeChargesLoading={schemeChargesLoading} relationshipOptions={relationshipOptions} onBusyChange={setBatchChildBusy} recoveryScope={recoveryScope} canApproveProject={canApproveProject} /> : null}
+      {receiptDrawer}
     </div>;
   }
+
+  if (mode === "create" && !entryOptions && !entryError) return <LoanApplicationSkeleton label={tEntry("loading")} />;
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-4 pb-8">
       <LoanApplicationHeader
         mode={mode}
         appMode={appMode}
+        showModeSelector={mode === "edit" || Boolean(entryOptions?.show_entry_tabs)}
         onChangeAppMode={(next) => {
-          if (next === appMode || mode === "edit") return;
-          setAppMode(next);
-          if (next === "group") setMemberBatchCapability("unknown");
-          setActiveSection("basic");
-          setFieldErrors({});
-          setSubmitError(null);
-          setDirty(true);
+          if (next === appMode || mode === "edit" || !entryOptions?.allowed_entry_tabs.includes(next === "individual" ? 1 : 2)) return;
+          const change = () => { setDraftSource(null); setAppMode(next); if (next === "group") setMemberBatchCapability("unknown"); setActiveSection("basic"); setFieldErrors({}); setSubmitError(null); setDirty(true); };
+          if (dirty) setPendingGroupResetAction({ title: t("confirmReset.title"), description: tRedesign("changeMode"), apply: change }); else change();
         }}
         applicationNo={loadedDetail?.application_no ?? null}
         applStatusCd={loadedDetail?.appl_status_cd ?? null}
@@ -1933,30 +2115,38 @@ export function LoanApplicationWorkspace({
         hasUnsavedChanges={dirty}
         saving={saving}
         onBack={handleRequestBack}
+        onRecoverBatch={mode === "create" && recoveryScope ? () => setRecoveryDialogOpen(true) : undefined}
       />
+
+      {entryError && mode === "create" && !persistedAppId ? <Alert tone="error">{entryError} <Button type="button" size="sm" variant="secondary" onClick={() => { setEntryError(null); setEntryRefresh((value) => value + 1); }}>{tEntry("retry")}</Button></Alert> : null}
+      {entryModeBlocked ? <Alert tone="warning"><p>{tEntry("disabled")}</p><p>{tEntry("draftHelp")}</p>{draftSource ? <Button type="button" size="sm" variant="secondary" onClick={() => { if (window.confirm(tEntry("newConfirm"))) { setDirty(false); window.location.reload(); } }}>{tEntry("startNew")}</Button> : null}</Alert> : null}
 
       {editBatch ? <div className="rounded-xl border border-border bg-surface p-4 space-y-2"><p className="font-semibold text-sm">{editBatch.group_name ?? `#${editBatch.group_id}`} · {t("memberBatch.batchId")}: {editBatch.batch_id}</p><SelectField label={t("memberBatch.selectMember")} value={String(applicationId)} disabled={dirty || saving} options={editBatch.applications.map((item) => ({ value: String(item.application_id), label: `${item.member_name ?? item.member_id} · ${item.application_no ?? item.application_id}` }))} onChange={(id) => router.push(`/los/applications/${id}/edit`)} /><p className="text-xs text-muted">{t("memberBatch.savedMembersFixed")}</p></div> : null}
       {readBackRequired && persistedAppId ? <Alert tone="warning">{t("errors.readBackRequired")} <Button type="button" size="sm" variant="secondary" loading={saving} disabled={saving} onClick={() => void retrySavedReadBack()}>{t("memberBatch.refreshChildren")}</Button></Alert> : null}
 
-      {mode === "create" && appMode === "group" && recoveryScope ? <div className="rounded-xl border border-border bg-surface p-4 space-y-2">
-        <p className="text-sm font-semibold">{t("memberBatch.recoverTitle")}</p>
+      {mode === "create" && recoveryScope ? <Modal open={recoveryDialogOpen} onClose={() => setRecoveryDialogOpen(false)} title={t("memberBatch.recoverTitle")} size="md" confirmOnClose={false}>
         <p className="text-xs text-muted">{t("memberBatch.recoveryHelp")}</p>
-        <div className="grid gap-2 sm:grid-cols-2"><TextField label={t("memberBatch.requestId")} value={lookupRequestId} onChange={setLookupRequestId} /><TextField label={t("memberBatch.batchId")} value={lookupBatchId} onChange={setLookupBatchId} /></div>
-        <Button type="button" variant="secondary" onClick={() => {
+        <div className="mt-3 grid gap-2 sm:grid-cols-2"><TextField label={t("memberBatch.requestId")} value={lookupRequestId} onChange={setLookupRequestId} /><TextField label={t("memberBatch.batchId")} value={lookupBatchId} onChange={setLookupBatchId} /></div>
+        <div className="mt-3 flex justify-end gap-2"><Button type="button" variant="secondary" onClick={() => setRecoveryDialogOpen(false)}>{t("footer.cancel")}</Button><Button type="button" onClick={() => {
           const parsed = loanBatchLookupSchema.safeParse({ request_id: lookupRequestId.trim() || undefined, batch_id: lookupBatchId.trim() ? Number(lookupBatchId) : undefined });
           if (!parsed.success) { setSubmitError(null); showToast(t("memberBatch.recoveryInvalid"), "error"); return; }
-          try { persistRecoveryRef(parsed.data); void recoverBatch(parsed.data); } catch { setSubmitError(t("memberBatch.recoveryFailed")); }
-        }}>{t("memberBatch.recoverTitle")}</Button>
-      </div> : null}
+          try { persistRecoveryRef(parsed.data); setRecoveryDialogOpen(false); void recoverBatch(parsed.data); } catch { setSubmitError(t("memberBatch.recoveryFailed")); }
+        }}>{t("memberBatch.recoverTitle")}</Button></div>
+      </Modal> : null}
 
       {!independent ? <LoanApplicationSteps steps={steps} activeSection={activeSection} onSelectSection={(section) => { if (!savingChild) setActiveSection(section); }} /> : null}
 
       {submitError && (!readBackRequired || submitError !== t("errors.readBackRequired")) ? <Alert tone="error"><span className="whitespace-pre-line">{submitError}</span></Alert> : null}
       {selectedScheme && !schemeRepaymentDuration(selectedScheme, slabResolution.slab?.repayScheduleCd) ? <Alert tone="warning">{tQuote("scheduleUnavailable")}</Alert> : null}
       {submissionUncertain ? <Alert tone="warning">
-        {t("releaseUpdate.uncertainCreate")}
-        <Button type="button" size="sm" variant="secondary" onClick={() => router.push("/los/applications")}>{t("releaseUpdate.checkApplications")}</Button>
-        {individualRecoveryKey && appMode === "individual" ? <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={() => {
+        <p>{t("releaseUpdate.uncertainCreate")}</p>
+        <div className="my-2 flex flex-wrap gap-2">
+          {primaryMember && branchId && applicationDate && schemeId ? (
+            <Button type="button" size="sm" variant="secondary" loading={checkingIndividual} disabled={checkingIndividual} onClick={() => void checkIndividualHistory()}>
+              {t("releaseUpdate.checkApplications")}
+            </Button>
+          ) : <Button type="button" size="sm" variant="secondary" onClick={() => router.push("/los/applications")}>{t("releaseUpdate.checkApplications")}</Button>}
+        {individualRecoveryKey && appMode === "individual" && individualMatches?.scope === individualLookupScope ? <Button type="button" size="sm" variant="secondary" disabled={saving || checkingIndividual} onClick={() => {
           if (!window.confirm(t("liens.reconcileConfirm"))) return;
           try {
             const marker = localStorage.getItem(individualRecoveryKey);
@@ -1968,8 +2158,33 @@ export function LoanApplicationWorkspace({
           setIndividualRecoveryPending(false);
           setSubmitError(null);
         }}>{t("liens.reconciled")}</Button> : null}
+        </div>
+        {individualMatches?.scope === individualLookupScope && individualMatches.rows.length ? (
+          <ul className="space-y-2">
+            {individualMatches.rows.map((item) => <li key={item.application_id} className="flex flex-wrap items-center gap-2">
+              <span>{item.application_no} · {money(item.appl_amount)} · {item.appl_status}</span>
+              <Button type="button" size="sm" variant="secondary" onClick={() => setRecoveryApplicationId(item.application_id)}>{t("memberBatch.openApplication")}</Button>
+            </li>)}
+          </ul>
+        ) : null}
       </Alert> : null}
+      {recoveryApplicationId ? <SavedLoanDrawer key={recoveryApplicationId} applicationId={recoveryApplicationId} open initialTab="freezes"
+        onClose={() => setRecoveryApplicationId(null)} onViewApplication={setRecoveryApplicationId} /> : null}
       {submitNotice ? <Alert tone="success">{submitNotice}</Alert> : null}
+      {receiptDrawer}
+      {createdWithFee ? <Alert tone={createdFeeReceipt?.payment_status === "paid" ? "success" : "info"}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {createdFeeReceipt ? <LoanFeeReceipt payment={createdFeeReceipt} /> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setReceiptViewId(persistedAppId)}>{tFees("history")}</Button>
+            <Button size="sm" variant="secondary" onClick={() => router.push("/los/applications")}>{tFees("applications")}</Button>
+          </div>
+        </div>
+        {createdFeeReceipt?.payment_status === "pending_approval" ? <div className="mt-2 space-y-1">
+          <p>{tFees("applicationPending")}</p>
+          <PendingLoanFeeApproval />
+        </div> : null}
+      </Alert> : null}
       {!independent && activeSection === "guarantor" && selectedScheme?.isGuarantorReqd && persistedGuarantors.every((item) => Boolean(item.release_date)) && pendingGuarantors.length === 0 ? <Alert tone="warning">{t("errors.guarantorRequiredByScheme")}</Alert> : null}
       {!independent && activeSection === "mortgage" && selectedScheme?.isMortgageReqd && persistedMortgages.every((item) => Boolean(item.release_date)) && pendingMortgages.length === 0 ? <Alert tone="warning">{t("errors.mortgageRequiredByScheme")}</Alert> : null}
       {fieldErrors.guarantor ? (
@@ -1985,9 +2200,9 @@ export function LoanApplicationWorkspace({
       {appMode === "group" && mode === "create" && groupTermsMode === "legacy" && groupMembers.length > 0 ? <Alert tone="warning">{t("memberBatch.legacyDraftBlocked")} <Button type="button" size="sm" variant="secondary" onClick={() => guardGroupDependencyChange(t("confirmReset.title"), t("memberBatch.modeReset"), () => { setGroupTermsMode("member"); setGroupMembers([]); setDirty(true); })}>{t("memberBatch.resetLegacyDraft")}</Button></Alert> : null}
 
       {/* Main 8/4 Two-Column Workspace */}
-      <div inert={saving} className="grid min-w-0 gap-4 xl:grid-cols-12 xl:items-start">
+      <div inert={saving} className="grid min-w-0 gap-4 lg:grid-cols-12 lg:items-start">
         {/* LEFT COLUMN (8 Cols) */}
-        <div className="min-w-0 space-y-4 xl:col-span-8">
+        <div className="min-w-0 space-y-4 lg:col-span-8 xl:col-span-9">
           {independent && activeSection !== "basic" ? <Alert tone="info">{t("memberBatch.childrenAfterSave")}</Alert> : null}
           {activeSection === "basic" ? (
             appMode === "individual" ? (
@@ -2008,7 +2223,7 @@ export function LoanApplicationWorkspace({
                       .map((j) => j.memberId)}
                     error={quoteFieldErrors.primaryMember || fieldErrors.primaryMember}
                     onSelectMember={(m) => {
-                      if (primaryMember?.memberId !== m.memberId) { setPreviousAccountId(""); setPreviousOutstanding(""); setHouseholdFields(emptyHouseholdFields()); setHouseholdEnabled(false); setHouseholdError(null); }
+                      if (primaryMember?.memberId !== m.memberId) { setPreviousAccountId(""); setPreviousOutstanding(""); setHouseholdFields(emptyHouseholdFields()); setHouseholdEnabled(false); setHouseholdError(null); if (mode === "create") { setEcsMode(false); setTentativeVisitDate(""); } }
                       setPrimaryMember(m);
                       setDirty(true);
                     }}
@@ -2059,6 +2274,8 @@ export function LoanApplicationWorkspace({
 
                 <div className="rounded-xl border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
                   <LoanRequirementSection
+                    onOpenProject={() => setActiveSection("projects")}
+                    projectRequired={projectRequirement}
                     mode={mode}
                     appMode="individual"
                     isHead={isHead}
@@ -2116,6 +2333,7 @@ export function LoanApplicationWorkspace({
                     }}
                     errors={{ ...fieldErrors, ...quoteFieldErrors, tenure: [quoteFieldErrors.tenure, quoteFieldErrors.repayDuration].filter(Boolean).join(" ") || fieldErrors.tenure }}
                   />
+                  <div className="mt-4 border-t border-border pt-4"><LoanVisitPreferences ecsMode={ecsMode} onEcsMode={(value) => { setEcsMode(value); setDirty(true); }} date={tentativeVisitDate} onDate={(value) => { setTentativeVisitDate(value); setDirty(true); }} applicationDate={applicationDate} defaultDate={individualQuotation?.serverDetails?.default_schedule_visit_date ?? loadedDetail?.default_schedule_visit_date} originalDate={loadedDetail?.tentative_visit_date} dateLocked={Boolean(loadedDetail?.inspections?.some((item) => item.inspection_id))} error={fieldErrors.tentativeVisitDate} /></div>
                 </div>
               </div>
             ) : (
@@ -2129,6 +2347,8 @@ export function LoanApplicationWorkspace({
                     branchId={branchId}
                     centerName={centerName}
                     applicationDate={applicationDate}
+                    defaultVisitDates={groupVisitDate.dates}
+                    hasVisitQuote={groupVisitDate.hasQuote}
                     onChangeApplicationDate={(v) => {
                       setApplicationDate(v);
                       setDirty(true);
@@ -2189,22 +2409,15 @@ export function LoanApplicationWorkspace({
                       setSchemeId(v);
                       setTenureTouched(false);
                       setTenure("");
-                      setGroupMembers(invalidateMemberQuotes);
                       setDirty(true);
                     }}
                     foId={foId}
                     onChangeFoId={(v) => {
                       if (v === foId) return;
-                      guardGroupDependencyChange(
-                        t("confirmReset.title"),
-                        t("confirmReset.fieldOfficer"),
-                        () => {
-                          setFoId(v);
-                          setDirty(true);
-                        },
-                      );
+                      setFoId(v);
+                      setDirty(true);
                     }}
-                    tenure={effectiveTenure}
+                    tenure={independent ? tenure : effectiveTenure}
                     onChangeTenure={(v) => {
                       setTenureTouched(true);
                       setTenure(v);
@@ -2222,30 +2435,27 @@ export function LoanApplicationWorkspace({
                   />
                 </div>
 
-                {independent && headerComplete && selectedGroup ? <LoanGroupRoster key={selectedGroup.groupId} groupId={selectedGroup.groupId} branchId={Number(branchId) || null} selectedIds={groupMembers.map((member) => member.customerId)} onSelect={(member) => {
+                {independent && headerComplete && selectedGroup ? <Modal open={rosterOpen} onClose={() => setRosterOpen(false)} title={selectedGroup.groupName} placement="right" size="md" confirmOnClose={false}><LoanGroupRoster key={selectedGroup.groupId} groupId={selectedGroup.groupId} branchId={Number(branchId) || null} selectedIds={groupMembers.map((member) => member.customerId)} onSelect={(member) => {
                   setGroupMembers((previous) => previous.some((item) => item.customerId === member.member_id) ? previous : [...previous, { customerId: member.member_id, memberCode: member.ref_code || String(member.member_id), memberName: member.member_name, mobileNo: member.mobile_no || null, branchId: member.branch_id, branchName: member.branch_name, centerId: member.center_id, centerName: member.center_name, kycVerifiedCount: member.kyc_verified ? 1 : 0, kycCount: 1, loanPurpose: "", requestedAmount: "", household: emptyHouseholdDraft() }]);
                   setDirty(true);
-                }} onRemove={(id) => {
-                  const member = groupMembers.find((item) => item.customerId === id);
-                  if (member && (member.requestedAmount || member.guarantors?.length || member.mortgages?.length || member.project?.projectName || member.depositLiens?.length || member.householdEnabled || member.jointHolders?.length) && !window.confirm(t("groupRoster.removeConfirm"))) return;
-                  setGroupMembers((previous) => previous.filter((item) => item.customerId !== id));
-                  setDirty(true);
-                }} /> : null}
+                }} onDone={() => setRosterOpen(false)} /></Modal> : null}
                 <LoanGroupMembersTable
                   memberTermsMode={independent}
-                  paymentModes={paymentModes}
                   submissionErrors={batchErrors}
+                  onRefreshQuote={(original, refreshed) => {
+                    setGroupMembers((members) => members.includes(original) ? members.map((member) => member === original ? refreshed : member) : members);
+                  }}
                   members={groupMembers}
                   headerComplete={headerComplete}
                   applicationDate={applicationDate}
                   scheme={selectedScheme}
                   schemeSlabs={schemeSlabs}
-                  groupTenure={numericTenure}
+                  groupTenure={groupDefaultTenure}
                   purposeId={purposeId ? Number(purposeId) : null}
                   quoteScope={`${branchId}:${selectedGroup?.groupId ?? ""}`}
                   disbursement={disbursement}
                   paymentModeLabel={paymentModeLabel}
-                  onAddMember={() =>
+                  onAddMember={() => independent ? setRosterOpen(true) :
                     setMemberDrawerState({
                       open: true,
                       mode: "add",
@@ -2266,12 +2476,7 @@ export function LoanApplicationWorkspace({
                       targetCustomerId: id,
                     })
                   }
-                  onRemoveMember={(id) => {
-                    setGroupMembers((prev) =>
-                      prev.filter((m) => m.customerId !== id),
-                    );
-                    setDirty(true);
-                  }}
+                  onRemoveMember={removeGroupMember}
                 />
               </div>
             )
@@ -2441,6 +2646,8 @@ export function LoanApplicationWorkspace({
           {!independent && activeSection === "projects" ? (<>
             {projectRequirement === true ? <Alert tone="info">{t("releaseUpdate.purposePolicy")}</Alert> : null}
             <LoanProjectsSection
+              memberId={primaryMember?.memberId ?? null}
+              calculatedForecast
               applicationId={persistedAppId}
               persistedProject={persistedProject}
               canApproveProject={canApproveProject}
@@ -2464,7 +2671,7 @@ export function LoanApplicationWorkspace({
                       project_name: d.projectName.trim(),
                       project_category: d.projectCategory.trim() || undefined,
                       business_activity: d.businessActivity.trim() || undefined,
-                      project_address: d.projectAddress.trim() || undefined,
+                      project_address: d.memberLocId ? undefined : d.projectAddress.trim() || undefined,
                       ...projectExtraFields(d),
                       total_project_cost: d.totalProjectCost
                         ? Number(d.totalProjectCost)
@@ -2493,7 +2700,7 @@ export function LoanApplicationWorkspace({
         </div>
 
         {/* RIGHT COLUMN (4 Cols): Quotation, Household Assessment & Disbursement */}
-        <aside className="min-w-0 space-y-4 xl:sticky xl:top-4 xl:col-span-4">
+        <aside className="min-w-0 self-start space-y-4 lg:sticky lg:top-4 lg:col-span-4 xl:col-span-3">
           <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-surface p-1" role="group" aria-label={t("sidePanel.label")}>
             {(["quotation", ...(appMode === "individual" ? ["household"] : []), ...(!independent ? ["disbursement"] : [])] as ("quotation" | "household" | "disbursement")[]).map((panel) => <button key={panel} type="button" aria-pressed={displayedSidePanel === panel} onClick={() => setSidePanel(panel)} className={`flex-1 rounded-lg px-2 py-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${displayedSidePanel === panel ? "bg-surface-muted text-foreground" : "text-muted hover:bg-surface-muted"}`}>{t(`sidePanel.${panel}`)}</button>)}
           </div>
@@ -2610,7 +2817,9 @@ export function LoanApplicationWorkspace({
 
         <div className="flex flex-wrap items-center gap-2">
           {mode === "create" && !persistedAppId ? <>
-            {draftAvailable ? <Button type="button" variant="secondary" size="sm" disabled={saving || draftBusy || recoveryChecking} onClick={restoreDraft}>{t("draft.restore")}</Button> : null}
+            {draftKey && draftAvailable.legacy ? <Button type="button" variant="secondary" size="sm" disabled={saving || draftBusy || recoveryChecking} onClick={() => void restoreDraft(draftKey)}>{tEntry("restorePrevious")}</Button> : null}
+            {draftKey && draftAvailable.individual ? <Button type="button" variant="secondary" size="sm" disabled={saving || draftBusy || recoveryChecking} onClick={() => void restoreDraft(`${draftKey}:individual`)}>{tEntry("restoreIndividual")}</Button> : null}
+            {draftKey && draftAvailable.group ? <Button type="button" variant="secondary" size="sm" disabled={saving || draftBusy || recoveryChecking} onClick={() => void restoreDraft(`${draftKey}:group`)}>{tEntry("restoreGroup")}</Button> : null}
             <Button type="button" variant="secondary" size="sm" icon={Save} disabled={saving || draftBusy || recoveryChecking || !draftKey} loading={draftBusy} onClick={saveDraft}>{t("draft.save")}</Button>
           </> : null}
           <Button
@@ -2666,14 +2875,23 @@ export function LoanApplicationWorkspace({
 
           <Button
             type="button"
+            className="!bg-brand hover:!bg-brand-ink"
             icon={persistedAppId ? Save : CheckCircle2}
             loading={saving}
-            disabled={saving || draftBusy || submissionUncertain || readBackRequired || (independent && memberBatchCapability !== "enabled")}
-            onClick={independent ? () => setReviewOpen(true) : handlePersist}
+            disabled={saving || draftBusy || submissionUncertain || readBackRequired || (mode === "create" && !persistedAppId && (!entryOptions || entryModeBlocked)) || (independent && memberBatchCapability !== "enabled")}
+            onClick={independent ? () => {
+              setSubmitError(null);
+              if (!validateBasicAndPayment()) return;
+              if (groupSummaryTotals?.validQuotedMembers !== groupMembers.length) {
+                showToast(tQuote("required"), "error");
+                return;
+              }
+              setReviewOpen(true);
+            } : handlePersist}
           >
             {mode === "edit" || persistedAppId
               ? t("footer.saveApplication")
-              : independent ? t("memberBatch.submitBatch") : t("footer.submitApplication")}
+              : independent ? tDrawer("reviewBatch") : t("footer.submitApplication")}
           </Button>
         </div>
       </div>
@@ -2688,7 +2906,7 @@ export function LoanApplicationWorkspace({
         scheme={selectedScheme}
         schemes={schemes}
         schemeSlabs={schemeSlabs}
-        groupTenure={numericTenure}
+        groupTenure={groupDefaultTenure}
         purposeId={purposeId ? Number(purposeId) : null}
         branchId={branchId}
         groupDisbursement={disbursement}
@@ -2712,6 +2930,8 @@ export function LoanApplicationWorkspace({
           setMemberDrawerState((prev) => ({ ...prev, open: false }));
           setTimeout(() => {
             const container = document.getElementById(`loan-group-${field}`);
+            const details = container?.closest("details");
+            if (details) details.open = true;
             (container?.querySelector<HTMLElement>("input:not([disabled]),button:not([disabled])") ?? container)?.focus();
           }, 0);
         }}
@@ -2736,6 +2956,8 @@ export function LoanApplicationWorkspace({
       {/* Final Review Modal */}
       <LoanApplicationReview
         open={reviewOpen}
+        ecsMode={ecsMode}
+        tentativeVisitDate={tentativeVisitDate}
         onClose={() => setReviewOpen(false)}
         mode={mode}
         appMode={appMode}
@@ -2747,14 +2969,21 @@ export function LoanApplicationWorkspace({
         requestedAmount={numericRequestedAmount}
         tenure={numericTenure}
         quotation={individualQuotation}
+        applicationFee={appMode === "individual" && !persistedAppId ? {
+          key: individualQuoteKey, choice: applicationFeeChoice, onChange: setApplicationFeeChoice,
+          branchId: Number(branchId) || undefined,
+        } : undefined}
         household={household}
         householdEnabled={householdEnabled}
         householdFields={householdFields}
         disbursement={disbursement}
         paymentModeLabel={paymentModeLabel}
         memberTermsMode={independent}
-        paymentModes={paymentModes}
-        groupMembers={independent ? groupMembers.map((member) => ({ ...member, quotation: memberQuoteTerms(member, selectedScheme, schemeSlabs, applicationDate, `${branchId}:${selectedGroup?.groupId ?? ""}`, 0, null, true).quotation })) : groupMembers}
+        memberErrors={batchErrors}
+        groupMembers={independent ? groupMembers.map((member) => {
+          const terms = memberQuoteTerms(member, selectedScheme, schemeSlabs, applicationDate, `${branchId}:${selectedGroup?.groupId ?? ""}`, groupDefaultTenure, Number(purposeId) || null, true);
+          return { ...member, memberScheme: terms.scheme ?? undefined, tenure: terms.tenure, quotation: terms.quotation };
+        }) : groupMembers}
         chargesCount={persistedCharges.length + pendingCharges.length}
         depositLienCount={appMode === "individual" ? (loadedDetail?.deposit_freezes ?? []).filter(isActiveDepositLien).length + pendingDepositLiens.length : undefined}
         guarantorsCount={

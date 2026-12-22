@@ -374,6 +374,7 @@ export type DepositCustomer = {
   branchId: number | null;
   branchCode: string;
   branchName: string;
+  groupName?: string | null;
   foId: number | null;
   foCode: string;
   foName: string;

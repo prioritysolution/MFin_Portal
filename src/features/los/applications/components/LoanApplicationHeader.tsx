@@ -24,6 +24,8 @@ type LoanApplicationHeaderProps = {
   hasUnsavedChanges: boolean;
   saving: boolean;
   onBack: () => void;
+  onRecoverBatch?: () => void;
+  showModeSelector?: boolean;
 };
 
 function statusTone(cd: number | null): "info" | "success" | "danger" | "warning" | "neutral" {
@@ -51,6 +53,8 @@ export function LoanApplicationHeader({
   hasUnsavedChanges,
   saving,
   onBack,
+  onRecoverBatch,
+  showModeSelector = true,
 }: LoanApplicationHeaderProps) {
   const t = useTranslations("los.applications.workspace");
   const tRoot = useTranslations("los.applications");
@@ -109,25 +113,26 @@ export function LoanApplicationHeader({
             <p className="mt-0.5 text-xs text-muted">{t("header.subtitle")}</p>
           </div>
         </div>
+        {onRecoverBatch ? <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={onRecoverBatch}>{t("memberBatch.recoverTitle")}</Button> : null}
       </div>
 
       {/* Individual vs Group Loan Mode Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {showModeSelector ? <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           disabled={mode === "edit" || saving}
           onClick={() => onChangeAppMode("individual")}
           aria-pressed={appMode === "individual"}
-          className={`flex items-start gap-3 rounded-xl border p-3.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+          className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
             appMode === "individual"
-              ? "border-teal-600 bg-teal-50/70 dark:border-teal-500 dark:bg-teal-950/35"
+              ? "border-brand bg-brand-soft text-brand-ink"
               : "border-border bg-surface hover:bg-surface-muted"
           } ${mode === "edit" ? "cursor-not-allowed opacity-80" : "cursor-pointer"}`}
         >
           <span
-            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
               appMode === "individual"
-                ? "bg-teal-600 text-white"
+                ? "bg-brand text-white"
                 : "bg-surface-muted text-muted"
             }`}
           >
@@ -138,11 +143,8 @@ export function LoanApplicationHeader({
               <span className="text-sm font-semibold text-foreground">
                 {t("modes.individual.title")}
               </span>
-              {appMode === "individual" ? (
-                <Badge tone="info">{t("modes.selected")}</Badge>
-              ) : null}
             </div>
-            <p className="mt-0.5 text-xs text-muted">
+            <p className="mt-0.5 hidden text-xs text-muted lg:block">
               {t("modes.individual.description")}
             </p>
           </div>
@@ -153,16 +155,16 @@ export function LoanApplicationHeader({
           disabled={mode === "edit" || saving}
           onClick={() => onChangeAppMode("group")}
           aria-pressed={appMode === "group"}
-          className={`flex items-start gap-3 rounded-xl border p-3.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${
+          className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
             appMode === "group"
-              ? "border-teal-600 bg-teal-50/70 dark:border-teal-500 dark:bg-teal-950/35"
+              ? "border-brand bg-brand-soft text-brand-ink"
               : "border-border bg-surface hover:bg-surface-muted"
           } ${mode === "edit" ? "cursor-not-allowed opacity-80" : "cursor-pointer"}`}
         >
           <span
-            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
               appMode === "group"
-                ? "bg-teal-600 text-white"
+                ? "bg-brand text-white"
                 : "bg-surface-muted text-muted"
             }`}
           >
@@ -173,16 +175,13 @@ export function LoanApplicationHeader({
               <span className="text-sm font-semibold text-foreground">
                 {t("modes.group.title")}
               </span>
-              {appMode === "group" ? (
-                <Badge tone="info">{t("modes.selected")}</Badge>
-              ) : null}
             </div>
-            <p className="mt-0.5 text-xs text-muted">
+            <p className="mt-0.5 hidden text-xs text-muted lg:block">
               {t("modes.group.description")}
             </p>
           </div>
         </button>
-      </div>
+      </div> : null}
     </div>
   );
 }

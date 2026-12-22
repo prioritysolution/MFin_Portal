@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/Modal";
 import { TextField } from "@/components/ui/Form";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import {
+  fetchDisbursements,
   isDisbursementClientError,
   submitDisbursementApprove,
 } from "../services/disbursement-client";
@@ -17,12 +18,14 @@ import type {
   LoanDisbursementAddResult,
   LoanDisbursementRow,
 } from "../types/disbursement.types";
+import { requiresAnotherDisbursementChecker } from "../utils/checker-restriction";
 
 interface Props {
   disbursement: LoanDisbursementRow | null;
   open: boolean;
   onClose: () => void;
   onSuccess: (result: LoanDisbursementAddResult) => void;
+  currentUserId?: number | null;
 }
 
 export function LmsDisbursementApproveModal({
@@ -30,17 +33,23 @@ export function LmsDisbursementApproveModal({
   open,
   onClose,
   onSuccess,
+  currentUserId,
 }: Props) {
   const t = useTranslations("loanModule.screens.disbursement");
+  const tContract = useTranslations("disbursementContractUpdate");
   const tCommon = useTranslations("common");
   const format = useFormatter();
 
   const [remarks, setRemarks] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [uncertainId, setUncertainId] = useState<number | null>(null);
+  const [recoveryReviewed, setRecoveryReviewed] = useState(false);
   const [error, setError] = useToastText();
   const inFlightRef = useRef(false);
 
   if (!disbursement) return null;
+  const uncertain = uncertainId === disbursement.disbursement_id;
+  const separateChecker = requiresAnotherDisbursementChecker(disbursement, currentUserId);
 
   const money = (val: number | null | undefined) => {
     if (val == null || !Number.isFinite(val)) return t("detail.dash");
@@ -48,7 +57,7 @@ export function LmsDisbursementApproveModal({
   };
 
   const handleDecision = async (approve: boolean) => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || uncertain || separateChecker) return;
     setError(null);
 
     const trimmedRemarks = remarks.trim();
@@ -74,13 +83,13 @@ export function LmsDisbursementApproveModal({
       onSuccess(res);
       onClose();
     } catch (err: unknown) {
-      setError(
-        isDisbursementClientError(err)
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : t("approve.decisionFailed"),
-      );
+      if (!isDisbursementClientError(err) || err.status === 0 || err.status === 408 || err.status >= 500) {
+        setUncertainId(disbursement.disbursement_id);
+        setRecoveryReviewed(false);
+        setError(tContract("decisionUncertain"));
+        return;
+      }
+      setError(err.message);
     } finally {
       inFlightRef.current = false;
       setSubmitting(false);
@@ -107,7 +116,7 @@ export function LmsDisbursementApproveModal({
               variant="danger"
               icon={XCircle}
               onClick={() => void handleDecision(false)}
-              disabled={submitting}
+              disabled={submitting || uncertain || separateChecker}
               loading={submitting}
             >
               {t("approve.reject")}
@@ -116,7 +125,7 @@ export function LmsDisbursementApproveModal({
               variant="primary"
               icon={CheckCircle2}
               onClick={() => void handleDecision(true)}
-              disabled={submitting}
+              disabled={submitting || uncertain || separateChecker}
               loading={submitting}
             >
               {t("approve.confirm")}
@@ -127,8 +136,18 @@ export function LmsDisbursementApproveModal({
     >
       <div className="space-y-4">
         <PageToast message={error} tone="error" />
+        {separateChecker ? <Alert tone="warning">{tContract("awaitingSeparateChecker")}</Alert> : null}
+        {uncertain ? <Alert tone="warning"><p>{tContract("decisionUncertain")}</p><Button type="button" size="sm" variant="secondary" loading={submitting} onClick={() => {
+          setSubmitting(true);
+          void fetchDisbursements({ disbursement_id: disbursement.disbursement_id, page: 1, per_page: 1 }).then((result) => {
+            const saved = result.items.find((row) => row.disbursement_id === disbursement.disbursement_id);
+            if (saved?.approval_status?.toLowerCase() === "approved") { setUncertainId(null); onSuccess(saved); onClose(); return; }
+            setRecoveryReviewed(true);
+          }).catch((reason: unknown) => setError(isDisbursementClientError(reason) ? reason.message : tContract("decisionUncertain"))).finally(() => setSubmitting(false));
+        }}>{tContract("checkDecision")}</Button>{recoveryReviewed ? <Button type="button" size="sm" variant="secondary" onClick={() => { if (window.confirm(tContract("confirmDecisionReview"))) { setUncertainId(null); setRecoveryReviewed(false); } }}>{tContract("reviewed")}</Button> : null}</Alert> : null}
 
         <Alert tone="warning">{t("approve.pendingNotice")}</Alert>
+        <p className="text-xs text-muted">{tContract("changedDeductions")}</p>
 
         <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4 dark:border-amber-800/60 dark:bg-amber-950/20">
           <div className="flex flex-wrap items-center justify-between gap-2">

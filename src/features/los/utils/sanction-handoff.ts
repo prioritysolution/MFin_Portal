@@ -41,7 +41,7 @@ export function buildDisbursementHandoffHref(
   if (loanAccountId == null || !Number.isInteger(loanAccountId) || loanAccountId < 1) {
     return null;
   }
-  return `/lms/disbursement?loan_account_id=${loanAccountId}`;
+  return `/lms/disbursement?approval=ready&loan_account_id=${loanAccountId}`;
 }
 
 /**

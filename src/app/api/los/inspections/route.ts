@@ -1,49 +1,20 @@
 import { NextResponse } from "next/server";
-import {
-  createLoanInspection,
-  editLoanInspection,
-  listLoanInspections,
-} from "@/features/los/services/los.service";
+import { createLoanInspection, editLoanInspection, listLoanInspections } from "@/features/los/services/los.service";
+import { INSPECTION_EVIDENCE_LIMIT, validateInspectionEvidence, validateInspectionPhotoFile } from "@/features/los/utils/field-verification";
+import { getInspectionStorageError } from "@/features/los/utils/inspection-storage-error";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { ApiError } from "@/lib/api/errors";
 import { requireSessionUser, resolveBranchFilter } from "@/lib/auth/bff-scope";
 import { withRequestSessionCache } from "@/lib/auth/session";
 
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-const ALLOWED_PHOTO_TYPES = new Set([
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-]);
-const ALLOWED_PHOTO_EXT = /\.(jpg|jpeg|png|webp)$/i;
-
-function readOptionalNumber(raw: string | null): number | undefined {
-  if (raw == null || raw === "") return undefined;
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : undefined;
+function readNumber(value: string | null): number | undefined {
+  return value && Number.isFinite(Number(value)) ? Number(value) : undefined;
 }
 
-function readOptionalText(raw: string | null): string | undefined {
-  if (raw == null) return undefined;
-  const trimmed = raw.trim();
-  return trimmed === "" ? undefined : trimmed;
-}
-
-function isAllowedInspectionPhoto(file: File): boolean {
-  const mime = file.type.trim().toLowerCase();
-  if (mime) {
-    return ALLOWED_PHOTO_TYPES.has(mime);
-  }
-  return ALLOWED_PHOTO_EXT.test(file.name);
-}
-
-function validationError(message: string, fieldErrors?: Record<string, string[]>): ApiError {
+function validationError(message: string, field?: string) {
   return new ApiError({
-    message,
-    status: 422,
-    code: "VALIDATION",
-    details: fieldErrors ? { fieldErrors } : undefined,
+    message, status: 422, code: "VALIDATION",
+    details: field ? { fieldErrors: { [field]: [message] } } : undefined,
   });
 }
 
@@ -51,46 +22,23 @@ export async function GET(request: Request) {
   return withRequestSessionCache(async () => {
     try {
       const user = await requireSessionUser();
-      const { searchParams } = new URL(request.url);
-      const search =
-        readOptionalText(searchParams.get("search")) ??
-        readOptionalText(searchParams.get("keyword"));
-
-      const pendingOnlyRaw = searchParams.get("pending_only");
-      const pendingOnly =
-        pendingOnlyRaw === "1" || pendingOnlyRaw === "true" ? true : undefined;
-
-      const result = await listLoanInspections(
-        {
-          pending_only: pendingOnly,
-          application_id: readOptionalNumber(
-            searchParams.get("application_id") ??
-              searchParams.get("loan_application_id"),
-          ),
-          inspection_id: readOptionalNumber(searchParams.get("inspection_id")),
-          fo_id: readOptionalNumber(searchParams.get("fo_id")),
-          branch_id: resolveBranchFilter(
-            user,
-            readOptionalNumber(searchParams.get("branch_id")),
-          ),
-          inspection_result_cd: readOptionalNumber(
-            searchParams.get("inspection_result_cd"),
-          ),
-          from_date: readOptionalText(searchParams.get("from_date")),
-          to_date: readOptionalText(searchParams.get("to_date")),
-          keyword: search,
-          page: readOptionalNumber(searchParams.get("page")),
-          per_page: readOptionalNumber(searchParams.get("per_page")),
-        },
-        request.signal,
-      );
-
-      return NextResponse.json({
-        success: true,
-        message: "Loan inspections retrieved successfully",
-        data: result,
-        meta: { total: result.total },
-      });
+      const params = new URL(request.url).searchParams;
+      const pending = params.get("pending_only");
+      const result = await listLoanInspections({
+        pending_only: pending === "1" || pending === "true" ? true
+          : pending === "0" || pending === "false" ? false : undefined,
+        application_id: readNumber(params.get("application_id") ?? params.get("loan_application_id")),
+        inspection_id: readNumber(params.get("inspection_id")),
+        fo_id: readNumber(params.get("fo_id")),
+        branch_id: resolveBranchFilter(user, readNumber(params.get("branch_id"))),
+        inspection_result_cd: readNumber(params.get("inspection_result_cd") ?? params.get("result_cd")),
+        from_date: params.get("from_date")?.trim() || undefined,
+        to_date: params.get("to_date")?.trim() || undefined,
+        keyword: params.get("search")?.trim() || params.get("keyword")?.trim() || undefined,
+        page: readNumber(params.get("page")),
+        per_page: readNumber(params.get("per_page")),
+      }, request.signal);
+      return NextResponse.json({ success: true, message: "Loan inspections retrieved successfully", data: result, meta: result.meta });
     } catch (error) {
       return toBffErrorResponse(error);
     }
@@ -101,83 +49,35 @@ export async function POST(request: Request) {
   return withRequestSessionCache(async () => {
     try {
       await requireSessionUser();
-      const contentType = request.headers.get("content-type") || "";
-      if (contentType.includes("multipart/form-data")) {
-        const formData = await request.formData();
-        const action = formData.get("action");
-        formData.delete("action");
-
-        if (formData.has("photo_path")) {
-          throw validationError("Direct photo_path upload is prohibited", {
-            photo: ["Upload a JPG, JPEG, PNG, or WEBP photograph instead of photo_path."],
-          });
+      if (request.headers.get("content-type")?.includes("multipart/form-data")) {
+        const form = await request.formData();
+        const edit = form.get("action") === "edit" || form.has("inspection_id");
+        form.delete("action");
+        if (Array.from(form.keys()).some((key) => /^(?:photo_path|evidence_files)(?:$|\[)/.test(key))) {
+          throw validationError("Upload files instead of supplying stored evidence references");
         }
-
-        const photoEntry = formData.get("photo");
-        if (photoEntry instanceof File) {
-          if (!isAllowedInspectionPhoto(photoEntry)) {
-            throw validationError("Invalid photograph format", {
-              photo: ["Only JPG, JPEG, PNG, or WEBP images are supported."],
-            });
-          }
-          if (photoEntry.size <= 0 || photoEntry.size > MAX_PHOTO_BYTES) {
-            throw validationError("Photograph size exceeds 5 MB", {
-              photo: ["Photograph must be 5 MB or smaller."],
-            });
-          }
-        } else if (photoEntry !== null) {
-          formData.delete("photo");
+        const photos = form.getAll("photo");
+        if (photos.length > 1 || photos.some((file) => !(file instanceof File) || !validateInspectionPhotoFile(file).valid)) {
+          throw validationError("Upload one JPG, PNG, or WEBP photograph up to 5 MB", "photo");
         }
-
-        if (action === "edit" || formData.has("inspection_id")) {
-          const item = await editLoanInspection(formData, request.signal);
-          return NextResponse.json({
-            success: true,
-            message: "Field verification updated successfully",
-            data: item,
-          });
+        const evidence = Array.from(form.entries()).filter(([key]) => /^evidence(?:$|\[)/.test(key));
+        if (evidence.length > INSPECTION_EVIDENCE_LIMIT || evidence.some(([, file]) => !(file instanceof File) || !validateInspectionEvidence(file).valid)) {
+          throw validationError("Upload up to 10 JPG, PNG, WEBP, or PDF files, each up to 5 MB", "evidence");
         }
-
-        const item = await createLoanInspection(formData, request.signal);
-        return NextResponse.json(
-          {
-            success: true,
-            message: "Field verification saved successfully",
-            data: item,
-          },
-          { status: 201 },
-        );
+        const result = await (edit ? editLoanInspection : createLoanInspection)(form, request.signal);
+        return NextResponse.json({ success: true, message: "Field verification saved", data: result.data }, { status: result.status });
       }
 
-      const body = (await request.json()) as Record<string, unknown>;
-      const action = body.action;
-      delete body.action;
-
-      if ("photo_path" in body && body.photo_path != null) {
-        throw validationError("Direct photo_path upload is prohibited", {
-          photo: ["Upload a JPG, JPEG, PNG, or WEBP photograph instead of photo_path."],
-        });
+      const { action, ...body } = await request.json() as Record<string, unknown>;
+      if (["photo_path", "evidence_files", "photo", "evidence"].some((key) => key in body)) {
+        throw validationError("Use a multipart upload for photos and evidence");
       }
-
-      if (action === "edit" || typeof body.inspection_id === "number") {
-        const item = await editLoanInspection(body, request.signal);
-        return NextResponse.json({
-          success: true,
-          message: "Field verification updated successfully",
-          data: item,
-        });
-      }
-
-      const item = await createLoanInspection(body, request.signal);
-      return NextResponse.json(
-        {
-          success: true,
-          message: "Field verification saved successfully",
-          data: item,
-        },
-        { status: 201 },
-      );
+      const edit = action === "edit" || "inspection_id" in body;
+      const result = await (edit ? editLoanInspection : createLoanInspection)(body, request.signal);
+      return NextResponse.json({ success: true, message: "Field verification saved", data: result.data }, { status: result.status });
     } catch (error) {
+      const storageError = getInspectionStorageError(error);
+      if (storageError) return NextResponse.json(storageError.body, { status: storageError.status });
       return toBffErrorResponse(error);
     }
   });

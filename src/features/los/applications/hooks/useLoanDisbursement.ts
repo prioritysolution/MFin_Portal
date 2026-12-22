@@ -49,11 +49,12 @@ const MODE_PRIORITY_ORDER: Record<number, number> = {
 export function useLoanDisbursement(params: {
   memberId: number | null;
   isGroupMode: boolean;
+  memberInstructions?: boolean;
   registeredBank: MemberRegisteredBankDetails | null;
   draft: DisbursementDraft;
   onChangeDraft: (updater: (prev: DisbursementDraft) => DisbursementDraft) => void;
 }) {
-  const { memberId, isGroupMode, registeredBank, draft, onChangeDraft } = params;
+  const { memberId, isGroupMode, memberInstructions = false, registeredBank, draft, onChangeDraft } = params;
 
   const [paymentModes, setPaymentModes] =
     useState<PaymentModeOption[]>(DEFAULT_FALLBACK_MODES);
@@ -68,6 +69,7 @@ export function useLoanDisbursement(params: {
 
   // Fetch Group 41 payment modes once
   useEffect(() => {
+    if (memberInstructions) return;
     const controller = new AbortController();
     fetchApplOptions(OPT_PAYMENT_MODE)
       .then((opts) => {
@@ -89,13 +91,13 @@ export function useLoanDisbursement(params: {
         if (!controller.signal.aborted) setModesLoading(false);
       });
     return () => controller.abort();
-  }, []);
+  }, [memberInstructions]);
 
   // Load active non-closed savings accounts when Individual S/B mode is active
   const modeNum = Number(draft.paymentModeCd);
   const sbKey =
-    !isGroupMode && modeNum === PAY_MODE_SB_ACCOUNT && memberId
-      ? `${memberId}:${modeNum}`
+    !isGroupMode && (memberInstructions || modeNum === PAY_MODE_SB_ACCOUNT) && memberId
+      ? `${memberId}:${memberInstructions ? "instructions" : modeNum}`
       : "";
 
   useEffect(() => {
@@ -126,6 +128,7 @@ export function useLoanDisbursement(params: {
         );
         const unverified = items.some((acct) => acct.custIdPrimary === memberId && (acct.applStatusCd == null || acct.operationalStatusCd == null || acct.closingDateVerified !== true || acct.hasSavingsDetail !== true));
         setSbFetchState({ key: sbKey, accounts: eligible, error: null, unverified });
+        if (memberInstructions) return;
 
         // Auto-select ONLY when exactly one eligible account exists
         onChangeDraft((prev) => {
@@ -162,7 +165,7 @@ export function useLoanDisbursement(params: {
       });
 
     return () => controller.abort();
-  }, [sbKey, memberId, onChangeDraft]);
+  }, [sbKey, memberId, onChangeDraft, memberInstructions]);
 
   const sbLoading = Boolean(sbKey && sbFetchState?.key !== sbKey);
   const sbAccounts = sbKey && sbFetchState?.key === sbKey ? sbFetchState.accounts : [];

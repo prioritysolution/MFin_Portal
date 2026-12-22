@@ -45,3 +45,11 @@ Contract restoration: A1 files came from `frontend_handover_a1`, older Prompt 6 
 A2.1 acceptance remains **not production-certified**. Full mounted drawer switching, close/reopen, create/read-back retry and saved-member edit workflows remain unverified; tests do not mount the workspace. Household ownership and immediate fee collection remain separate backend/DBA or business blockers.
 
 A2.1 checks: typecheck, scoped ESLint with zero warnings, all 138 discovered tests, and production build passed. No mounted browser or authenticated Laravel verification was performed.
+# 22 December workspace redesign verification
+
+The compact mode selector, batch-recovery dialog, staged roster selection drawer, collapsible group defaults, horizontal section navigation and responsive summary layout are implemented. See [UI implementation and limitations](ui/LOAN_APPLICATION_UI.md). Existing shared shell footers are mutually exclusive by breakpoint.
+
+Scoped ESLint: passed with zero warnings. New header server-render checks: 4 passed. Full Node suite: 181 passed, 4 failed: masked-account edit expectation, indexed batch error text, batch submission/reconciliation, and batch timeout/retry reconciliation. `npm run typecheck` and `npm run build` fail because existing test fixtures contain unsupported `payment_mode_cd` fields; build compilation succeeded before that check. No financial test was removed or weakened.
+
+No browser screenshots are available: Chrome failed to initialize its GPU process before rendering. The six viewport, accessibility, dark-mode and authenticated interaction checks remain outstanding. This is a partial UI redesign, not complete acceptance.
+

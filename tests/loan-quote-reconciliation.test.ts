@@ -39,10 +39,11 @@ describe("server quote reconciliation", () => {
   });
   it("reconciles tax-inclusive fees by application, sanction and disbursement stage", () => {
     const fees = [1, 2, 3, 4, 5].map((stage) => ({ charge_id: stage, charge_name: "Fee", deduct_during_cd: stage, charge_amount: 1, tax_amount: 0.1, total_charge: 1.1 }));
-    const priced = { ...quote, fees, application_charges_total: 1.1, sanction_charges_total: 2.2, disbursement_charges_total: 2.2, total_charges: 5.5, net_disbursal_amount: 94.5 };
+    const priced = { ...quote, fees, application_charges_total: 1.1, sanction_charges_total: 2.2, disbursement_charges_total: 2.2, total_charges: 5.5, upfront_payment_total: 3.3, apr_net_amount: 94.5, net_disbursal_amount: 97.8 };
     assert.equal(validateLoanQuote(priced, input, 9, 3).error, null);
     assert.equal(validateLoanQuote({ ...priced, sanction_charges_total: 0 }, input, 9, 3).error, "feeMismatch");
     assert.equal(validateLoanQuote({ ...priced, net_disbursal_amount: 100 }, input, 9, 3).error, "feeMismatch");
+    assert.equal(validateLoanQuote({ ...priced, net_disbursal_amount: 94.5 }, input, 9, 3).error, "feeMismatch");
     assert.equal(validateLoanQuote({ ...priced, fees: [{ ...fees[0], deduct_during_cd: 8 }] }, input, 9, 3).error, "unknownChargeStage");
     assert.equal(validateLoanQuote({ ...priced, fees: [{ ...fees[0], tax_amount: 0.2 }, ...fees.slice(1)] }, input, 9, 3).error, "feeMismatch");
   });

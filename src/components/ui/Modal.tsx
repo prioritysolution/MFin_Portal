@@ -23,6 +23,9 @@ const sizeClass: Record<ModalSize, string> = {
   lg: "max-w-4xl",
   xl: "max-w-5xl",
 };
+const openPanels: HTMLDivElement[] = [];
+let previousBodyOverflow = "";
+let backgroundLock: { root: HTMLElement; wasInert: boolean; scrollRoot: HTMLElement | null; overflowY: string; scrollTop: number } | null = null;
 
 type ModalProps = {
   open: boolean;
@@ -33,6 +36,7 @@ type ModalProps = {
   footer?: ReactNode;
   size?: ModalSize;
   className?: string;
+  placement?: "center" | "right";
   /** Ask "Save these details?" before submitting an edited form. The discard prompt on close is unaffected. */
   confirmOnSave?: boolean;
   /** Ask "Discard changes?" when closing after input. Turn off for search/picker dialogs. */
@@ -51,6 +55,7 @@ export function Modal({
   footer,
   size = "lg",
   className = "",
+  placement = "center",
   confirmOnSave = true,
   confirmOnClose = true,
 }: ModalProps) {
@@ -61,6 +66,42 @@ export function Modal({
   const pendingRef = useRef<(() => void) | null>(null);
   const [dirty, setDirty] = useState(false);
   const [prompt, setPrompt] = useState<"close" | "save" | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const sidePanel = placement === "right";
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return;
+    const opener = document.activeElement;
+    if (!openPanels.length) {
+      previousBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      const root = document.querySelector<HTMLElement>("[data-modal-background]");
+      if (root) {
+        const scrollRoot = root.querySelector<HTMLElement>("[data-modal-scroll-root]");
+        backgroundLock = { root, wasInert: root.inert, scrollRoot, overflowY: scrollRoot?.style.overflowY ?? "", scrollTop: scrollRoot?.scrollTop ?? 0 };
+        root.inert = true;
+        if (scrollRoot) scrollRoot.style.overflowY = "hidden";
+      }
+    }
+    openPanels.push(panel);
+    if (sidePanel) panel.focus();
+    return () => {
+      const index = openPanels.indexOf(panel);
+      const wasTop = panel === openPanels.at(-1);
+      if (index >= 0) openPanels.splice(index, 1);
+      if (!openPanels.length) {
+        document.body.style.overflow = previousBodyOverflow;
+        if (backgroundLock) {
+          const { root, wasInert, scrollRoot, overflowY, scrollTop } = backgroundLock;
+          root.inert = wasInert;
+          if (scrollRoot) { scrollRoot.style.overflowY = overflowY; scrollRoot.scrollTop = scrollTop; }
+          backgroundLock = null;
+        }
+      }
+      if (sidePanel && wasTop && opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [open, sidePanel]);
 
   useEffect(() => {
     if (open) return;
@@ -129,26 +170,35 @@ export function Modal({
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
+      const panel = panelRef.current;
+      if (!panel || openPanels.at(-1) !== panel) return;
       if (event.key === "Escape" && !prompt) requestClose();
+      if (!sidePanel || event.key !== "Tab" || prompt) return;
+      const controls = Array.from(panel.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]',
+      )).filter((control) => control.getClientRects().length > 0 && !control.closest("[inert]"));
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (!first || (event.shiftKey && [first, panel].includes(document.activeElement as HTMLElement)) ||
+          (!event.shiftKey && document.activeElement === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
     };
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose, dirty, prompt]);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose, dirty, prompt, sidePanel]);
 
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
     <div
-      className="modal-root fixed inset-0 z-[200] grid place-items-center p-4 sm:p-6"
+      className={`modal-root fixed inset-0 z-[200] ${sidePanel ? "flex justify-end" : "grid place-items-center p-4 sm:p-6"}`}
       role="presentation"
     >
       <button
         type="button"
+        tabIndex={-1}
         aria-label={t("close")}
         className="absolute inset-0 cursor-pointer bg-slate-950/50"
         onClick={requestClose}
@@ -156,12 +206,14 @@ export function Modal({
 
         <div
         role="dialog"
+        ref={panelRef}
+        tabIndex={sidePanel ? -1 : undefined}
         aria-modal="true"
         aria-labelledby={titleId}
         onInput={() => setDirty(true)}
         onChange={() => setDirty(true)}
         onSubmitCapture={onSubmitCapture}
-        className={`modal-panel relative z-10 flex w-full max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-[0_12px_32px_-8px_rgba(15,23,42,0.28)] sm:max-h-[calc(100dvh-3rem)] ${sizeClass[size]} ${className}`.trim()}
+        className={`modal-panel relative z-10 flex w-full flex-col overflow-hidden border border-border bg-surface shadow-[0_12px_32px_-8px_rgba(15,23,42,0.28)] ${sidePanel ? "h-[100dvh] outline-none" : "max-h-[calc(100dvh-2rem)] rounded-[var(--radius-card)] sm:max-h-[calc(100dvh-3rem)]"} ${sizeClass[size]} ${className}`.trim()}
       >
         <span
           className="absolute inset-x-0 top-0 h-1 bg-brand"
@@ -172,7 +224,7 @@ export function Modal({
           <div className="min-w-0 pe-2">
             <h2
               id={titleId}
-              className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl"
+              className="break-words text-lg font-semibold tracking-tight text-foreground sm:text-xl"
             >
               {title}
             </h2>

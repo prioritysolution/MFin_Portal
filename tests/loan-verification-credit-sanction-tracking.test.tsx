@@ -7,6 +7,7 @@ import { NextIntlClientProvider } from "next-intl";
 import {
   areAllChecklistItemsVerified,
   buildInspectionFormData,
+  buildInspectionPayload,
   checklistFromInspection,
   emptyInspectionChecklist,
   extractInspectionFieldErrors,
@@ -47,6 +48,7 @@ import {
   submitLoanApproval,
 } from "../src/features/los/services/los-client";
 import type {
+  LoanApplicationRow,
   LoanApplicationTimelineEvent,
   LoanEligibilityResult,
   LoanSanctionPreviewResult,
@@ -86,7 +88,13 @@ function makeBaseDraft(overrides: Partial<FieldVerificationDraft> = {}): FieldVe
     },
     photoFile: new File(["fake-jpg"], "visit.jpg", { type: "image/jpeg" }),
     hasExistingPhoto: false,
-    existingPhotoCleared: false,
+    gpsConsent: "1",
+    findings: {
+      residence_address: "House 1", residence_status: "Rented", family_member: "4", earning_member: "2",
+      income_sources: "Salary and tailoring", monthly_income: "24000.00",
+      business_activity: "Tailoring observed", monthly_expenses: "13000.00",
+      existing_loan_emi: "1500.00", financial_condition: "Liabilities reviewed",
+    },
     ...overrides,
   };
 }
@@ -126,18 +134,29 @@ describe("field verification validation, multipart mapping, photo and GPS", () =
     );
     assert.equal(missingPhoto.photo, "photoRequired");
 
-    // Existing photo edit without re-uploading passes until cleared
     const keepExistingPhoto = validateFieldVerificationDraft(
-      makeBaseDraft({ inspectionId: 7, photoFile: null, hasExistingPhoto: true, existingPhotoCleared: false }),
+      makeBaseDraft({ inspectionId: 7, photoFile: null, hasExistingPhoto: true }),
       { appliedAmount: 40000, gpsRequired: false },
     );
     assert.deepEqual(keepExistingPhoto, {});
 
-    const clearedExistingPhoto = validateFieldVerificationDraft(
-      makeBaseDraft({ inspectionId: 7, photoFile: null, hasExistingPhoto: true, existingPhotoCleared: true }),
+    const unansweredConsent = validateFieldVerificationDraft(
+      makeBaseDraft({ gpsConsent: "" }),
+      { appliedAmount: 40000, gpsRequired: true },
+    );
+    assert.equal(unansweredConsent.gps_consent, "consentRequired");
+    const declinedConsent = validateFieldVerificationDraft(
+      makeBaseDraft({ gpsConsent: "0", latitude: "", longitude: "" }),
+      { appliedAmount: 40000, gpsRequired: true },
+    );
+    assert.deepEqual(declinedConsent, {});
+    const missingFinding = makeBaseDraft();
+    missingFinding.findings.financial_condition = "";
+    const incompleteFinding = validateFieldVerificationDraft(
+      missingFinding,
       { appliedAmount: 40000, gpsRequired: false },
     );
-    assert.equal(clearedExistingPhoto.photo, "photoRequired");
+    assert.equal(incompleteFinding["verification_details.financial_condition"], "findingRequired");
 
     assert.deepEqual(validateInspectionPhotoFile({ name: "v.pdf", type: "application/pdf", size: 1024 }), {
       valid: false,
@@ -158,6 +177,7 @@ describe("field verification validation, multipart mapping, photo and GPS", () =
         inspectionResultCd: "2",
         checklist: emptyInspectionChecklist(),
         photoFile: null,
+        gpsConsent: "0",
         latitude: "",
         longitude: "",
       }),
@@ -178,7 +198,7 @@ describe("field verification validation, multipart mapping, photo and GPS", () =
   });
 
   it("submits multipart FormData with DD/MM/YYYY dates and no photo_path/all_verified, and uses protected photo endpoint", async () => {
-    const draft = makeBaseDraft({ loanApplicationId: "202", customerId: 11 });
+    const draft = makeBaseDraft({ loanApplicationId: "202", customerId: 11, evidence: [new File(["file"], "findings.pdf", { type: "application/pdf" })] });
     const fd = buildInspectionFormData(draft);
     assert.equal(fd.get("loan_application_id"), "202");
     assert.equal(fd.get("customer_id"), "11");
@@ -188,6 +208,12 @@ describe("field verification validation, multipart mapping, photo and GPS", () =
     assert.equal(fd.has("photo_path"), false);
     assert.equal(fd.has("all_verified"), false);
     assert.ok(fd.get("photo") instanceof File);
+    assert.equal(fd.get("verification_details[family_member]"), "4");
+    assert.equal(fd.get("gps_consent"), "1");
+    assert.ok(fd.get("evidence[]") instanceof File);
+    const declined = buildInspectionPayload(makeBaseDraft({ gpsConsent: "0" }));
+    assert.equal(declined.gps_consent, 0);
+    assert.equal("latitude" in declined, false);
 
     let capturedBody: BodyInit | null | undefined;
     let capturedUrl = "";
@@ -212,6 +238,7 @@ describe("field verification validation, multipart mapping, photo and GPS", () =
     assert.equal(capturedBody.get("action"), "add");
     assert.equal(saved.inspection_id, 9);
     assert.equal(getLoanInspectionPhotoUrl(9), "/api/los/inspections/photo?inspection_id=9");
+    assert.equal(getLoanInspectionPhotoUrl(9, 0), "/api/los/inspections/photo?inspection_id=9&evidence_index=0");
 
     const serverFieldErrors = extractInspectionFieldErrors({
       fieldErrors: { recommended_amount: ["Recommended exceeds applied amount"] },
@@ -310,6 +337,7 @@ describe("sanction preview gating, repricing, balloon vs monthly, null APR, and 
     installment_amount: 38000,
     total_interest: 3000,
     total_repayable: 41000,
+    schedule_anchor_date: "27/11/2026",
     first_due_date: "28/11/2026",
     last_due_date: "28/11/2026",
     total_deductions: 500,
@@ -336,7 +364,7 @@ describe("sanction preview gating, repricing, balloon vs monthly, null APR, and 
     const changedKey = buildSanctionTermsKey({ ...baseDraft, sanctionedAmount: "35000" });
     assert.equal(canSubmitLoanApprovalDecision({ decisionCd: 1, remarks: "", preview: basePreview, previewedTermsKey: key, currentTermsKey: key, loadingPreview: false, submitting: false, cibilBlocked: true }).allowed, false);
     assert.equal(canSubmitLoanApprovalDecision({ decisionCd: 1, remarks: "", preview: { ...basePreview, sanction_blockers: ["CIBIL"] }, previewedTermsKey: key, currentTermsKey: key, loadingPreview: false, submitting: false }).allowed, false);
-    for (const invalid of [{ ...basePreview, sanction_charges_total: 201 }, { ...basePreview, schedule_preview: [] }, { ...basePreview, total_interest: 3001 }]) {
+    for (const invalid of [{ ...basePreview, sanction_charges_total: 201 }, { ...basePreview, schedule_preview: [] }, { ...basePreview, total_interest: 3001 }, { ...basePreview, schedule_anchor_date: null }]) {
       assert.equal(canSubmitLoanApprovalDecision({ decisionCd: 1, remarks: "", preview: invalid, previewedTermsKey: key, currentTermsKey: key, loadingPreview: false, submitting: false }).allowed, false);
     }
     assert.notEqual(key, changedKey);
@@ -405,6 +433,30 @@ describe("sanction preview gating, repricing, balloon vs monthly, null APR, and 
       }),
       { allowed: true, reason: null },
     );
+    assert.equal(canSubmitLoanApprovalDecision({
+      decisionCd: 1,
+      remarks: "",
+      preview: { ...basePreview, already_settled_charges_total: 100, total_deductions: 400, net_disbursal_amount: 37600 },
+      previewedTermsKey: key,
+      currentTermsKey: key,
+      loadingPreview: false,
+      submitting: false,
+    }).allowed, true);
+    const stagedPreview = {
+      ...basePreview,
+      already_settled_charges_total: 100,
+      application_charges_total: 0,
+      total_charges: 500,
+      upfront_payment_total: 200,
+      apr_net_amount: 37500,
+      total_deductions: 200,
+      net_disbursal_amount: 37800,
+    };
+    assert.equal(canSubmitLoanApprovalDecision({
+      decisionCd: 1, remarks: "", preview: stagedPreview,
+      previewedTermsKey: key, currentTermsKey: key, loadingPreview: false, submitting: false,
+    }).allowed, true);
+    assert.throws(() => buildApprovalSubmitPayload({ applicationId: 13, decisionCd: 1, preview: stagedPreview, remarks: "" }));
   });
 
   it("preserves Monthly vs Balloon distinction, stage deductions, rejection/revision remarks, and BFF date conversion", async () => {
@@ -446,7 +498,6 @@ describe("sanction preview gating, repricing, balloon vs monthly, null APR, and 
     const rejectPayload = buildApprovalSubmitPayload({
       applicationId: 13,
       decisionCd: 2,
-      draft: baseDraft,
       preview: null,
       remarks: "Rejected by committee",
     });
@@ -494,13 +545,14 @@ describe("sanction preview gating, repricing, balloon vs monthly, null APR, and 
       buildApprovalSubmitPayload({
         applicationId: 13,
         decisionCd: 1,
-        draft: baseDraft,
         preview: fetchedPreview,
         remarks: "Approved",
+        sanctionPayment: { payment_mode_cd: 4, sb_account_id: 90, expected_amount: "200.00" },
       }),
     );
     assert.equal(approved.loan_approval_id, 5);
-    assert.equal(postedApproval?.first_due_date, "28/11/2026");
+    assert.equal(postedApproval?.first_due_date, "27/11/2026");
+    assert.deepEqual(postedApproval?.sanction_charge_payment, { payment_mode_cd: 4, sb_account_id: 90, expected_amount: "200.00" });
   });
 });
 
@@ -538,7 +590,7 @@ describe("tracking timeline classification and connected multi-locale component 
         );
 
       const timelineHtml = wrap(
-        <LoanLifecycleTimeline events={events} loading={false} kycDocs={[]} />,
+        <LoanLifecycleTimeline events={events} loading={false} />,
       );
       assert.match(timelineHtml, /Re-Inspection/);
       assert.match(timelineHtml, /Update documents/);
@@ -555,5 +607,36 @@ describe("tracking timeline classification and connected multi-locale component 
       const approvalHtml = wrap(<LosApprovalView isHead={true} />);
       assert.ok(approvalHtml.length > 0);
     }
+  });
+
+  it("uses application KYC and visit details as separate recorded checks", () => {
+    const event = { by: null, result: null, amount: null, ref_no: null, remarks: null };
+    const events: LoanApplicationTimelineEvent[] = [
+      { ...event, seq: 2, stage: "kyc_verification", date: null, details: {
+        status: "verified", verified_count: 1, document_count: 1, documents: [
+          { doc_type: "Identity document", masked_number: "XXXX7890", status: "verified", verified_at: null, verified_by_name: "KYC operator" },
+        ],
+      } },
+      { ...event, seq: 4, stage: "field_verification", date: null, details: {
+        doc_photo_verified: true, fo_name: "Visit officer", inspection_date: "2026-12-04", recorded_at: "2026-12-05 09:30:00",
+      } },
+      { ...event, seq: 3, stage: "field_verification", date: null, details: {
+        doc_photo_verified: false, fo_name: "Earlier officer", inspection_date: "2026-12-01",
+      } },
+      { ...event, seq: 5, stage: "credit_assessment", date: "2026-12-06", result: "Conditional", ref_no: "CA-001" },
+    ];
+    const messages = JSON.parse(readFileSync("messages/en.json", "utf8"));
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <LoanLifecycleTimeline events={events} loading={false} application={{ stage: "approval", current_owner: "Committee" } as LoanApplicationRow} />
+      </NextIntlClientProvider>,
+    );
+    assert.match(html, /XXXX7890/);
+    assert.match(html, /Date not recorded/);
+    assert.match(html, /Documents and photos checked/);
+    assert.match(html, /04\/12\/2026/);
+    assert.match(html, /05\/12\/2026 09:30:00/);
+    assert.match(html, /Pending committee review/);
+    assert.equal(html.split("CA-001").length - 1, 3);
   });
 });
