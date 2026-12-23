@@ -4,6 +4,7 @@ import { endpoints, joinApiUrl } from "@/lib/api/endpoints";
 import { ApiError } from "@/lib/api/errors";
 import { getAccessToken } from "@/lib/auth/session";
 import { env } from "@/lib/config/env";
+import { laravelProxyHeaders } from "@/lib/api/laravel-proxy-key";
 
 async function token() {
   const value = await getAccessToken();
@@ -15,7 +16,7 @@ export async function getVirtualConfigEditDetails(id: number) {
   const url = new URL(joinApiUrl(env.NEXT_PUBLIC_API_BASE_URL, endpoints.virtualBank.configEditDetails));
   url.searchParams.set("id", String(id));
   return fetch(url, {
-    headers: { Authorization: `Bearer ${await token()}`, Accept: "application/json" },
+    headers: laravelProxyHeaders({ Authorization: `Bearer ${await token()}`, Accept: "application/json" }),
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(30000),
@@ -25,7 +26,7 @@ export async function getVirtualConfigEditDetails(id: number) {
 export async function revealVirtualConfig(id: number, password: string) {
   return fetch(joinApiUrl(env.NEXT_PUBLIC_API_BASE_URL, endpoints.virtualBank.configReveal), {
     method: "POST",
-    headers: { Authorization: `Bearer ${await token()}`, Accept: "application/json", "Content-Type": "application/json", "Cache-Control": "no-store" },
+    headers: laravelProxyHeaders({ Authorization: `Bearer ${await token()}`, Accept: "application/json", "Content-Type": "application/json", "Cache-Control": "no-store" }),
     body: JSON.stringify({ id, password }), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30000),
   });
 }

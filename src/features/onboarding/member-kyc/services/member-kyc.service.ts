@@ -1,6 +1,7 @@
 import "server-only";
 
 import { api } from "@/lib/api/client";
+import { laravelProxyHeaders } from "@/lib/api/laravel-proxy-key";
 import { endpoints, joinApiUrl } from "@/lib/api/endpoints";
 import { financeApprovalEndpoints } from "@/lib/api/finance-approval-endpoints";
 import {
@@ -295,10 +296,10 @@ export async function getMemberKycFile(
     try {
       response = await fetch(url, {
         method: "GET",
-        headers: {
+        headers: laravelProxyHeaders({
           Authorization: `Bearer ${accessToken}`,
           Accept: "image/jpeg,image/png,application/pdf,*/*",
-        },
+        }),
         credentials: "omit",
         cache: "no-store",
         redirect: "error",

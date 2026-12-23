@@ -4,6 +4,7 @@ import { toBffErrorResponse } from "@/lib/api/bff-response";
 import { joinApiUrl } from "@/lib/api/endpoints";
 import { requireAuthSession } from "@/lib/auth/bff-scope";
 import { env } from "@/lib/config/env";
+import { laravelProxyHeaders } from "@/lib/api/laravel-proxy-key";
 
 export async function GET(request: Request) {
   try {
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
         url.searchParams.set(key, String(parsed));
       }
     }
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${session.token}`, Accept: "image/jpeg,image/png,image/webp" },
+    const response = await fetch(url, { headers: laravelProxyHeaders({ Authorization: `Bearer ${session.token}`, Accept: "image/jpeg,image/png,image/webp" }),
       cache: "no-store", redirect: "error", signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]) });
     if (!response.ok) throw new ApiError({ status: response.status, code: mapStatusToApiErrorCode(response.status), message: "Member image unavailable" });
     const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { api } from "@/lib/api/client";
+import { laravelProxyHeaders } from "@/lib/api/laravel-proxy-key";
 import { endpoints, joinApiUrl } from "@/lib/api/endpoints";
 import { financeApprovalEndpoints } from "@/lib/api/finance-approval-endpoints";
 import { loanFeePaymentResultSchema, type LoanFeePaymentInput, type LoanFeePaymentResult } from "../schemas/loan-fee-payment.schema";
@@ -847,10 +848,10 @@ export async function getLoanInspectionPhoto(
     try {
       response = await fetch(url, {
         method: "GET",
-        headers: {
+        headers: laravelProxyHeaders({
           Authorization: `Bearer ${token}`,
           Accept: evidenceIndex === undefined ? "image/jpeg,image/png,image/webp" : "image/jpeg,image/png,image/webp,application/pdf",
-        },
+        }),
         credentials: "omit",
         cache: "no-store",
         redirect: "error",

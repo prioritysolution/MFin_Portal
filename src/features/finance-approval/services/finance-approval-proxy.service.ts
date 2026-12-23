@@ -8,6 +8,7 @@ import { clearAuthSession, getAccessToken } from "@/lib/auth/session";
 import { env } from "@/lib/config/env";
 import { requireSavingsTransactionWrites, requireVerifiedFinancialWrites } from "@/lib/api/verified-financial-writes";
 import { approvalQueueEnvelopeSchema } from "../schemas/finance-approval.schema";
+import { laravelProxyHeaders } from "@/lib/api/laravel-proxy-key";
 import type { FinanceApprovalPage, VoucherApprovalPage } from "../types/finance-approval.types";
 
 type Queue = FinanceApprovalPage | "loan" | "kyc/members" | "kyc/groups";
@@ -70,7 +71,7 @@ export async function proxyApprovalQueue(request: Request, queue: string): Promi
     let upstream: Response;
     try {
       upstream = await fetch(url, {
-        headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` },
+        headers: laravelProxyHeaders({ Accept: "application/json", Authorization: `Bearer ${accessToken}` }),
         credentials: "omit",
         cache: "no-store",
         redirect: "manual",
@@ -116,7 +117,7 @@ export async function proxyFinanceApproval(request: Request, path: ApprovalPath,
       throw new ApiError({ message: "Laravel approval upstream points to the portal", status: 502, code: "UNEXPECTED" });
     }
 
-    const headers = new Headers({
+    const headers = laravelProxyHeaders({
       Authorization: "Bearer " + session.token,
       Accept: "application/json",
     });

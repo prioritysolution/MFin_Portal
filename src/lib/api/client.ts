@@ -8,6 +8,7 @@ import {
 } from "@/lib/api/errors";
 import type { LaravelResponse } from "@/types/api";
 import { convertApiDates, convertApiFormDates } from "@/lib/api/api-dates";
+import { laravelProxyHeaders } from "@/lib/api/laravel-proxy-key";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -196,7 +197,8 @@ export async function apiClient<TResponse>(
   );
 
   const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
-  const requestHeaders = new Headers(headers);
+  const isLaravel = options.baseUrl === undefined;
+  const requestHeaders = isLaravel ? laravelProxyHeaders(headers) : new Headers(headers);
   if (body !== undefined && !isFormData && !requestHeaders.has("Content-Type")) {
     requestHeaders.set("Content-Type", "application/json");
   }
@@ -216,6 +218,7 @@ export async function apiClient<TResponse>(
       // Browser never holds the Laravel token; server/BFF calls use Bearer header.
       credentials: "omit",
       cache: "no-store",
+      ...(isLaravel ? { redirect: "error" as const } : {}),
     });
 
     const binaryType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();

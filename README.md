@@ -35,4 +35,6 @@ npm run lint       # ESLint
 
 - Laravel Bearer tokens stay in an httpOnly sealed session cookie (server-side only).
 - Browser calls same-origin `/api/*` BFF routes only.
+- Set the server-only `FRONTEND_PROXY_SECRET` to the same value configured in Laravel. Use at least 32 printable ASCII characters without leading or trailing whitespace; a randomly generated hexadecimal value is suitable. Never put the value in a `NEXT_PUBLIC_` variable or commit it. Until the secret is configured, the portal omits the proxy key so the disabled backend gate continues to work.
+- Use HTTPS or a trusted private connection to Laravel. Enable Laravel's `FRONTEND_PROXY_ENABLED` only after the portal, field-agent app, and all other API clients have been migrated and tested. Bearer authentication and authorization remain required.
 - See `docs/PROGRESS.md` §3.6 and §4 for current security decisions and gaps.

@@ -4,6 +4,7 @@ import { getAccessToken } from "@/lib/auth/session";
 import { env } from "@/lib/config/env";
 import { endpoints, joinApiUrl } from "@/lib/api/endpoints";
 import { toBffErrorResponse } from "@/lib/api/bff-response";
+import { laravelProxyHeaders } from "@/lib/api/laravel-proxy-key";
 
 export async function GET(request: Request) {
   try {
@@ -14,7 +15,7 @@ export async function GET(request: Request) {
     if (!token) return new NextResponse(null, { status: 401 });
     const url = new URL(joinApiUrl(env.NEXT_PUBLIC_API_BASE_URL, endpoints.virtualBank.qr));
     url.searchParams.set("id", String(id));
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: "image/*" }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) });
+    const response = await fetch(url, { headers: laravelProxyHeaders({ Authorization: `Bearer ${token}`, Accept: "image/*" }), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) });
     if (!response.ok) return new NextResponse(null, { status: response.status });
     const type = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     if (!["image/png", "image/jpeg", "image/webp"].includes(type)) return new NextResponse(null, { status: 502 });
