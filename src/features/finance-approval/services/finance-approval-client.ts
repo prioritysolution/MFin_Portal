@@ -1,5 +1,5 @@
 import { financeApprovalBffPath } from "@/lib/api/finance-approval-endpoints";
-import { bffGet, clearDedupe } from "@/lib/client";
+import { bffGet, bffGetEnvelope, bffMutate, clearDedupe } from "@/lib/client";
 import { LOAN_FEE_READ_KEYS } from "@/features/los/utils/loan-fees";
 import { mapFinanceApprovalItem, mapFinanceApprovalMeta } from "../mappers/finance-approval.mapper";
 import { mapVoucherApprovalDetails } from "../mappers/voucher-approval.mapper";
@@ -104,14 +104,14 @@ function withQuery(query: FinanceApprovalListQuery, page: FinanceApprovalPage): 
 export async function fetchFinanceApprovals(
   query: FinanceApprovalListQuery,
   page: FinanceApprovalPage,
+  signal?: AbortSignal,
 ): Promise<FinanceApprovalListResult> {
-  const response = await fetch(withQuery(query, page), {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    credentials: "same-origin",
-    cache: "no-store",
-  });
-  const { items, meta } = await readApprovalList<unknown>(response);
+  const url = withQuery(query, page);
+  const response = await bffGetEnvelope<unknown[]>(url, { signal, dedupeKey: `approval:queue:${url}`, ttlMs: 0, scope: "auth" });
+  const items = response.data;
+  const parsedPagination = approvalQueuePaginationSchema.safeParse(response.meta);
+  if (response.success !== true || !Array.isArray(items) || !parsedPagination.success) throw new Error("Unexpected approval queue response");
+  const meta = parsedPagination.data;
   const pagination = items.length === 0 && meta.total === 0
     ? { page: query.page ?? 1, per_page: query.perPage ?? 50, last_page: 1, ...meta }
     : meta;
@@ -136,25 +136,19 @@ export async function submitFinanceApprovalAction(
   const body = isVoucherApprovalPage(page)
     ? { ...decision, ...(remarks ? { remarks } : {}) }
     : { ...decision, item_type: itemType, remarks: remarks || null };
-  const response = await fetch(`${financeApprovalBffPath}/${page}/action`, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify(body),
-  });
-  const payload = await readApprovalEnvelope<unknown>(response);
+  const data = await bffMutate<unknown>(`${financeApprovalBffPath}/${page}/action`, body, { invalidateKeys: ["approval:queue:*"] });
   if (itemType === "savings_transaction") {
     LOAN_FEE_READ_KEYS.forEach(clearDedupe);
   }
   return {
-    message: payload.message || "Finance approval updated successfully",
-    data: payload.data,
+    message: "Finance approval updated successfully",
+    data,
   };
 }
 
 export async function fetchVoucherApprovalDetails(page: VoucherApprovalPage, recordId: number, signal: AbortSignal) {
-  const response = await fetch(`${financeApprovalBffPath}/${page}/details?record_id=${recordId}`, { cache: "no-store", signal });
-  return mapVoucherApprovalDetails(await readApprovalData<unknown>(response));
+  const url = `${financeApprovalBffPath}/${page}/details?record_id=${recordId}`;
+  return mapVoucherApprovalDetails(await bffGet<unknown>(url, { signal, dedupeKey: `approval:details:${url}`, ttlMs: 0, scope: "auth" }));
 }
 
 export async function fetchDepositBatchDetails(
@@ -174,23 +168,17 @@ export async function fetchDepositBatchDetails(
 export async function submitDepositBatchAction(
   input: GroupCollectionBatchDecisionInput,
 ): Promise<{ message: string; data: GroupCollectionBatch }> {
-  const response = await fetch(`${financeApprovalBffPath}/deposit/batch/action`, {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify({
+  const data = await bffMutate<GroupCollectionBatch>(`${financeApprovalBffPath}/deposit/batch/action`, {
       batch_id: input.batchId,
       approve: input.approve,
       ...(input.remarks ? { remarks: input.remarks } : {}),
-    }),
-  });
-  const payload = await readApprovalEnvelope<GroupCollectionBatch>(response);
-  if (!payload.data) throw new Error("Approval batch action returned no data");
+    }, { invalidateKeys: ["approval:queue:*"] });
+  if (!data) throw new Error("Approval batch action returned no data");
   clearDedupe(`approval:deposit-batch:${input.batchId}`);
   clearDedupe(`deposits:savings-group-batch:${input.batchId}`);
   clearDedupe("deposits:savings-group-batches:*");
   return {
-    message: payload.message || "Group deposit batch updated successfully",
-    data: payload.data,
+    message: "Group deposit batch updated successfully",
+    data,
   };
 }

@@ -66,6 +66,7 @@ export const financeApprovalItemDtoSchema = z.object({
   requested_at: z.string().nullish().transform((value) => value ?? ""),
   can_approve: booleanDto,
   can_reject: booleanDto.nullish(),
+  requires_separate_checker: booleanDto.nullish(),
   loan_fee: z.object({ application_id: z.coerce.number().int().positive(), application_no: z.string().nullish(), stage_cd: z.coerce.number().int(), requires_separate_checker: booleanDto }).nullish(),
   settlement_type_cd: z.coerce.number().int().nullish(),
   payment_mode_cd: z.coerce.number().int().nullable().optional().transform((value) => value ?? null),

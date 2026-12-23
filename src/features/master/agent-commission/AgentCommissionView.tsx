@@ -17,9 +17,10 @@ import { fetchAgentCommissions } from "./agent-commission-client";
 import { fetchApplOptionsBatch, type ApplOption } from "@/features/master/appl-options";
 import { getStoredAuthUser } from "@/features/auth/utils/auth-user-storage";
 import type { AgentCommission, AgentCommissionList } from "./agent-commission.schema";
+import { isWholeCount } from "./agent-commission.schema";
 
 const BASE = "/master/agenttargetandincentive";
-const formatNumber = (value: string | null) => value == null ? "—" : new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value));
+const formatNumber = (value: string | null, count = false) => value == null ? "—" : new Intl.NumberFormat("en-IN", { minimumFractionDigits: count && isWholeCount(value) ? 0 : 2, maximumFractionDigits: Math.min(20, Math.max(2, value.split(".")[1]?.length ?? 0)) }).format(Number(value));
 
 export function AgentCommissionView() {
   const t = useTranslations("agentCommission");
@@ -94,8 +95,9 @@ export function AgentCommissionView() {
     { id: "purpose", header: t("purpose"), cell: (row) => <span className="font-semibold">{row.comm_purpose || "—"}</span> },
     { id: "rate", header: t("rate"), align: "end", className: "tabular-nums", cell: (row) => `${formatNumber(row.commission_rate)}${row.commission_rate != null && row.fig_type_cd === 2 ? "%" : ""}` },
     { id: "figure", header: t("figureType"), cell: (row) => row.fig_type_desc || (row.fig_type_cd == null ? "—" : String(row.fig_type_cd)) },
-    { id: "target", header: t("target"), align: "end", className: "tabular-nums", cell: (row) => formatNumber(row.business_target) },
-    { id: "minimum", header: t("minimum"), align: "end", className: "tabular-nums", cell: (row) => formatNumber(row.min_figure_achive) },
+    { id: "measurement", header: t("measurement"), cell: (row) => row.measurement_desc || (row.measurement_cd == null ? "—" : String(row.measurement_cd)) },
+    { id: "target", header: t("target"), align: "end", className: "tabular-nums", cell: (row) => formatNumber(row.business_target, row.measurement_cd === 2) },
+    { id: "minimum", header: t("minimum"), align: "end", className: "tabular-nums", cell: (row) => formatNumber(row.min_figure_achive, row.measurement_cd === 2) },
     { id: "applicable", header: t("applicable"), cell: (row) => row.is_applicable == null ? "—" : row.is_applicable ? t("yes") : t("no") },
     { id: "effective", header: t("effectiveFrom"), cell: (row) => formatDateDMY(row.effective_from) },
     { id: "status", header: t("status"), cell: (row) => <Badge caps={false} tone={row.is_active ? "success" : "neutral"}>{row.is_active ? t("active") : t("inactive")}</Badge> },

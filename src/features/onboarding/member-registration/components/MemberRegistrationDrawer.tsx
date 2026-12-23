@@ -369,10 +369,10 @@ export function MemberRegistrationDrawer({
                   </ul>
                 ) : (
                   <dl className="grid grid-cols-2 gap-3 text-xs">
-                    <Field label={t("nomineeName")} value={member.nomineeName || "—"} />
-                    <Field label={t("relationship")} value={member.nomineeRelation || "—"} />
-                    <Field label={t("dob")} value={formatDate(member.nomineeDob)} />
-                    <Field label={t("mobile")} value={member.nomineeMobile || "—"} mono />
+                    <Field label={t("nomineeName")} value={member.nominees[0]?.name || member.nomineeName || "—"} />
+                    <Field label={t("relationship")} value={member.nominees[0]?.relationDesc || member.nomineeRelationDesc || "—"} />
+                    <Field label={t("dob")} value={formatDate(member.nominees[0]?.dob || member.nomineeDob)} />
+                    <Field label={t("mobile")} value={member.nominees[0]?.mobile || member.nomineeMobile || "—"} mono />
                   </dl>
                 )}
               </section>
@@ -382,7 +382,7 @@ export function MemberRegistrationDrawer({
                   <Clock className="h-3 w-3" />
                   <span>
                     Created: {formatDate(member.createdAt)}
-                    {member.createdBy ? ` by User #${member.createdBy}` : ""}
+                    {member.createdByName ? ` by ${member.createdByName}` : member.createdBy ? ` by User #${member.createdBy}` : ""}
                   </span>
                 </div>
                 {member.updatedAt ? (
@@ -390,7 +390,7 @@ export function MemberRegistrationDrawer({
                     <Clock className="h-3 w-3" />
                     <span>
                       Last updated: {formatDate(member.updatedAt)}
-                      {member.updatedBy ? ` by User #${member.updatedBy}` : ""}
+                      {member.updatedByName ? ` by ${member.updatedByName}` : member.updatedBy ? ` by User #${member.updatedBy}` : ""}
                     </span>
                   </div>
                 ) : null}

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowRightLeft, ChevronLeft, ChevronRight, Save, UserMinus, UserPlus, X } from "lucide-react";
+import { ArrowRightLeft, Save, UserMinus, UserPlus, X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Alert } from "@/components/ui/Alert";
@@ -19,7 +19,7 @@ import {
   useDebouncedValue,
 } from "@/hooks";
 import { fetchGroups } from "@/features/onboarding/group-management/services/group-client";
-import { fetchMembers } from "@/features/onboarding/member-registration/services/member-client";
+import { fetchMembers, isMemberClientError } from "@/features/onboarding/member-registration/services/member-client";
 import type { Group } from "@/features/onboarding/group-management/types/group.types";
 import type { Member } from "@/features/onboarding/member-registration/types/member.types";
 import {
@@ -87,11 +87,14 @@ export function AssignMembersModal({
   const t = useTranslations("onboarding.groupMemberMapping");
   const tCommon = useTranslations("common");
   const tUi = useTranslations("ui");
+  const tReport = useTranslations("reportUi");
   const [keyword, setKeyword] = useState("");
   const debouncedKeyword = useDebouncedValue(keyword.trim(), DEFAULT_SEARCH_DEBOUNCE_MS);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
-  const [lastPage, setLastPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const searchKey = useRef("");
+  const loadMoreRef = useRef<HTMLDivElement>(null);
   const [joinDate, setJoinDate] = useState(todayYmd());
   const [candidates, setCandidates] = useState<Member[]>([]);
   const [selected, setSelected] = useState<Record<number, MemberRole>>({});
@@ -121,19 +124,24 @@ export function AssignMembersModal({
     setKeyword("");
     setPage(1);
     setTotal(0);
-    setLastPage(1);
+    setHasMore(false);
+    searchKey.current = "";
     setCandidates([]);
     setReady(false);
   }, [abort, open, group]);
 
   useEffect(() => {
-    setPage(1);
-  }, [debouncedKeyword]);
-
-  useEffect(() => {
     if (!open || !group) return;
     if (debouncedKeyword !== keyword.trim()) return;
-    if (debouncedKeyword.length === 1 && !/^\d+$/.test(debouncedKeyword)) return;
+    const nextKey = `${group.groupId}:${group.branchId}:${debouncedKeyword}`;
+    if (searchKey.current !== nextKey) {
+      searchKey.current = nextKey;
+      setCandidates([]);
+      setTotal(0);
+      setHasMore(false);
+      setReady(false);
+      if (page !== 1) { setPage(1); return; }
+    }
 
     let active = true;
     setLoading(true);
@@ -143,8 +151,8 @@ export function AssignMembersModal({
       fetchMembers(
         {
           branchId: group.branchId,
-          centerId: group.centerId ?? undefined,
           statusCd: 1,
+          unassigned: true,
           keyword: debouncedKeyword || undefined,
           perPage: 50,
           page,
@@ -154,16 +162,21 @@ export function AssignMembersModal({
     )
       .then((outcome) => {
         if (!active || outcome.status === "aborted") return;
-        setCandidates(outcome.data.items);
+        if (outcome.data.meta.page !== page) throw new Error(t("requestFailed"));
+        setCandidates((current) => {
+          const unique = new Map<number, Member>((page === 1 ? [] : current).map((member) => [member.memberId, member]));
+          for (const member of outcome.data.items) unique.set(member.memberId, member);
+          return Array.from(unique.values());
+        });
         setTotal(outcome.data.meta.total);
-        setLastPage(Math.max(1, outcome.data.meta.lastPage));
+        setHasMore(outcome.data.meta.hasMore);
         setReady(true);
       })
       .catch((caught: unknown) => {
         if (!active || isAbortError(caught)) return;
-        setCandidates([]);
+        if (page === 1) setCandidates([]);
         setLoadError(
-          caught instanceof Error ? caught.message : t("requestFailed"),
+          isMemberClientError(caught) || caught instanceof Error ? caught.message : t("requestFailed"),
         );
         setReady(true);
       })
@@ -176,6 +189,16 @@ export function AssignMembersModal({
       abort();
     };
   }, [abort, debouncedKeyword, group, keyword, open, page, retryCount, run, t]);
+
+  useEffect(() => {
+    const target = loadMoreRef.current;
+    if (!target || !hasMore || loading || loadError || debouncedKeyword !== keyword.trim()) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) { observer.disconnect(); setPage((current) => current + 1); }
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadError, debouncedKeyword, keyword, candidates]);
 
   const pickedRoles = new Set(Object.values(selected).filter((role) => role !== "Member"));
 
@@ -247,14 +270,14 @@ export function AssignMembersModal({
         <TextField
           label={t("searchMembers")}
           value={keyword}
-          onChange={setKeyword}
+          onChange={(value) => { setKeyword(value); setPage(1); searchKey.current = ""; setCandidates([]); setHasMore(false); setReady(false); }}
           placeholder={t("searchMembersPlaceholder")}
           trailing={
             keyword ? (
               <button
                 type="button"
                 aria-label={tUi("selectClear")}
-                onClick={() => setKeyword("")}
+                onClick={() => { setKeyword(""); setPage(1); searchKey.current = ""; setCandidates([]); setHasMore(false); setReady(false); }}
                 className="rounded-md p-1 text-muted hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -286,7 +309,7 @@ export function AssignMembersModal({
                 </li>
               ))
             : null}
-          {ready && candidates.length === 0 ? (
+          {ready && !loadError && candidates.length === 0 ? (
             <li className="rounded-xl border border-dashed border-border bg-surface-muted px-4 py-8 text-center text-sm text-muted">
               {t("noCandidates")}
             </li>
@@ -369,31 +392,10 @@ export function AssignMembersModal({
             );
           })}
         </ul>
-        {total > 50 ? (
+        {candidates.length > 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-            <span>{tUi("showingRecords", { from: (page - 1) * 50 + 1, to: Math.min(total, (page - 1) * 50 + candidates.length), total })}</span>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                icon={ChevronLeft}
-                disabled={loading || page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                {tCommon("previous")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                icon={ChevronRight}
-                disabled={loading || page >= lastPage}
-                onClick={() => setPage((p) => p + 1)}
-              >
-                {tCommon("next")}
-              </Button>
-            </div>
+            <span>{tReport("loaded", { count: candidates.length, total })}</span>
+            {hasMore ? <div ref={loadMoreRef}><Button type="button" size="sm" variant="secondary" disabled={loading || Boolean(loadError)} onClick={() => setPage((p) => p + 1)}>{tReport("loadMore")}</Button></div> : null}
           </div>
         ) : null}
       </div>

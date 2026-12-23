@@ -120,8 +120,10 @@ function mapGroup(row: unknown): Group | null {
     statusDesc: text(raw, "status_desc", "statusDesc", "Status_Desc") ?? "Active",
     isActive: bool(raw, "is_active", "isActive", "Is_Active"),
     createdBy: (getField(raw, "created_by", "createdBy", "Created_By") as number | string | null) ?? null,
+    createdByName: text(raw, "created_by_name", "createdByName"),
     createdAt: text(raw, "created_at", "createdAt", "Created_At"),
     updatedBy: (getField(raw, "updated_by", "updatedBy", "Updated_By") as number | string | null) ?? null,
+    updatedByName: text(raw, "updated_by_name", "updatedByName"),
     updatedAt: text(raw, "updated_at", "updatedAt", "Updated_At"),
   };
 }

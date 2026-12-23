@@ -225,6 +225,7 @@ export function DepositAccountEditPage({
           open
           layout="page"
           mode="edit"
+          depositTypeCd={account.depositTypeCd}
           account={account}
           transactionCount={account.transactionCount}
           saving={saving}

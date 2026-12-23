@@ -6,7 +6,6 @@ import {
   ArrowLeftRight,
   Ban,
   Pencil,
-  Power,
   PowerOff,
   SlidersHorizontal,
 } from "lucide-react";
@@ -200,14 +199,14 @@ export function DepositAccountDetailPage({ accountId, notice }: DepositAccountDe
               >
                 {t("actions.edit")}
               </Button>
-              <Button
+              {active ? <Button
                 type="button"
                 variant="secondary"
-                icon={active ? PowerOff : Power}
+                icon={PowerOff}
                 onClick={() => actions.openToggle(account)}
               >
-                {active ? t("actions.deactivate") : t("actions.activate")}
-              </Button>
+                {t("actions.deactivate")}
+              </Button> : null}
               <Button
                 type="button"
                 variant="secondary"

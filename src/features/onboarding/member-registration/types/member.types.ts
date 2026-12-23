@@ -4,7 +4,7 @@ export type MemberNomineeRecord = {
   memberNomineeId: number;
   nomineeName: string;
   nomineeRelCd: number;
-  relationDesc: string;
+  relationDesc: string | null;
   nomineeDob: string | null;
   nomineeAge: number | null;
   isMinor: boolean;
@@ -97,6 +97,7 @@ export type Member = {
   ifscCode: string | null;
   nomineeName: string | null;
   nomineeRelation: string | null;
+  nomineeRelationDesc: string | null;
   nomineeDob: string | null;
   nomineeMobile: string | null;
   nominees: MemberNominee[];
@@ -117,12 +118,15 @@ export type Member = {
   statusDesc: string;
   isActive: boolean;
   createdBy: number | string | null;
+  createdByName: string | null;
   createdAt: string | null;
   updatedBy: number | string | null;
+  updatedByName: string | null;
   updatedAt: string | null;
 };
 
 export type MemberListQuery = {
+  unassigned?: boolean;
   exactCode?: string;
   page?: number;
   perPage?: number;

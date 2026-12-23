@@ -471,6 +471,10 @@ export type DepositSignatory = {
   signatoryRole: string;
   signFileNm: string;
   photoFileNm: string;
+  signUrl?: string | null;
+  photoUrl?: string | null;
+  memberSignatureUrl?: string | null;
+  memberPhotoUrl?: string | null;
   isActive: boolean;
 };
 

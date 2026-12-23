@@ -2,7 +2,8 @@
 
 import { Fragment, useEffect, useState } from "react";
 import { Plus, Trash2, UserPlus } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { formatDateDMY } from "@/lib/date-format";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -243,13 +244,10 @@ export function RegisteredNomineeList({
   emptyMessage?: string;
 }) {
   const t = useTranslations("deposits.savings");
-  const format = useFormatter();
   const dash = t("dash");
   const birthLabel = (value: string | null) => {
     const parsed = value ? parseYmd(value) : null;
-    return parsed
-      ? format.dateTime(parsed, { month: "short", day: "numeric", year: "numeric" })
-      : null;
+    return parsed ? formatDateDMY(value) : null;
   };
 
   if (loading) {

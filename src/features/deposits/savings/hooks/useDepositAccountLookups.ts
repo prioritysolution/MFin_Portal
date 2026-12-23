@@ -299,7 +299,7 @@ export function useDepositAccountLookups(params: {
               nomName: item.nomineeName,
               contactNo: item.nomineeMobile ?? "",
               relationCd: item.nomineeRelCd,
-              relationDesc: item.relationDesc,
+              relationDesc: item.relationDesc ?? "",
               age: item.nomineeAge,
               birthDate: item.nomineeDob,
               address: "",

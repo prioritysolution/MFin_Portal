@@ -20,6 +20,7 @@ export function MakerCheckerForm(props: Props) {
 function FormBody({ mode, rule, errorMessage, roleOptions, voucherOptions, modeOptions, sourceOptions, policyOptions, voucherTypesDisabled, onSubmitCreate, onSubmitUpdate }: Props) {
   const t = useTranslations("master.makerChecker");
   const [form, setForm] = useState(() => ({ voucherType: rule ? String(rule.voucherType) : "", voucherMode: rule?.voucherMode == null ? "" : String(rule.voucherMode), transSource: rule?.transSource == null ? "" : String(rule.transSource), approvalPolicy: rule ? String(rule.approvalPolicy) : "", thresholdAmount: rule?.thresholdAmount ?? "0", checkerRoleId: rule?.checkerRoleId == null ? "" : String(rule.checkerRoleId), isActive: rule?.isActive ?? true }));
+  const thresholdPolicy = policyOptions.find((option) => option.value === "3");
   const [errors, setErrors] = useState<Record<string, string>>({});
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,9 +38,10 @@ function FormBody({ mode, rule, errorMessage, roleOptions, voucherOptions, modeO
       <SelectField label={t("contract.mode")} value={form.voucherMode} options={[{ value: "", label: t("contract.allModes") }, ...modeOptions]} error={errors.voucherMode} onChange={(value) => setForm((p) => ({ ...p, voucherMode: value }))} />
       <SelectField label={t("contract.source")} value={form.transSource} options={[{ value: "", label: t("contract.allSources") }, ...sourceOptions]} error={errors.transSource} onChange={(value) => setForm((p) => ({ ...p, transSource: value }))} />
       <SelectField label={t("contract.policy")} required value={form.approvalPolicy} options={policyOptions} error={errors.approvalPolicy} onChange={(value) => setForm((p) => ({ ...p, approvalPolicy: value }))} />
-      {form.approvalPolicy === "3" ? <TextField label={t("contract.threshold")} required value={form.thresholdAmount} inputMode="decimal" restrict="decimal" error={errors.thresholdAmount} onChange={(value) => setForm((p) => ({ ...p, thresholdAmount: value }))} /> : null}
+      {form.approvalPolicy === "3" ? <TextField label={t("contract.threshold")} required value={form.thresholdAmount} inputMode="decimal" restrict="decimal" hint={t("hints.thresholdLimit")} error={errors.thresholdAmount} onChange={(value) => setForm((p) => ({ ...p, thresholdAmount: value }))} /> : null}
       <SelectField label={t("fields.checkerRoleId")} required={form.approvalPolicy === "2" || form.approvalPolicy === "3"} value={form.checkerRoleId} options={roleOptions} clearable error={errors.checkerRoleId} onChange={(value) => setForm((p) => ({ ...p, checkerRoleId: value }))} />
     </div>
+    {form.approvalPolicy && form.approvalPolicy !== "3" && thresholdPolicy && !thresholdPolicy.disabled ? <p className="text-xs text-muted">{t("thresholdPolicyHint", { policy: thresholdPolicy.label })}</p> : null}
     <p className="text-xs text-muted">{t("contract.matchHint")}</p>
     <CheckboxField label={t("fields.isActive")} checked={form.isActive} onChange={(value) => setForm((p) => ({ ...p, isActive: value }))} />
   </form>;

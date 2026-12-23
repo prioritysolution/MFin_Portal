@@ -519,13 +519,7 @@ function DepositAccountFormBody({
   const anchorDate = form.customer?.anchorDate
     ? parseYmd(form.customer.anchorDate)
     : null;
-  const anchorLabel = anchorDate
-    ? format.dateTime(anchorDate, {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      })
-    : t("dash");
+  const anchorLabel = anchorDate ? formatDateDMY(form.customer?.anchorDate) : t("dash");
 
   useEffect(() => {
     if (!errorMessage) return;
@@ -1078,7 +1072,7 @@ function DepositAccountFormBody({
           : t("form.kycChecking");
       }
     }
-    if (step === 4 && isTerm) {
+    if (step === 4 && isTerm && mode === "create") {
       if (form.term.autoDebit && (!siEnabled || prodTypeCd !== TD_PROD_RECURRING || Number(form.term.matuInsCd) !== 4 || !sbAccountOptions.some((option) => option.value === form.term.sbCreditAcId))) {
         next.tdSbCreditAcId = tSi("eligibleRequired");
       }
@@ -1352,7 +1346,6 @@ function DepositAccountFormBody({
     layout === "page" ? !kycGateBlocking || step <= 2 : form.step === step;
 
   const showSummary = show(8);
-  const year = (form.applDate || businessDate).slice(0, 4);
   const applDateLabel = parseYmd(form.applDate) ? formatDateDMY(form.applDate) : t("dash");
   const termPeriodLabel = ([
     [Number(form.term.periodYy), "year"],
@@ -1451,7 +1444,9 @@ function DepositAccountFormBody({
                           maximumFractionDigits: 2,
                         }),
                       })
-                    : t("form.term.roiPlaceholder"),
+                    : mode === "edit" && account?.td?.roi != null
+                      ? t("roiPercent", { value: format.number(account.td.roi, { maximumFractionDigits: 2 }) })
+                      : t("form.term.roiPlaceholder"),
                 },
                 {
                   label: t("form.term.period"),
@@ -1488,7 +1483,7 @@ function DepositAccountFormBody({
                   value:
                     maturityOptions.find(
                       (option) => String(option.optCode) === form.term.matuInsCd,
-                    )?.optDescription || t("dash"),
+                    )?.optDescription || account?.td?.maturityInstruction || t("dash"),
                 },
                 ...(needsSbCredit(form.term.matuInsCd)
                   ? [
@@ -1501,17 +1496,17 @@ function DepositAccountFormBody({
                       },
                     ]
                   : []),
-                {
+                ...(mode === "create" || account?.td?.confirmedTerms?.tds_deduct != null ? [{
                   label: t("form.term.tdsDeduct"),
                   value: form.term.tdsDeduct ? tCommon("yes") : tCommon("no"),
-                },
-                {
+                }] : []),
+                ...(mode === "create" ? [{
                   label: t("form.term.collectPaymentMode"),
                   value:
                     paymentModes.find(
                       (option) => String(option.optCode) === form.term.paymentModeCd,
                     )?.optDescription || t("dash"),
-                },
+                }] : []),
                 ...(Number(form.term.paymentModeCd) === PAYMENT_MODE_BANK_TRANSFER &&
                 form.term.utrNo.trim()
                   ? [
@@ -1594,7 +1589,7 @@ function DepositAccountFormBody({
             { label: t("form.applDate"), value: applDateLabel },
             {
               label: t("form.applNo"),
-              value: form.applNo.trim() || t("form.applNoPlaceholder", { year }),
+              value: form.applNo.trim() || t("form.applNoPlaceholder"),
             },
             {
               label: t("form.branch"),
@@ -1675,18 +1670,18 @@ function DepositAccountFormBody({
       ]
     : [];
 
-  const savingsWorkspace = layout === "page" && mode === "create" && !isTerm;
-  const termWorkspace = layout === "page" && mode === "create" && isTerm;
+  const savingsWorkspace = layout === "page" && !isTerm;
+  const termWorkspace = layout === "page" && isTerm;
   const openingWorkspace = savingsWorkspace || termWorkspace;
   const readiness = openingWorkspace
     ? ([1, 2, 3, 4, 5, 6, 7] as const).map((id) => ({
         id,
         label: steps.find((step) => step.id === id)?.label ?? "",
         ready: Object.keys(getStepErrors(id)).length === 0 &&
-          (id === 1 ? Boolean(selectedProduct && selectedScheme) : true) &&
+          (id === 1 ? Boolean((selectedProduct && selectedScheme) || (mode === "edit" && account && String(account.schemeId) === form.schemeId && String(account.prodTypeCd) === form.prodTypeCd)) : true) &&
           (id === 2 ? !kycGateBlocking : true) &&
           (id === 3 ? Boolean(form.customer && shownHolder) : true) &&
-          (id === 4 ? Boolean(selectedScheme) : true) &&
+          (id === 4 ? Boolean(selectedScheme || (mode === "edit" && account && String(account.schemeId) === form.schemeId)) : true) &&
           (id === 5 ? Boolean(form.customer && effectiveBranchId) : true),
       }))
     : [];
@@ -1845,7 +1840,18 @@ function DepositAccountFormBody({
           id="deposit-account-section-4"
           title={detailsStepLabel}
         >
-          {isTerm ? (
+          {isTerm && mode === "edit" ? (
+            <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {[
+                [t("form.term.startDate"), account?.td?.startDate ? formatDateDMY(account.td.startDate) : t("dash")],
+                [t("form.term.period"), termPeriodLabel],
+                [t("form.term.roi"), account?.td?.roi == null ? t("dash") : `${format.number(account.td.roi, { maximumFractionDigits: 2 })}%`],
+                [t("form.term.depositAmount"), account?.td?.instAmount == null ? t("dash") : format.number(account.td.instAmount, { style: "currency", currency: "INR", minimumFractionDigits: 2 })],
+                [t("form.term.maturityDatePreview"), account?.td?.maturityDate ? formatDateDMY(account.td.maturityDate) : t("dash")],
+                [t("form.term.maturityAmountPreview"), account?.td?.maturityAmount == null ? t("dash") : format.number(account.td.maturityAmount, { style: "currency", currency: "INR", minimumFractionDigits: 2 })],
+              ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs text-muted">{label}</dt><dd className="mt-1 break-words text-sm font-semibold tabular-nums text-foreground">{value}</dd></div>)}
+            </dl>
+          ) : isTerm ? (
             <DepositAccountTermDetails
               draft={form.term}
               prodTypeCd={prodTypeCd}
@@ -2034,7 +2040,7 @@ function DepositAccountFormBody({
       ) : null}
 
       </div>
-      {openingWorkspace && <SavingsOpeningOverview amount={openingAmount} rate={form.sbRoi} minimum={selectedScheme?.minBalance ?? null} items={readiness} sections={summarySections} overviewRows={termOverviewRows} projection={termWorkspace ? <TermMaturityProjection quote={activeQuote} status={quoteKey ? quoteStatus : "idle"} error={quoteError} onRetry={retryQuote} /> : undefined} />}
+      {openingWorkspace && <SavingsOpeningOverview amount={openingAmount} rate={form.sbRoi} minimum={selectedScheme?.minBalance ?? null} items={readiness} sections={summarySections} overviewRows={termOverviewRows} hideOpeningMetrics={termWorkspace} projection={termWorkspace && mode === "create" ? <TermMaturityProjection quote={activeQuote} status={quoteKey ? quoteStatus : "idle"} error={quoteError} onRetry={retryQuote} /> : undefined} />}
       </div>
 
       {showSummary && !openingWorkspace ? (
@@ -2050,7 +2056,7 @@ function DepositAccountFormBody({
       ) : null}
 
       <div className={openingWorkspace ? "sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3 shadow-[var(--shadow-card)]" : "flex flex-wrap justify-end gap-2 border-t border-border pt-4"}>
-        {openingWorkspace && <div className="min-w-0"><p className="text-xs text-muted">{termWorkspace ? t("form.term.collectAmount") : t("form.sb.opening")}</p><p className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{termWorkspace && (!form.term.instAmount.trim() || !Number.isFinite(termAmount) || termAmount <= 0) ? t("dash") : format.number(termWorkspace ? termAmount : Number.isFinite(openingAmount) && openingAmount >= 0 ? openingAmount : 0, { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p><p className="text-xs text-muted">{t(readiness.every((item) => item.ready) ? "form.openingWorkspace.ready" : "form.openingWorkspace.incomplete")}</p></div>}
+        {openingWorkspace && <div className="min-w-0"><p className="text-xs text-muted">{termWorkspace ? t(mode === "edit" ? "form.term.depositAmount" : "form.term.collectAmount") : t("form.sb.opening")}</p><p className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{termWorkspace && (!form.term.instAmount.trim() || !Number.isFinite(termAmount) || termAmount <= 0) ? t("dash") : format.number(termWorkspace ? termAmount : Number.isFinite(openingAmount) && openingAmount >= 0 ? openingAmount : 0, { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p><p className="text-xs text-muted">{t(readiness.every((item) => item.ready) ? "form.openingWorkspace.ready" : "form.openingWorkspace.incomplete")}</p></div>}
         <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
           {t("form.cancel")}
@@ -2082,7 +2088,7 @@ function DepositAccountFormBody({
             disabled={saving || kycGateBlocking}
             onClick={saveAccount}
           >
-            {saving ? t("form.saving") : t("form.submit")}
+            {saving ? t("form.saving") : mode === "edit" ? tCommon("save") : t("form.submit")}
           </Button>
         )}
         </div>

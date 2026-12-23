@@ -160,7 +160,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
     };
   }, [isHead, setErrorMessage, t]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal: AbortSignal) => {
     if (isDepositPage && depositTab === "group") return;
     const version = ++requestVersion.current;
     setLoading(true);
@@ -173,7 +173,7 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
         excludeBatched: isDepositPage ? true : undefined,
         page,
         perPage,
-      }, approvalPage);
+      }, approvalPage, signal);
       if (version !== requestVersion.current) return;
       if (page > result.meta.lastPage) {
         setRows([]);
@@ -197,8 +197,9 @@ export function FinanceApprovalView({ approvalPage, isHead, branchId, branchName
   }, [approvalPage, appliedSearch, branchFilter, depositTab, isDepositPage, isHead, itemType, page, perPage, t]);
 
   useEffect(() => {
-    void load();
-    return () => { requestVersion.current += 1; };
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => { requestVersion.current += 1; controller.abort(); };
   }, [load, refreshVersion]);
 
   const refreshQueue = useCallback(() => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, Percent, Wallet } from "lucide-react";
+import { Banknote, ChevronDown, ChevronUp, TrendingUp, Wallet } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -243,13 +243,13 @@ export function DepositAccountProductStep({
           options={schemeOptions}
         />
       </div>
-      {selectedScheme && isTerm && mode === "create" ? (
+      {selectedScheme && isTerm ? (
         <dl className="grid gap-2 rounded-lg border border-border bg-surface-muted p-3 text-sm sm:grid-cols-2"><div><dt className="text-xs text-muted">{t("form.scheme")}</dt><dd className="break-words font-semibold text-foreground">{[selectedScheme.schemeCode, selectedScheme.schemeName].filter(Boolean).join(" · ")}</dd></div><div><dt className="text-xs text-muted">{t("form.productType")}</dt><dd className="font-semibold text-foreground">{selectedProduct?.prodTypeDesc || t("dash")}</dd></div><div className="sm:col-span-2"><dt className="text-xs text-muted">{t("form.schemeInterest")}</dt><dd className="text-foreground">{[selectedScheme.inttTypeDesc, selectedScheme.inttPayoutDesc].filter(Boolean).join(" · ") || t("dash")}</dd></div></dl>
       ) : selectedScheme && savingsWorkspace ? (
         <div className="space-y-2"><dl className="grid gap-2 sm:grid-cols-3">
-          <div className="rounded-lg bg-violet-50 p-3 dark:bg-violet-950/40"><dt className="flex items-center gap-1 text-xs text-muted"><Percent className="h-4 w-4" aria-hidden />{t("form.sb.roi")}</dt><dd className="mt-1 font-semibold tabular-nums text-violet-800 dark:text-violet-200">{selectedScheme.roiPercent != null ? `${format.number(selectedScheme.roiPercent, { maximumFractionDigits: 2 })}%` : t("dash")}</dd></div>
+          <div className="rounded-lg bg-violet-50 p-3 dark:bg-violet-950/40"><dt className="flex items-center gap-1 text-xs text-muted"><TrendingUp className="h-4 w-4" aria-hidden />{t("form.sb.roi")}</dt><dd className="mt-1 font-semibold tabular-nums text-violet-800 dark:text-violet-200">{selectedScheme.roiPercent != null ? `${format.number(selectedScheme.roiPercent, { maximumFractionDigits: 2 })}%` : t("dash")}</dd></div>
           <div className="rounded-lg bg-cyan-50 p-3 dark:bg-cyan-950/40"><dt className="flex items-center gap-1 text-xs text-muted"><Wallet className="h-4 w-4" aria-hidden />{t("form.schemeMinBalance")}</dt><dd className="mt-1 font-semibold tabular-nums text-cyan-800 dark:text-cyan-200">{selectedScheme.minBalance != null ? format.number(selectedScheme.minBalance, { style: "currency", currency: "INR", minimumFractionDigits: 2 }) : t("dash")}</dd></div>
-          <div className={`rounded-lg p-3 ${selectedScheme.withdAllow ? "bg-emerald-50 dark:bg-emerald-950/40" : "bg-amber-50 dark:bg-amber-950/40"}`}><dt className="text-xs text-muted">{t("form.schemeWithdrawal")}</dt><dd className="mt-1 font-semibold text-foreground">{selectedScheme.withdAllow ? t("form.withdrawalAllowed") : t("form.withdrawalBlocked")}</dd></div>
+          <div className={`rounded-lg p-3 ${selectedScheme.withdAllow ? "bg-emerald-50 dark:bg-emerald-950/40" : "bg-amber-50 dark:bg-amber-950/40"}`}><dt className="flex items-center gap-1 text-xs text-muted"><Banknote className="h-4 w-4" aria-hidden />{t("form.schemeWithdrawal")}</dt><dd className="mt-1 font-semibold text-foreground">{selectedScheme.withdAllow ? t("form.withdrawalAllowed") : t("form.withdrawalBlocked")}</dd></div>
         </dl><p className="text-xs text-muted">{[selectedScheme.inttTypeDesc, selectedScheme.inttPayoutDesc].filter(Boolean).join(" · ") || t("dash")}</p></div>
       ) : selectedScheme ? (
         <dl className="grid gap-2 rounded-xl border border-border bg-surface-muted p-3 text-sm sm:grid-cols-3">

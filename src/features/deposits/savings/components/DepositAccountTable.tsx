@@ -7,6 +7,7 @@ import { DataTable } from "@/components/shared/DataTable";
 import type { DataTableColumn } from "@/components/shared/DataTable";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { apiDateToIso, formatDateDMY } from "@/lib/date-format";
 import { CUST_TYPE_GROUP, STATUS_ACTIVE } from "../deposit-account.constants";
 import { depositStatusTone, parseDepositDate, parseYmd, todayYmd } from "../deposit-account.rules";
 import type { DepositAccount, PaginationMeta } from "../types/deposit-account.types";
@@ -67,7 +68,7 @@ export function DepositAccountTable({
           });
     const displayDate = (value: string | null | undefined) => {
       const date = parseDepositDate(value);
-      return date ? format.dateTime(date, { day: "2-digit", month: "2-digit", year: "numeric" }) : t("dash");
+      return date ? formatDateDMY(apiDateToIso(value)) : t("dash");
     };
 
     const statusColumn: DataTableColumn<DepositAccount> = {

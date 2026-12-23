@@ -494,6 +494,10 @@ export function mapDepositSignatoryDto(dto: {
   signatory_role?: string | null;
   sign_file_nm?: string | null;
   photo_file_nm?: string | null;
+  sign_url?: string | null;
+  photo_url?: string | null;
+  member_signature_url?: string | null;
+  member_photo_url?: string | null;
   is_active?: boolean | null;
 }): DepositSignatory {
   return {
@@ -506,6 +510,10 @@ export function mapDepositSignatoryDto(dto: {
     signatoryRole: text(dto.signatory_role),
     signFileNm: text(dto.sign_file_nm),
     photoFileNm: text(dto.photo_file_nm),
+    signUrl: text(dto.sign_url) || null,
+    photoUrl: text(dto.photo_url) || null,
+    memberSignatureUrl: text(dto.member_signature_url) || null,
+    memberPhotoUrl: text(dto.member_photo_url) || null,
     isActive: dto.is_active !== false,
   };
 }

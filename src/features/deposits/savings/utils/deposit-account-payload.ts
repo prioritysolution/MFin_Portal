@@ -188,6 +188,21 @@ export function stateFromAccount(
     sbRoiTouched: account.sbRoi != null,
     sbOpening:
       account.openingDeposit != null ? String(account.openingDeposit) : "",
+    term: account.td ? {
+      ...emptyTermDraft(),
+      startDate: account.td.startDate ?? "",
+      startTouched: Boolean(account.td.startDate),
+      refAcNo: account.td.refAcNo ?? "",
+      periodYy: account.td.periodYy == null ? "" : String(account.td.periodYy),
+      periodMm: account.td.periodMm == null ? "" : String(account.td.periodMm),
+      periodDd: account.td.periodDd == null ? "" : String(account.td.periodDd),
+      instAmount: account.td.instAmount == null ? "" : String(account.td.instAmount),
+      instNo: account.td.instNo == null ? "" : String(account.td.instNo),
+      matuInsCd: account.td.confirmedTerms?.matu_ins_cd == null ? "" : String(account.td.confirmedTerms.matu_ins_cd),
+      sbCreditAcId: account.td.sbCreditAcId == null ? "" : String(account.td.sbCreditAcId),
+      autoDebit: account.td.autoDebit ?? false,
+      tdsDeduct: account.td.confirmedTerms?.tds_deduct ?? false,
+    } : emptyTermDraft(),
   };
 }
 

@@ -45,6 +45,7 @@ export async function fetchMembers(
     branch_id: query.branchId,
     center_id: query.centerId,
     group_id: query.groupId,
+    unassigned: query.unassigned ? 1 : undefined,
     fo_id: query.foId,
     gender_cd: query.genderCd,
     status_cd: query.statusCd,

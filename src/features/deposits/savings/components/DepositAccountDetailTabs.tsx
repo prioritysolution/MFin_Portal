@@ -9,6 +9,7 @@ import { SectionTabs } from "@/components/shared/SectionTabs";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Link } from "@/i18n/navigation";
+import { formatDateDMY } from "@/lib/date-format";
 import {
   STATUS_PENDING,
   STATUS_POSTED,
@@ -28,6 +29,7 @@ import type {
   DepositNominee,
   DepositSignatory,
 } from "../types/deposit-account.types";
+import { SignatoryImage } from "./SignatoryImage";
 
 type PanelId = "overview" | "members" | "nominees" | "signatories" | "transactions";
 
@@ -66,9 +68,7 @@ export function DepositAccountDetailTabs({
         });
   const date = (value: string | null) => {
     const parsed = value ? parseYmd(value) : null;
-    return parsed
-      ? format.dateTime(parsed, { day: "2-digit", month: "2-digit", year: "numeric" })
-      : dash;
+    return parsed ? formatDateDMY(value) : dash;
   };
   const join = (...parts: (string | null | undefined)[]) =>
     parts.filter(Boolean).join(" · ") || dash;
@@ -219,6 +219,16 @@ export function DepositAccountDetailTabs({
       id: "role",
       header: t("view.signatoryColumns.role"),
       cell: (row) => row.signatoryRole || dash,
+    },
+    {
+      id: "signature",
+      header: t("form.signatories.signature"),
+      cell: (row) => <SignatoryImage path={row.signFileNm} url={row.signUrl} fallbackUrl={row.memberSignatureUrl} memberId={row.custId} signatoryId={row.signatoryId} kind="signature" label={t("form.signatories.signature")} />,
+    },
+    {
+      id: "photo",
+      header: t("form.signatories.photo"),
+      cell: (row) => <SignatoryImage path={row.photoFileNm} url={row.photoUrl} fallbackUrl={row.memberPhotoUrl} memberId={row.custId} signatoryId={row.signatoryId} kind="photo" label={t("form.signatories.photo")} />,
     },
   ];
 

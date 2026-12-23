@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { PageToast, useToastText } from "@/components/ui/PageToast";
 import { Link } from "@/i18n/navigation";
+import { apiDateToIso, formatDateDMY } from "@/lib/date-format";
 import { TERM_DEPOSIT_TYPE } from "../deposit-account.constants";
 import { parseDepositDate, savingsTransactionHref } from "../deposit-account.rules";
 import {
@@ -36,18 +37,13 @@ function statusTone(statusCd: number): BadgeTone {
 }
 
 function formatDate(
-  format: ReturnType<typeof useFormatter>,
   value: string | null | undefined,
   dash: string,
 ) {
   if (!value) return dash;
   const parsed = parseDepositDate(value);
   if (!parsed) return dash;
-  return format.dateTime(parsed, {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+  return formatDateDMY(apiDateToIso(value));
 }
 
 export function DepositAccountViewModal({
@@ -103,7 +99,7 @@ export function DepositAccountViewModal({
           maximumFractionDigits: 2,
         });
 
-  const date = (value: string | null | undefined) => formatDate(format, value, dash);
+  const date = (value: string | null | undefined) => formatDate(value, dash);
 
   const accountDisplay = active?.fullAccountNo
     ? active.fullAccountNo

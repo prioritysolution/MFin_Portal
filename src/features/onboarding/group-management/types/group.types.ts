@@ -60,8 +60,10 @@ export type Group = {
   statusDesc: string;
   isActive: boolean;
   createdBy: number | string | null;
+  createdByName: string | null;
   createdAt: string | null;
   updatedBy: number | string | null;
+  updatedByName: string | null;
   updatedAt: string | null;
 };
 

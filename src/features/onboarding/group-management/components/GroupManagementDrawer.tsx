@@ -457,12 +457,12 @@ export function GroupManagementDrawer({
               <div className="border-t border-border pt-3 text-[11px] text-muted">
                 <div>
                   Created: {formatDate(group.createdAt)}
-                  {group.createdBy ? ` by User #${group.createdBy}` : ""}
+                  {group.createdByName ? ` by ${group.createdByName}` : group.createdBy ? ` by User #${group.createdBy}` : ""}
                 </div>
                 {group.updatedAt ? (
                   <div>
                     Last updated: {formatDate(group.updatedAt)}
-                    {group.updatedBy ? ` by User #${group.updatedBy}` : ""}
+                    {group.updatedByName ? ` by ${group.updatedByName}` : group.updatedBy ? ` by User #${group.updatedBy}` : ""}
                   </div>
                 ) : null}
               </div>

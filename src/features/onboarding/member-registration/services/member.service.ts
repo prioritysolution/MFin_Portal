@@ -90,7 +90,7 @@ function mapNominees(raw: RawMember): MemberNominee[] {
     nomineeId: null,
     name,
     relationCd: numberValue(raw, "nominee_rel_cd", "nominee_relation", "Nominee_Rel_Cd"),
-    relationDesc: text(raw, "nominee_relation_desc", "Nominee_Relation_Desc"),
+    relationDesc: text(raw, "nominee_rel_desc", "nominee_relation_desc", "Nominee_Relation_Desc"),
     dob: apiDateToIso(text(raw, "nominee_dob", "nomineeDob", "Nominee_Dob")),
     mobile: text(raw, "nominee_mobile", "nomineeMobile", "Nominee_Mobile"),
     sharePercent: null,
@@ -167,6 +167,7 @@ function mapMember(row: unknown): Member | null {
     ifscCode: text(raw, "ifsc_code", "ifscCode", "Ifsc_Code"),
     nomineeName: text(raw, "nominee_name", "nomineeName", "Nominee_Name"),
     nomineeRelation: text(raw, "nominee_rel_cd", "nominee_relation", "nomineeRelation", "Nominee_Relation"),
+    nomineeRelationDesc: text(raw, "nominee_rel_desc", "nominee_relation_desc", "nomineeRelationDesc"),
     nomineeDob: apiDateToIso(text(raw, "nominee_dob", "nomineeDob", "Nominee_Dob")),
     nomineeMobile: text(raw, "nominee_mobile", "nomineeMobile", "Nominee_Mobile"),
     nominees: mapNominees(raw),
@@ -187,8 +188,10 @@ function mapMember(row: unknown): Member | null {
     statusDesc: text(raw, "status_desc", "statusDesc", "Status_Desc") ?? "Active",
     isActive: bool(raw, "is_active", "isActive", "Is_Active"),
     createdBy: (getField(raw, "created_by", "createdBy", "Created_By") as number | string | null) ?? null,
+    createdByName: text(raw, "created_by_name", "createdByName"),
     createdAt: apiDateToIso(text(raw, "created_at", "createdAt", "Created_At")),
     updatedBy: (getField(raw, "updated_by", "updatedBy", "Updated_By") as number | string | null) ?? null,
+    updatedByName: text(raw, "updated_by_name", "updatedByName"),
     updatedAt: apiDateToIso(text(raw, "updated_at", "updatedAt", "Updated_At")),
   };
 }
@@ -212,6 +215,7 @@ export async function listMembers(
   query: MemberListQuery = {},
   signal?: AbortSignal,
 ): Promise<MemberListResult> {
+  if (query.unassigned && query.groupId != null) throw new ApiError({ status: 422, code: "VALIDATION", message: "Unassigned members cannot be filtered by group" });
   return run(async (accessToken) => {
     const payload = await api.get<LaravelResponse<RawMember[]>>(endpoints.member.list, {
       accessToken,
@@ -227,6 +231,7 @@ export async function listMembers(
         branch_id: query.branchId,
         center_id: query.centerId,
         group_id: query.groupId,
+        unassigned: query.unassigned ? 1 : undefined,
         fo_id: query.foId,
         gender_cd: query.genderCd,
         status_cd: query.statusCd,
@@ -249,6 +254,9 @@ export async function listMembers(
       throw new ApiError({ message: "Unexpected exact member lookup response", status: 502, code: "UNEXPECTED" });
     }
     const rawMeta = payload?.success === true ? payload.meta : undefined;
+    if (query.unassigned && (rawMeta == null || getField(rawMeta, "has_more", "hasMore") == null || numberValue(rawMeta, "page") == null)) {
+      throw new ApiError({ message: "Unassigned member pagination is unavailable", status: 502, code: "UNEXPECTED" });
+    }
     const total = numberValue(rawMeta ?? {}, "total") ?? items.length;
     const page = numberValue(rawMeta ?? {}, "page") ?? query.page ?? 1;
     const perPage = numberValue(rawMeta ?? {}, "per_page", "perPage") ?? query.perPage ?? 50;
@@ -411,7 +419,7 @@ export async function listMemberNominees(
           memberNomineeId: id,
           nomineeName: name,
           nomineeRelCd: numberValue(row, "nominee_rel_cd", "Nominee_Rel_Cd") ?? 0,
-          relationDesc: text(row, "relation_desc", "nominee_rel_desc", "Relation_Desc") ?? "",
+          relationDesc: text(row, "relation_desc", "nominee_rel_desc", "Relation_Desc"),
           nomineeDob: apiDateToIso(text(row, "nominee_dob", "Nominee_DOB")),
           nomineeAge: age,
           isMinor: bool(row, "is_minor", "Is_Minor") || (age != null && age < 18),

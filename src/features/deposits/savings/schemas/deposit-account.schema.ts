@@ -376,6 +376,10 @@ export const depositSignatoryDtoSchema = z.object({
   signatory_role: z.string().nullish(),
   sign_file_nm: z.string().nullish(),
   photo_file_nm: z.string().nullish(),
+  sign_url: z.string().nullish(),
+  photo_url: z.string().nullish(),
+  member_signature_url: z.string().nullish(),
+  member_photo_url: z.string().nullish(),
   is_active: optionalBoolean.nullish(),
 });
 

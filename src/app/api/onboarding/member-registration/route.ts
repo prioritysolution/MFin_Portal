@@ -78,6 +78,7 @@ export async function GET(request: Request) {
       branchId: resolveBranchFilter(user, requestedBranch),
       centerId: optionalNumber(params.get("center_id")),
       groupId: optionalNumber(params.get("group_id")),
+      unassigned: params.get("unassigned") === "1" || params.get("unassigned") === "true" ? true : undefined,
       foId: optionalNumber(params.get("fo_id")),
       genderCd: optionalNumber(params.get("gender_cd")),
       statusCd: optionalNumber(params.get("status_cd")) as MemberStatus | undefined,

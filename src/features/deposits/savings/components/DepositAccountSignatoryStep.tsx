@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { ImagePlus, PenLine, Plus, Trash2, UserCheck, Users } from "lucide-react";
+import { PenLine, Plus, Trash2, UserCheck, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +13,7 @@ import {
   type SignatoryDraft,
 } from "../signatory-draft";
 import type { DepositCustomer, SignatoryCandidate } from "../types/deposit-account.types";
+import { SignatoryImage } from "./SignatoryImage";
 
 const LEAD_ROLES = ["president", "secretary", "treasurer"];
 
@@ -199,11 +200,11 @@ export function DepositAccountSignatoryStep({
                             <span className="ms-2 text-xs text-muted">{draft.member.refCode}</span>
                           ) : null}
                         </td>
-                        <td className="max-w-40 truncate px-3 py-2 text-muted" title={draft.signFileNm}>
-                          {draft.signFileNm || t("dash")}
+                        <td className="px-3 py-2">
+                          <SignatoryImage path={draft.signFileNm} url={draft.signUrl} fallbackUrl={draft.memberSignatureUrl} memberId={draft.member?.id} signatoryId={draft.signatoryId} kind="signature" label={t("form.signatories.signature")} file={draft.signatureFile} />
                         </td>
-                        <td className="max-w-40 truncate px-3 py-2 text-muted" title={draft.photoFileNm}>
-                          {draft.photoFileNm || t("dash")}
+                        <td className="px-3 py-2">
+                          <SignatoryImage path={draft.photoFileNm} url={draft.photoUrl} fallbackUrl={draft.memberPhotoUrl} memberId={draft.member?.id} signatoryId={draft.signatoryId} kind="photo" label={t("form.signatories.photo")} file={draft.photoFile} />
                         </td>
                         <td className="px-3 py-2 text-right">
                           <div className="inline-flex items-center gap-1.5">
@@ -269,6 +270,11 @@ function ImageNameField({
   label,
   fileName,
   file,
+  url,
+  fallbackUrl,
+  memberId,
+  signatoryId,
+  kind,
   error,
   inputId,
   onChange,
@@ -276,6 +282,11 @@ function ImageNameField({
   label: string;
   fileName: string;
   file?: File;
+  url?: string | null;
+  fallbackUrl?: string | null;
+  memberId?: number;
+  signatoryId: number | null;
+  kind: "photo" | "signature";
   error?: string;
   inputId: string;
   onChange: (fileName: string, file?: File) => void;
@@ -283,7 +294,6 @@ function ImageNameField({
   const t = useTranslations("deposits.savings");
   const tSpecimen = useTranslations("deposits.specimenUpdate");
   const inputRef = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<string | null>(null);
   const [typeError, setTypeError] = useState("");
 
   function pick(file: File | undefined) {
@@ -300,15 +310,7 @@ function ImageNameField({
     onChange(file.name, file);
   }
 
-  useEffect(() => {
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-
   function clear() {
-    setPreview(null);
     setTypeError("");
     onChange("");
   }
@@ -319,18 +321,7 @@ function ImageNameField({
   return (
     <FormField label={label} error={shownError}>
       <div className="flex min-w-0 items-center gap-2.5 rounded-[var(--radius-control)] border border-dashed border-border bg-surface px-2.5 py-1.5 transition hover:border-brand focus-within:border-brand focus-within:shadow-[var(--focus-ring)]">
-        {preview ? (
-          <div
-            role="img"
-            aria-label={label}
-            className="h-9 w-11 shrink-0 rounded-md border border-border bg-white bg-contain bg-center bg-no-repeat"
-            style={{ backgroundImage: `url("${preview.replace(/"/g, "%22")}")` }}
-          />
-        ) : (
-          <div className="flex h-9 w-11 shrink-0 items-center justify-center rounded-md bg-surface-muted text-muted">
-            <ImagePlus className="h-4 w-4" aria-hidden="true" />
-          </div>
-        )}
+        <SignatoryImage path={fileName} url={url} fallbackUrl={fallbackUrl} memberId={memberId} signatoryId={signatoryId} kind={kind} label={label} file={file} />
         <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <Button
@@ -481,17 +472,27 @@ function SignatoryBlock({
           label={t("form.signatories.signature")}
           fileName={draft.signFileNm}
           file={draft.signatureFile}
+          url={draft.signUrl}
+          fallbackUrl={draft.memberSignatureUrl}
+          memberId={draft.member?.id}
+          signatoryId={draft.signatoryId}
+          kind="signature"
           error={errors[`${draft.key}.signFileNm`]}
           inputId={`${draft.key}-signature`}
-          onChange={(signFileNm, signatureFile) => onChange({ signFileNm, signatureFile })}
+          onChange={(signFileNm, signatureFile) => onChange({ signFileNm, signatureFile, ...(!signFileNm ? { signUrl: null, memberSignatureUrl: null } : {}) })}
         />
         <ImageNameField
           label={t("form.signatories.photo")}
           fileName={draft.photoFileNm}
           file={draft.photoFile}
+          url={draft.photoUrl}
+          fallbackUrl={draft.memberPhotoUrl}
+          memberId={draft.member?.id}
+          signatoryId={draft.signatoryId}
+          kind="photo"
           error={errors[`${draft.key}.photoFileNm`]}
           inputId={`${draft.key}-photo`}
-          onChange={(photoFileNm, photoFile) => onChange({ photoFileNm, photoFile })}
+          onChange={(photoFileNm, photoFile) => onChange({ photoFileNm, photoFile, ...(!photoFileNm ? { photoUrl: null, memberPhotoUrl: null } : {}) })}
         />
       </div>
       <p className="text-xs text-muted">{t("form.signatories.imageHint")}</p>

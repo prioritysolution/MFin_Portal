@@ -246,7 +246,11 @@
     "description": "Review and update commission rules and business targets.",
     "purpose": "Commission purpose",
     "rate": "Commission rate",
-    "figureType": "Figure type",
+    "figureType": "Commission rate type",
+    "measurement": "Business measurement",
+    "measurementHint": "Describes the target and minimum figure. Leave unchanged to preserve the saved value.",
+    "wholeCountHint": "Enter a whole number, up to 9,999,999,999.",
+    "wholeCountError": "Count values must be whole numbers. Correct any fractional values before saving.",
     "target": "Business target",
     "minimum": "Minimum achievement",
     "applicable": "Applicable",
@@ -1618,6 +1622,7 @@
     },
     "makerChecker": {
       "contract": {"mode":"Voucher mode","source":"Transaction source","policy":"Approval policy","threshold":"Threshold amount (₹)","allModes":"All modes","allSources":"All sources","matchHint":"Rules can apply to all modes or sources. Source-specific rules take priority, then mode-specific rules."},
+      "thresholdPolicyHint": "To set a threshold amount, select {policy} as the approval policy.",
       "title": "Maker-Checker Rules",
       "description": "Configure approval policies by voucher type, mode and transaction source",
       "add": "Add Rule",
@@ -1671,7 +1676,7 @@
       },
       "hints": {
         "voucherType": "Voucher type code (integer ≥ 1). One rule per voucher type.",
-        "thresholdLimit": "Amount at or above this limit requires checker approval."
+        "thresholdLimit": "Amounts above this limit require checker approval where automatic posting is supported."
       },
       "errors": {
         "voucherTypeRequired": "Voucher type is required",
@@ -5159,7 +5164,7 @@
         "nominee": "Nominee Registered",
         "applDate": "Application Date",
         "applNo": "Application No",
-        "applNoPlaceholder": "Auto (DA-{year}-xxxxx)",
+        "applNoPlaceholder": "Auto",
         "branch": "Branch",
         "fieldOfficer": "Field Officer",
         "branchPlaceholder": "Select a branch",

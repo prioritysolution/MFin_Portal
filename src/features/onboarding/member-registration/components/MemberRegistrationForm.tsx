@@ -48,7 +48,6 @@ export type MemberFormState = {
   dateOfBirth: string;
   refCode: string;
   photoPath: string;
-  signaturePath: string;
   statusCd: "1" | "2";
 
   // 2. Family & Social
@@ -109,7 +108,6 @@ const EMPTY_FORM: MemberFormState = {
   dateOfBirth: "",
   refCode: "",
   photoPath: "",
-  signaturePath: "",
   statusCd: "1",
 
   fatherName: "",
@@ -215,9 +213,7 @@ export function MemberRegistrationForm({
 }: MemberRegistrationFormProps) {
   const [form, setForm] = useState<MemberFormState>(EMPTY_FORM);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [signatureFile, setSignatureFile] = useState<File | null>(null);
   const [photoRemoved, setPhotoRemoved] = useState(false);
-  const [signatureRemoved, setSignatureRemoved] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof MemberFormState, string>>>({});
   const [extraNominees, setExtraNominees] = useState<NomineeRow[]>([]);
   const [nomineeErrors, setNomineeErrors] = useState<Record<number, NomineeRowErrors>>({});
@@ -241,9 +237,7 @@ export function MemberRegistrationForm({
     if (initializedFormRef.current === formKey) return;
     initializedFormRef.current = formKey;
     setPhotoFile(null);
-    setSignatureFile(null);
     setPhotoRemoved(false);
-    setSignatureRemoved(false);
     setNomineeErrors({});
     setNomineeListError(null);
     if (editing) {
@@ -265,7 +259,6 @@ export function MemberRegistrationForm({
         refCode: editing.refCode || "",
         statusCd: editing.statusCd === 2 ? "2" : "1",
         photoPath: editing.photoPath ?? "",
-        signaturePath: editing.signaturePath ?? "",
 
         fatherName: editing.fatherName || "",
         motherName: editing.motherName || "",
@@ -804,11 +797,10 @@ export function MemberRegistrationForm({
       nomineeRelation: form.nomineeRelation.trim() || null,
       nomineeDob: form.nomineeDob || null,
       nomineeMobile: form.nomineeMobile.trim() || null,
-      ...((photoFile || signatureFile) && editing && editing.nominees.length === 0 && buildNominees().length === 0
+      ...(photoFile && editing && editing.nominees.length === 0 && buildNominees().length === 0
         ? {} : { nominees: buildNominees() }),
       foId: form.foId ? Number(form.foId) : null,
       ...(photoFile ? { photo: photoFile } : photoRemoved ? { photoPath: null } : {}),
-      ...(signatureFile ? { signature: signatureFile } : signatureRemoved ? { signaturePath: null } : {}),
       ...(!editing ? { admFees: form.admFees.trim() ? Number(form.admFees) : null } : {}),
       ...(!editing && (form.admFees.trim() ? Number(form.admFees) : (feeDefault ?? 0)) > 0 && form.admFeePayModeCd ? { admFeePayModeCd: Number(form.admFeePayModeCd) } : {}),
       remarks: form.remarks.trim() || null,
@@ -865,15 +857,15 @@ export function MemberRegistrationForm({
               <User className="h-4 w-4 text-brand" />
               1. {t("basicDetails")}
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <MemberImageInput key={`photo-${editing?.memberId ?? "new"}`} kind="photo" memberId={editing?.memberId} label={t("photoUpload")} file={photoFile} existing={photoRemoved ? null : editing?.photoUrl}
-                busy={submitting} onChange={(file) => { setPhotoFile(file); setPhotoRemoved(false); }}
-                onRemove={() => { setPhotoFile(null); setPhotoRemoved(true); }} />
-              <MemberImageInput key={`signature-${editing?.memberId ?? "new"}`} kind="signature" memberId={editing?.memberId} label={t("signatureUpload")} file={signatureFile} existing={signatureRemoved ? null : editing?.signatureUrl}
-                busy={submitting} onChange={(file) => { setSignatureFile(file); setSignatureRemoved(false); }}
-                onRemove={() => { setSignatureFile(null); setSignatureRemoved(true); }} />
+            <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] md:items-start">
+              <div className="min-w-0 sm:max-w-xs md:max-w-none">
+                <MemberImageInput key={`photo-${editing?.memberId ?? "new"}`} kind="photo" memberId={editing?.memberId} label={t("photoUpload")} file={photoFile} existing={photoRemoved ? null : editing?.photoUrl}
+                  busy={submitting} onChange={(file) => { setPhotoFile(file); setPhotoRemoved(false); }}
+                  onRemove={() => { setPhotoFile(null); setPhotoRemoved(true); }} />
+              </div>
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
               {/* Member Name */}
-              <div className="lg:col-span-2">
+              <div className="min-w-0 sm:col-span-2">
                 <TextField
                   label={t("fullName")}
                   required
@@ -951,6 +943,7 @@ export function MemberRegistrationForm({
                   </div>
                 </div>
               )}
+              </div>
             </div>
           </section>
 

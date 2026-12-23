@@ -6,6 +6,7 @@ import { ApiError, isApiError } from "@/lib/api/errors";
 import { requireAuthSession } from "@/lib/auth/bff-scope";
 import { clearAuthSession } from "@/lib/auth/session";
 import { isProductionEnv } from "@/lib/config/env";
+import { isoDateToApi } from "@/lib/date-format";
 import { agentCommissionEditSchema, agentCommissionRowSchema, type AgentCommissionList } from "./agent-commission.schema";
 
 const querySchema = z.object({
@@ -102,7 +103,7 @@ export async function editAgentCommission(input: unknown, signal: AbortSignal) {
 
   return withUnauthorizedClear(async () => {
     const { token } = await requireAuthSession();
-    const response = await api.post<unknown>(endpoints.agentCommission.edit, parsed.data, { accessToken: token, signal });
+    const response = await api.post<unknown>(endpoints.agentCommission.edit, { ...parsed.data, effective_from: isoDateToApi(parsed.data.effective_from) }, { accessToken: token, signal });
     const row = agentCommissionRowSchema.safeParse(response);
     if (!row.success || row.data.setup_id !== parsed.data.setup_id) {
       const issues = row.success

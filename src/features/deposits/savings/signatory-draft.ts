@@ -21,6 +21,10 @@ export type SignatoryDraft = {
   photoFileNm: string;
   savedSignFileNm: string;
   savedPhotoFileNm: string;
+  signUrl?: string | null;
+  photoUrl?: string | null;
+  memberSignatureUrl?: string | null;
+  memberPhotoUrl?: string | null;
   signatureFile?: File;
   photoFile?: File;
 };
@@ -73,6 +77,10 @@ export function draftFromSignatory(row: DepositSignatory): SignatoryDraft {
     photoFileNm: row.photoFileNm,
     savedSignFileNm: row.signFileNm,
     savedPhotoFileNm: row.photoFileNm,
+    signUrl: row.signUrl,
+    photoUrl: row.photoUrl,
+    memberSignatureUrl: row.memberSignatureUrl,
+    memberPhotoUrl: row.memberPhotoUrl,
   };
 }
 

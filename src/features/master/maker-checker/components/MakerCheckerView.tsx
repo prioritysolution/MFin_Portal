@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
@@ -15,7 +16,6 @@ import {
   type MakerCheckerFilterValues,
 } from "@/features/master/maker-checker/components/MakerCheckerFilters";
 import { MakerCheckerTable } from "@/features/master/maker-checker/components/MakerCheckerTable";
-import { MakerCheckerForm } from "@/features/master/maker-checker/components/MakerCheckerForm";
 import {
   createMakerCheckerRule,
   fetchMakerCheckerList,
@@ -40,6 +40,7 @@ const DEFAULT_FILTERS: MakerCheckerFilterValues = {
 
 const SEARCH_DEBOUNCE_MS = 350;
 const VOUCHER_TYPE_OPT_GRP_ID = 46;
+const MakerCheckerForm = dynamic(() => import("@/features/master/maker-checker/components/MakerCheckerForm").then((module) => module.MakerCheckerForm));
 
 function filtersEqual(
   a: MakerCheckerFilterValues,
@@ -384,7 +385,7 @@ export function MakerCheckerView() {
         }
       />
 
-      <MakerCheckerForm
+      {formOpen ? <MakerCheckerForm
         open={formOpen}
         mode={formMode}
         rule={editing}
@@ -403,7 +404,7 @@ export function MakerCheckerView() {
         }}
         onSubmitCreate={handleCreate}
         onSubmitUpdate={handleUpdate}
-      />
+      /> : null}
 
       <ConfirmDialog
         open={Boolean(statusConfirmTarget)}
