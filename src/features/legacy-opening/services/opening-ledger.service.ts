@@ -33,6 +33,7 @@ const listEnvelopeSchema = z.object({
   data: z.array(openingLedgerRowSchema),
   meta: openingLedgerMetaSchema,
 });
+const savedRowSchema = openingLedgerRowSchema.extend({ id: z.coerce.number().int().positive(), year_id: z.coerce.number().int().positive(), branch_id: z.coerce.number().int().positive() });
 
 export async function listOpeningLedgerBalances(raw: unknown, signal?: AbortSignal) {
   const parsed = openingLedgerListQuerySchema.safeParse(raw);
@@ -93,7 +94,7 @@ export async function addOpeningLedgerBalance(raw: unknown) {
     const result = await api.post<unknown>(endpoints.openingLedgerBalance.add, body, {
       accessToken: token,
     });
-    const saved = openingLedgerRowSchema.safeParse(result);
+    const saved = savedRowSchema.safeParse(result);
     if (!saved.success) {
       throw new ApiError({
         message: "Unexpected GL opening save response",
@@ -129,7 +130,7 @@ export async function editOpeningLedgerBalance(raw: unknown) {
     const result = await api.post<unknown>(endpoints.openingLedgerBalance.edit, body, {
       accessToken: token,
     });
-    const saved = openingLedgerRowSchema.safeParse(result);
+    const saved = savedRowSchema.safeParse(result);
     if (!saved.success) {
       throw new ApiError({
         message: "Unexpected GL opening update response",
@@ -176,7 +177,7 @@ export async function saveOpeningLedgerBalances(raw: unknown) {
       });
       const checked = z
         .object({
-          items: z.array(openingLedgerRowSchema),
+          items: z.array(savedRowSchema),
           count: z.coerce.number().int(),
         })
         .safeParse(result);
@@ -203,7 +204,7 @@ export async function saveOpeningLedgerBalances(raw: unknown) {
     const result = await api.post<unknown>(endpoints.openingLedgerBalance.save, body, {
       accessToken: token,
     });
-    const checked = openingLedgerRowSchema.safeParse(result);
+    const checked = savedRowSchema.safeParse(result);
     if (!checked.success) {
       throw new ApiError({
         message: "Unexpected GL opening save response",

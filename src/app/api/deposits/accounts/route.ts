@@ -73,7 +73,7 @@ export async function GET(request: Request) {
       isClosed: readClosed(searchParams.get("is_closed")),
       fromDate: readOptionalText(searchParams.get("from_date")),
       toDate: readOptionalText(searchParams.get("to_date")),
-      search: exactAccountNo ? (exactLookupSupported ? undefined : exactAccountNo) : search,
+      search: exactAccountNo && !exactLookupSupported ? exactAccountNo : search,
       exactAccountNo: exactLookupSupported ? exactAccountNo : undefined,
     }, request.signal);
 

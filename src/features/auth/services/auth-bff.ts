@@ -5,6 +5,7 @@ import { loginRequestSchema } from "@/features/auth/types/auth";
 import { loginWithLaravel } from "@/features/auth/services/auth-service";
 import { sanitizeClientErrors, toBffErrorResponse } from "@/lib/api/bff-response";
 import { isApiError } from "@/lib/api/errors";
+import { isEnvConfigError } from "@/lib/config/env";
 
 function pickAuthErrorDetails(
   status: number,
@@ -97,6 +98,13 @@ export async function handleBffLogin(
       data: { user },
     });
   } catch (error) {
+    if (isEnvConfigError(error)) {
+      console.error("[auth] Login failed", { category: "configuration" });
+    } else if (isApiError(error) && error.status !== 401 && error.status !== 423) {
+      console.error("[auth] Login failed", { code: error.code, status: error.status, upstreamStatus: error.upstream?.status ?? null });
+    } else if (!isApiError(error)) {
+      console.error("[auth] Login failed", { category: "unexpected" });
+    }
     if (isApiError(error) && (error.status === 423 || error.status === 401)) {
       const response = toBffErrorResponse(error);
       const payload = (await response.json()) as Record<string, unknown>;

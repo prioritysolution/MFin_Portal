@@ -54,7 +54,7 @@ export function isRowDirty(row: EditableLedgerRow): boolean {
   }
   const currentNum = row.openBalance.trim() ? normalizeMoney(row.openBalance.trim()) : "";
   return (
-    currentNum !== row.savedBalance ||
+    currentNum !== normalizeMoney(row.savedBalance) ||
     row.balanceType !== row.savedBalanceType ||
     (row.subledgId ?? null) !== (row.savedSubledgId ?? null)
   );

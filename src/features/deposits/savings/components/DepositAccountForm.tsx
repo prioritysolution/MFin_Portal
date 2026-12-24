@@ -1787,6 +1787,7 @@ function DepositAccountFormBody({
         >
           <DepositAccountCustomerStep
             mode={mode}
+            isTerm={isTerm}
             locked={locked}
             requiredCustType={requiredCustType}
             custTypes={custTypes}

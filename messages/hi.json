@@ -1039,7 +1039,7 @@
     "language": "भाषा",
     "financialYear": "वित्तीय वर्ष",
     "financialYearPlaceholder": "वित्तीय वर्ष",
-    "invalidCredentials": "अमान्य क्रेडेंशियल",
+    "invalidCredentials": "संगठन कोड, यूज़रनेम और पासवर्ड जाँचकर फिर से प्रयास करें।",
     "brandName": "PrioSuite LTE",
     "brandTagline": "Microfinance Management Solution",
     "secureBadge": "RBI 2026 · एन्क्रिप्टेड स्टाफ़ सत्र",

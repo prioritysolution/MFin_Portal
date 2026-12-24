@@ -19,7 +19,6 @@ export async function GET(request: Request) {
     delete query.match_mode;
     if (branch != null) query.branch_id = String(branch);
     if (exact) {
-      delete query.keyword;
       if (supported) { query.exact_code = exact; query.match_mode = "exact"; }
       else query.keyword = exact;
     }

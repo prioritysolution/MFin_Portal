@@ -10,6 +10,12 @@ The opening flow on the frontend is:
 
 **Product type** (`mst_appl_options`, `Opt_Grp_Id = 6`) → **Scheme** (`mst_deposit_scheme` where `Prod_Type_Cd` = the selected product type) → **Customer** → **TD details** (period, amount, maturity instruction).
 
+### Frontend change: term-deposit member picker
+
+For a new individual term deposit, forward the selected scheme to `GET /api/MemberList?term_scheme_id=5&page=1&per_page=50`. Active members without an unclosed account in that scheme come first; members who already hold one, either as primary or joint holder, appear afterwards and can still be selected. Ordering occurs before pagination and totals, with the existing natural member-code order within each group. Closed accounts and accounts in other schemes do not move a member to the second group. A nonexistent, inactive or non-term scheme returns an empty list. Other account-opening checks still apply on save.
+
+The portal `/api/deposits/accounts/customers` must forward `term_scheme_id`, and reset its pages when the scheme or search changes. This filter is currently available for Basundhara; other tenants return 503. Do not combine it with `savings_scheme_id` or `unassigned=1` (422). Omitting it preserves the normal member list.
+
 Account endpoints are shared with savings accounts (send `deposit_type_cd = 2`). The savings side is documented in [SavingsDepositAccount.md](SavingsDepositAccount.md); holder, customer, branch, status and close rules are the same and are only summarised here.
 
 | Item | Value |

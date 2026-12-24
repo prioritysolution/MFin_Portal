@@ -121,10 +121,12 @@ export function LoginForm() {
           return;
         }
         if (response.status >= 500) {
-          setError(tErrors("server"));
+          setError(tErrors("generic"));
           return;
         }
-        const message = payload.message || t("invalidCredentials");
+        const message = response.status === 401
+          ? t("invalidCredentials")
+          : payload.message || t("invalidCredentials");
         const minutes = payload.errors?.remaining_minutes;
         const attempts = payload.errors?.remaining_attempts;
         setError(response.status === 423 && typeof minutes === "number"

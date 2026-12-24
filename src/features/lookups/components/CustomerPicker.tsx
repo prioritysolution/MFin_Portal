@@ -213,6 +213,8 @@ export type DepositCustomerFieldProps = {
   onChange: (customer: DepositCustomer | null) => void;
   excludeIds?: number[];
   branchId?: number | null;
+  savingsSchemeId?: number;
+  termSchemeId?: number;
   error?: string;
   disabled?: boolean;
   required?: boolean;
@@ -225,6 +227,8 @@ export function DepositCustomerField({
   onChange,
   excludeIds = [],
   branchId,
+  savingsSchemeId,
+  termSchemeId,
   error,
   disabled = false,
   required = false,
@@ -263,13 +267,15 @@ export function DepositCustomerField({
           kind,
           keyword: term,
           branchId,
+          savingsSchemeId,
+          termSchemeId,
           page,
           perPage: 50,
         },
         signal,
       );
     },
-    [branchId, kind],
+    [branchId, kind, savingsSchemeId, termSchemeId],
   );
 
   const exactLookup = useCallback(
@@ -281,8 +287,9 @@ export function DepositCustomerField({
         excludedSet,
         customer?.id,
         signal,
+        savingsSchemeId || termSchemeId ? { savingsSchemeId, termSchemeId } : undefined,
       ),
-    [branchId, customer?.id, excludedSet, kind],
+    [branchId, customer?.id, excludedSet, kind, savingsSchemeId, termSchemeId],
   );
 
   const selectedSearchItem = useMemo(
@@ -293,6 +300,7 @@ export function DepositCustomerField({
   return (
     <>
       <AsyncSearchField<DepositCustomer>
+        key={`${kind}:${branchId ?? ""}:${savingsSchemeId ?? ""}:${termSchemeId ?? ""}`}
         label={label}
         required={required}
         disabled={disabled}
@@ -309,9 +317,9 @@ export function DepositCustomerField({
         selectedItem={selectedSearchItem}
         excludeIds={excludeIds}
         searchPage={searchItems}
-        searchScopeKey={`${kind}:${branchId ?? ""}`}
+        searchScopeKey={`${kind}:${branchId ?? ""}:${savingsSchemeId ?? ""}:${termSchemeId ?? ""}`}
         allowEmptySearch
-        replacePageResults
+        replacePageResults={!savingsSchemeId && !termSchemeId}
         exactLookup={exactLookup}
         autoExactLookup
         onSelect={(item) => {

@@ -388,6 +388,8 @@ export type DepositCustomer = {
 export type DepositCustomerQuery = {
   exactCode?: string;
   kind: DepositCustomerKind;
+  savingsSchemeId?: number;
+  termSchemeId?: number;
   keyword?: string;
   customerId?: number;
   branchId?: number;

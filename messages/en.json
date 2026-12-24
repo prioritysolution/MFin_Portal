@@ -1100,7 +1100,7 @@
     "language": "Language",
     "financialYear": "Financial Year",
     "financialYearPlaceholder": "Financial Year",
-    "invalidCredentials": "Invalid credentials",
+    "invalidCredentials": "Check your organization code, username, and password, and try again.",
     "brandName": "PrioSuite LTE",
     "brandTagline": "Microfinance Management Solution",
     "secureBadge": "RBI 2026 · Encrypted staff session",

@@ -320,7 +320,7 @@ export function AsyncSearchField<T>({
     debouncedTerm === term &&
     meetsSearchThreshold(debouncedTerm, minChars, isExactLookupQuery);
 
-  const exactRequestKey = exactActive ? `exact:${debouncedTerm}` : "";
+  const exactRequestKey = exactActive ? JSON.stringify(["exact", searchScopeKey, debouncedTerm]) : "";
 
   // Optional debounced auto-exact lookup (only when no item is currently selected)
   useEffect(() => {

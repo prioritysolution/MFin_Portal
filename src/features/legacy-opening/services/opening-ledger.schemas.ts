@@ -23,12 +23,12 @@ export const balanceTypeSchema = z.preprocess(
 );
 
 export const openingLedgerRowSchema = z.object({
-  id: positiveInt,
-  year_id: positiveInt,
+  id: positiveInt.nullable(),
+  year_id: positiveInt.nullable(),
   year_name: nullableText,
   start_date: nullableText,
   end_date: nullableText,
-  branch_id: positiveInt,
+  branch_id: positiveInt.nullable(),
   branch_code: nullableText,
   branch_name: nullableText,
   ledger_id: positiveInt,
@@ -45,10 +45,7 @@ export const openingLedgerRowSchema = z.object({
   subledg_id: nullableInt.optional().transform((v) => v ?? null),
   subledg_code: nullableText,
   subledg_name: nullableText,
-  open_balance: z.union([z.string(), z.number()]).transform((value) => {
-    const num = Number(value);
-    return Number.isFinite(num) ? num.toFixed(2) : String(value);
-  }),
+  open_balance: z.union([z.string(), z.number()]).transform(String).pipe(z.string().regex(/^\d+(?:\.\d+)?$/)),
   balance_type: balanceTypeSchema,
   status: nullableText,
 });
@@ -62,18 +59,9 @@ export const openingLedgerMetaSchema = z.object({
   last_page: z.coerce.number().int().min(0).transform((v) => Math.max(1, v)),
   has_more: z.union([z.boolean(), z.literal(0), z.literal(1)]).optional().transform((v) => Boolean(v)),
   saved_count: z.coerce.number().int().min(0).optional(),
-  total_debit: z.union([z.string(), z.number()]).optional().transform((v) => {
-    const n = Number(v ?? 0);
-    return Number.isFinite(n) ? n.toFixed(2) : "0.00";
-  }),
-  total_credit: z.union([z.string(), z.number()]).optional().transform((v) => {
-    const n = Number(v ?? 0);
-    return Number.isFinite(n) ? n.toFixed(2) : "0.00";
-  }),
-  difference: z.union([z.string(), z.number()]).optional().transform((v) => {
-    const n = Number(v ?? 0);
-    return Number.isFinite(n) ? n.toFixed(2) : "0.00";
-  }),
+  total_debit: z.union([z.string(), z.number()]).transform(String).pipe(z.string().regex(/^\d+(?:\.\d+)?$/)),
+  total_credit: z.union([z.string(), z.number()]).transform(String).pipe(z.string().regex(/^\d+(?:\.\d+)?$/)),
+  difference: z.union([z.string(), z.number()]).transform(String).pipe(z.string().regex(/^-?\d+(?:\.\d+)?$/)),
 });
 
 export type OpeningLedgerMeta = z.infer<typeof openingLedgerMetaSchema>;
@@ -88,6 +76,9 @@ export const openingLedgerListQuerySchema = z.object({
   subledg_id: positiveInt.optional(),
   balance_type: balanceTypeSchema.optional(),
   keyword: z.string().trim().max(150).optional(),
+  search: z.string().trim().max(150).optional(),
+  mode: z.enum(["workspace", "saved"]).optional(),
+  include_unentered: z.union([z.literal("0"), z.literal("1"), z.literal(0), z.literal(1)]).optional(),
   page: positiveInt.default(1),
   per_page: z.coerce.number().int().min(1).max(200).default(50),
 });

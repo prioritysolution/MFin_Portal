@@ -29,6 +29,8 @@ export async function searchDepositCustomersPage(
     kind: CustomerKind;
     keyword?: string;
     branchId?: number | null;
+    savingsSchemeId?: number;
+    termSchemeId?: number;
     page?: number;
     perPage?: number;
   },
@@ -41,13 +43,15 @@ export async function searchDepositCustomersPage(
       kind: params.kind,
       keyword: params.keyword?.trim() || undefined,
       branchId: params.branchId ?? undefined,
+      savingsSchemeId: params.savingsSchemeId,
+      termSchemeId: params.termSchemeId,
       page,
       perPage,
     },
     signal,
   );
   if (meta && Number.isFinite(meta.total) && Number.isFinite(meta.last_page) && Number.isFinite(meta.page) && Number.isFinite(meta.per_page) && meta.page >= 1 && meta.per_page >= 1 && meta.last_page >= 1 && meta.total >= 0) {
-    return { items: items.map(depositCustomerToSearchItem), total: meta.total, page: meta.page, perPage: meta.per_page, lastPage: meta.last_page };
+    return { items: items.map(depositCustomerToSearchItem), total: meta.total, page: meta.page, perPage: meta.per_page, lastPage: (params.savingsSchemeId || params.termSchemeId) ? (meta.has_more ? Math.max(meta.last_page, meta.page + 1) : meta.page) : meta.last_page };
   }
   const hasMore = items.length === perPage;
   const knownBefore = (page - 1) * perPage + items.length;
@@ -67,6 +71,7 @@ export async function resolveDepositCustomerExact(
   excludedIds: ReadonlySet<number>,
   selectedCustomerId: number | undefined,
   signal: AbortSignal,
+  schemeFilter?: { savingsSchemeId?: number; termSchemeId?: number },
 ): Promise<ExactLookupOutcome<DepositCustomer>> {
   const trimmed = rawQuery.trim();
   if (!trimmed) return { status: "notFound" };
@@ -75,10 +80,10 @@ export async function resolveDepositCustomerExact(
   const byKeyword: DepositCustomer[] = [];
   let incomplete = false;
   for (let page = 1; page <= 5; page += 1) {
-    const result = await fetchDepositCustomersPage({ kind, exactCode: trimmed, branchId: branchId ?? undefined, page, perPage: 50 }, signal);
+    const result = await fetchDepositCustomersPage({ kind, exactCode: trimmed, branchId: branchId ?? undefined, page, perPage: 50, ...schemeFilter }, signal);
     signal.throwIfAborted();
     byKeyword.push(...result.items);
-    const hasMore = result.meta ? result.meta.has_more || page < result.meta.last_page : result.items.length === 50;
+    const hasMore = result.meta ? (schemeFilter ? result.meta.has_more : result.meta.has_more || page < result.meta.last_page) : result.items.length === 50;
     if (!hasMore) break;
     if (page === 5 || result.items.length === 0) incomplete = true;
   }
@@ -107,6 +112,7 @@ export async function resolveDepositCustomerExact(
             branchId: branchId ?? undefined,
             page: 1,
             perPage: 20,
+            ...schemeFilter,
           },
           signal,
         );

@@ -28,7 +28,7 @@ export async function GET(request: Request) {
       page: optionalNumber(params.get("page")),
       perPage: optionalNumber(params.get("per_page")),
       groupId: optionalNumber(params.get("group_id")),
-      keyword: exactCode ? (exactLookupSupported ? undefined : exactCode) : params.get("keyword")?.trim() || undefined,
+      keyword: exactCode && !exactLookupSupported ? exactCode : (params.get("keyword") ?? params.get("search"))?.trim() || undefined,
       exactCode: exactLookupSupported ? exactCode : undefined,
       branchId: resolveBranchFilter(user, requestedBranch),
       centerId: optionalNumber(params.get("center_id")),

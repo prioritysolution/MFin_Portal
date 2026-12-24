@@ -427,30 +427,17 @@ export async function fetchDepositCustomers(
 ): Promise<DepositCustomer[]> {
   const params = new URLSearchParams();
   params.set("kind", query.kind);
+  if (query.savingsSchemeId != null) params.set("savings_scheme_id", String(query.savingsSchemeId));
+  if (query.termSchemeId != null) params.set("term_scheme_id", String(query.termSchemeId));
   if (query.keyword) params.set("keyword", query.keyword);
   if (query.customerId != null) params.set("customer_id", String(query.customerId));
   if (query.branchId != null) params.set("branch_id", String(query.branchId));
   if (query.page != null) params.set("page", String(query.page));
   if (query.perPage != null) params.set("per_page", String(query.perPage));
   const qs = params.toString();
-  const load = async (requestSignal?: AbortSignal) => {
-    const response = await fetch(
-      `${endpoints.bff.depositAccountCustomers}?${qs}`,
-      {
-        method: "GET",
-        headers: { Accept: "application/json" },
-        credentials: "same-origin",
-        cache: "no-store",
-        signal: requestSignal,
-      },
-    );
-    return parseEnvelope<DepositCustomer[]>(response);
-  };
-  return dedupeRequest(
-    `deposits:customers:${qs}`,
-    (upstreamSignal) => load(upstreamSignal),
-    { signal, ttlMs: 0, scope: "auth" },
-  );
+  return bffGet<DepositCustomer[]>(`${endpoints.bff.depositAccountCustomers}?${qs}`, {
+    signal, dedupeKey: `deposits:customers:${qs}`, ttlMs: 0, scope: "auth",
+  });
 }
 
 /** Paginated variant; the original array-returning API remains available. */
@@ -459,6 +446,8 @@ export async function fetchDepositCustomersPage(
   signal?: AbortSignal,
 ): Promise<{ items: DepositCustomer[]; meta: PaginationMeta | null; exactLookupSupported?: boolean }> {
   const params = new URLSearchParams({ kind: query.kind, include_meta: "1" });
+  if (query.savingsSchemeId != null) params.set("savings_scheme_id", String(query.savingsSchemeId));
+  if (query.termSchemeId != null) params.set("term_scheme_id", String(query.termSchemeId));
   if (query.keyword) params.set("keyword", query.keyword);
   if (query.exactCode) params.set("exact_code", query.exactCode);
   if (query.customerId != null) params.set("customer_id", String(query.customerId));

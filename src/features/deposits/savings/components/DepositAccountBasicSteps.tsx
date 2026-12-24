@@ -304,6 +304,7 @@ export function DepositAccountProductStep({
 
 export function DepositAccountCustomerStep({
   mode,
+  isTerm,
   locked,
   requiredCustType,
   custTypes,
@@ -318,6 +319,7 @@ export function DepositAccountCustomerStep({
   savingsWorkspace = false,
 }: {
   mode: "create" | "edit";
+  isTerm: boolean;
   locked: boolean;
   requiredCustType: number | null;
   custTypes: ApplOption[];
@@ -379,9 +381,11 @@ export function DepositAccountCustomerStep({
       {locked ? <p className="text-xs text-muted">{t("form.lockedHint")}</p> : null}
       <DepositCustomerField
         kind={form.custTypeCd === CUST_TYPE_GROUP ? "group" : "member"}
+        savingsSchemeId={mode === "create" && !isTerm && form.custTypeCd === CUST_TYPE_INDIVIDUAL && form.schemeId ? Number(form.schemeId) : undefined}
+        termSchemeId={mode === "create" && isTerm && form.custTypeCd === CUST_TYPE_INDIVIDUAL && form.schemeId ? Number(form.schemeId) : undefined}
         label={t("form.customer")}
         customer={form.customer}
-        disabled={locked || !form.prodTypeCd}
+        disabled={locked || !form.prodTypeCd || (mode === "create" && form.custTypeCd === CUST_TYPE_INDIVIDUAL && !form.schemeId)}
         error={fieldErrors.custIdPrimary}
         onChange={onSelectCustomer}
       />

@@ -691,10 +691,15 @@ export async function listDepositCustomers(
         member_id: query.kind === "member" ? query.customerId : undefined,
         group_id: query.kind === "group" ? query.customerId : undefined,
         branch_id: query.branchId,
+        savings_scheme_id: query.kind === "member" ? query.savingsSchemeId : undefined,
+        term_scheme_id: query.kind === "member" ? query.termSchemeId : undefined,
       },
     });
 
     assertSuccess(payload, "Failed to load customers");
+    if ((query.savingsSchemeId || query.termSchemeId) && (!payload.meta || typeof payload.meta.has_more !== "boolean" || !Number.isInteger(payload.meta.page))) {
+      throw new ApiError({ status: 502, code: "UNEXPECTED", message: "Customer search pagination is unavailable" });
+    }
     const rows = Array.isArray(payload.data) ? payload.data : [];
     const items = rows.flatMap((row) => {
       if (typeof row !== "object" || row === null) return [];
